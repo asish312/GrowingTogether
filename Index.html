@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Growing Together</title>
+    <?!= include('Styles'); ?>
+  </head>
+  <body data-theme="dark">
+    <div id="app-shell">
+      <header class="app-header">
+        <div class="header-brand-wrap">
+          <div class="brand-badge" aria-hidden="true">🌿</div>
+          <div class="header-brand">
+            <h1 id="app-title">Growing Together</h1>
+            <p id="app-subtitle">A Journey of Care, Discovery &amp; Possibilities</p>
+            <span id="last-refresh" class="refresh-meta">Syncing...</span>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="btn-privacy" class="icon-btn" onclick="App.togglePrivacy()" aria-label="Hide Personal Data" title="Hide Personal Data">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+          <button id="btn-theme" class="icon-btn" onclick="App.toggleTheme()" aria-label="Switch Theme" title="Switch to Light Mode">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+          </button>
+          <button id="btn-refresh" class="icon-btn" onclick="App.refresh()" aria-label="Refresh Data" title="Refresh Data">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path>
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="diagnostic-banner" class="banner hidden"></div>
+
+      <main id="content-container">
+        <div id="loading-state" class="state-card loading-card">
+          <div class="loading-emblem" aria-hidden="true">🌿</div>
+          <h3 id="loading-title" class="loading-title">Thank you for your patience</h3>
+          <p id="loading-message" class="loading-sub">Gathering your family's journey with care...</p>
+          <div class="loading-shimmer" aria-hidden="true">
+            <div class="loading-shimmer-bar"></div>
+          </div>
+        </div>
+
+        <div id="error-state" class="state-card hidden">
+          <h3 id="error-title">Unable to Load Data</h3>
+          <p id="error-msg">Please check your APP CONFIG or spreadsheet connection.</p>
+          <button class="btn-primary" onclick="App.refresh()">Retry</button>
+        </div>
+
+        <div id="screen-container" class="hidden"></div>
+      </main>
+
+      <button id="fab-quick-add" class="fab hidden" onclick="App.openQuickAdd()" aria-label="Quick Add">+</button>
+
+      <nav id="bottom-nav" class="bottom-nav"></nav>
+    </div>
+
+    <!-- Quick Entry Modal -->
+    <div id="modal-backdrop" class="modal-backdrop hidden">
+      <div class="modal-sheet" role="dialog" aria-modal="true">
+        <div class="modal-header">
+          <h2 id="modal-title">Quick Entry</h2>
+          <button class="icon-btn" onclick="App.closeModal()" aria-label="Close">✕</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <?!= include('JavaScript'); ?>
+  </body>
+</html>
