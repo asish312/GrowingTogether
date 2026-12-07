@@ -338,7 +338,7 @@ var SpreadsheetRepository = (function() {
 
   function clearAllCaches_() {
     _executionSheetCache = {};
-    CacheService.getScriptCache().removeAll(['app_config_v3', 'dob_val', 'vedic_daily_quote_v1']);
+    CacheService.getScriptCache().removeAll(['app_config_v3', 'app_config_v4', 'dob_val', 'vedic_daily_quote_v1']);
   }
 
   return {
