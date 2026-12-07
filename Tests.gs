@@ -25,6 +25,7 @@ function runAllTests(formKey) {
   try {
     // 1. Dry-run all configurations
     report.dryRun = dryRunAllConfigurations();
+    report.ai = dryRunAiConfiguration();
 
     // 2. Insert a test record using configured quick-entry forms
     var config = AppConfig.loadConfiguration_();
@@ -156,6 +157,40 @@ function dryRunAllConfigurations() {
   };
   console.log('Dry run complete. Issues found: ' + issues.length);
   return summary;
+}
+
+/**
+ * Validates AI settings without calling an external provider or reading child records.
+ * AI being disabled is a valid and recommended default.
+ */
+function dryRunAiConfiguration() {
+  var config = AppConfig.loadConfiguration_();
+  var status = AiService.getStatus_(config);
+  var issues = [];
+  if (status.enabled && !status.consentGranted) {
+    issues.push('AI_ENABLED is TRUE but AI_EXTERNAL_PROCESSING_CONSENT is not TRUE.');
+  }
+  if (status.enabled && status.consentGranted && status.provider === 'UNSUPPORTED') {
+    issues.push('AI_PROVIDER must be GEMINI, OPENAI, or ANTHROPIC.');
+  }
+  if (status.enabled && status.consentGranted && status.needsApiKey) {
+    issues.push('AI_API_KEY is missing from Script Properties.');
+  }
+  if (status.enabled && status.consentGranted && !status.contextConfigured) {
+    issues.push('AI_ALLOWED_SOURCE_KEYS and AI_CONTEXT_FIELDS must both be configured.');
+  }
+  var result = {
+    ok: issues.length === 0,
+    enabled: status.enabled,
+    consentGranted: status.consentGranted,
+    available: status.available,
+    provider: status.provider,
+    model: status.model,
+    contextConfigured: status.contextConfigured,
+    issues: issues
+  };
+  console.log('AI configuration dry run: ' + JSON.stringify(result));
+  return result;
 }
 
 /**
