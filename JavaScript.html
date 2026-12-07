@@ -8,6 +8,8 @@
       screens: [],
       forms: [],
       dailyQuote: null,
+      ai: {},
+      aiMode: 'QUESTION',
       activeScreen: null,
       screenCache: {},
       collapsedSections: {},
@@ -105,6 +107,7 @@
       state.screens = data.screens || [];
       state.forms = data.forms || [];
       state.dailyQuote = data.dailyQuote || null;
+      state.ai = data.ai || {};
 
       var configuredTheme = String(state.settings.DEFAULT_THEME || 'dark').toLowerCase();
       state.theme = configuredTheme === 'light' ? 'light' : 'dark';
@@ -535,6 +538,8 @@
         html += renderLittleWins(payload.littleWins);
       }
 
+      html += renderAiCompanion();
+
       if (payload.highlights && payload.highlights.length > 0) {
         var hlCollapsed = state.collapsedSections['__HIGHLIGHTS__'] ? ' is-collapsed' : '';
         html += '<div class="card' + hlCollapsed + '"><div class="card-title is-collapsible" onclick="App.toggleSection(this, \'__HIGHLIGHTS__\')"><span>✨ Journey Snapshot</span><span class="collapse-chevron">▾</span></div><div class="card-body"><div class="card-body-inner">';
@@ -553,6 +558,90 @@
         html += renderSections(payload.sections, false);
       }
       return html;
+    }
+
+    function renderAiCompanion() {
+      if (!state.ai || !state.ai.enabled || !state.ai.consentGranted) return '';
+      var title = state.settings.AI_TITLE || 'Growing Together Guide';
+      var description = state.settings.AI_DESCRIPTION || 'A thoughtful companion for reflection, play and discovery';
+      var prompts = String(state.settings.AI_QUICK_PROMPTS || '').split('|')
+        .map(function(p) { return p.trim(); }).filter(Boolean);
+      var html = '<section class="card ai-companion-card">' +
+        '<div class="ai-card-heading"><div><div class="ai-eyebrow">OPTIONAL AI COMPANION</div>' +
+        '<div class="card-title">' + escapeHtml(title) + '</div>' +
+        '<div class="item-sub">' + escapeHtml(description) + '</div></div><span class="ai-orbit">✦</span></div>';
+      if (!state.ai.available) {
+        var setupMessage = state.ai.needsApiKey
+          ? 'Add AI_API_KEY in Apps Script Project Settings → Script Properties to activate the configured provider.'
+          : 'Check the AI provider and model settings in APP CONFIG.';
+        html += '<div class="ai-setup-note">' + escapeHtml(setupMessage) + '</div>';
+      } else {
+        html += '<div class="ai-privacy-note">Only the exact workbook sources and fields you allow in APP CONFIG are shared with the external AI provider. Avoid entering names or private medical details.</div>' +
+          '<div class="ai-prompt-chips">';
+        prompts.forEach(function(prompt, idx) {
+          var mode = idx === 0 ? 'REFLECTION' : (idx === 1 ? 'PLAY_IDEAS' : 'WEEKLY_SUMMARY');
+          html += '<button type="button" class="ai-prompt-chip" data-mode="' + mode + '" data-prompt="' + escapeHtml(prompt) + '" onclick="App.setAiPrompt(this)">' + escapeHtml(prompt) + '</button>';
+        });
+        html += '</div>' +
+          '<label class="ai-input-label" for="ai-question">What would you like to explore?</label>' +
+          '<textarea id="ai-question" class="ai-question-input" rows="3" maxlength="' +
+          (Number(state.settings.AI_MAX_PROMPT_CHARS) || 1200) + '" placeholder="Ask for a reflection, an idea, or help noticing a pattern..."></textarea>' +
+          '<div class="ai-action-row"><span class="ai-footnote">Suggestions, not instructions.</span><button id="btn-ai-submit" class="btn-primary ai-submit" type="button" onclick="App.askAi()">Explore ✨</button></div>' +
+          '<div id="ai-response" class="ai-response hidden" aria-live="polite"></div>';
+      }
+      html += '</section>';
+      return html;
+    }
+
+    function setAiPrompt(button) {
+      if (!button) return;
+      var input = document.getElementById('ai-question');
+      if (input) input.value = button.getAttribute('data-prompt') || '';
+      state.aiMode = button.getAttribute('data-mode') || 'QUESTION';
+      var chips = document.querySelectorAll('.ai-prompt-chip');
+      Array.prototype.forEach.call(chips, function(chip) {
+        chip.classList.toggle('is-selected', chip === button);
+      });
+      if (input) input.focus();
+    }
+
+    function askAi() {
+      var input = document.getElementById('ai-question');
+      var output = document.getElementById('ai-response');
+      var button = document.getElementById('btn-ai-submit');
+      if (!input || !output || !button) return;
+      var prompt = String(input.value || '').trim();
+      if (!prompt) {
+        output.textContent = 'Enter a question or choose one of the prompts above.';
+        output.classList.remove('hidden');
+        return;
+      }
+      button.disabled = true;
+      button.textContent = 'Thinking…';
+      output.textContent = 'Considering the approved context…';
+      output.classList.remove('hidden');
+      google.script.run
+        .withSuccessHandler(function(res) {
+          button.disabled = false;
+          button.textContent = 'Explore ✨';
+          if (res && res.success && res.data) {
+            output.textContent = res.data.answer || 'No response was returned.';
+            if (res.data.contextSources && res.data.contextSources.length) {
+              var sourceNote = document.createElement('div');
+              sourceNote.className = 'ai-source-note';
+              sourceNote.textContent = 'Context used: ' + res.data.contextSources.join(', ');
+              output.appendChild(sourceNote);
+            }
+          } else {
+            output.textContent = (res && res.error) ? res.error : 'Unable to generate a response.';
+          }
+        })
+        .withFailureHandler(function(err) {
+          button.disabled = false;
+          button.textContent = 'Explore ✨';
+          output.textContent = (err && err.message) ? err.message : String(err || 'AI request failed.');
+        })
+        .askGrowingTogetherAI(prompt, state.aiMode || 'QUESTION');
     }
 
     function buildSmoothCurvePath(coords) {
@@ -1313,6 +1402,8 @@
       toggleTheme: toggleTheme,
       togglePrivacy: togglePrivacy,
       cycleWelcomeMessage: cycleWelcomeMessage,
+      setAiPrompt: setAiPrompt,
+      askAi: askAi,
       openInlineEdit: openInlineEdit,
       openQuickAdd: openQuickAdd,
       selectForm: selectForm,
