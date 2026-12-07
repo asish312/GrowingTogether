@@ -6,7 +6,7 @@
 
 var AppConfig = (function() {
 
-  var CACHE_KEY = 'app_config_v3';
+  var CACHE_KEY = 'app_config_v4';
 
   function loadConfiguration_() {
     var cache = CacheService.getScriptCache();
@@ -60,7 +60,24 @@ var AppConfig = (function() {
       THEME_ACCENT: '#3D7A5A',
       THEME_BG: '#FAF8F5',
       LITTLE_WINS_ENABLED: 'true',
-      LITTLE_WINS_TITLE: 'Our Little Wins'
+      LITTLE_WINS_TITLE: 'Our Little Wins',
+      AI_ENABLED: 'false',
+      AI_EXTERNAL_PROCESSING_CONSENT: 'false',
+      AI_PROVIDER: 'GEMINI',
+      AI_MODEL: 'gemini-2.5-flash',
+      AI_ALLOWED_SOURCE_KEYS: '',
+      AI_CONTEXT_FIELDS: '',
+      AI_INCLUDE_HEALTH_DATA: 'false',
+      AI_INCLUDE_FINANCIAL_DATA: 'false',
+      AI_MAX_CONTEXT_ROWS: '20',
+      AI_MAX_CONTEXT_CHARS: '7000',
+      AI_MAX_PROMPT_CHARS: '1200',
+      AI_MAX_OUTPUT_TOKENS: '700',
+      AI_TEMPERATURE: '0.4',
+      AI_RESPONSE_LANGUAGE: 'English',
+      AI_TITLE: 'Growing Together Guide',
+      AI_DESCRIPTION: 'A thoughtful companion for reflection, play and discovery',
+      AI_QUICK_PROMPTS: 'Reflect on the meaningful moments in our recent entries.|Suggest a few playful, low-cost ways to explore something new.|Help me notice themes in the records without turning them into targets.'
     }, parsed.settings);
 
     if (String(parsed.settings.APP_NAME || '').trim().toLowerCase() === 'her journey') {
@@ -359,7 +376,24 @@ var AppConfig = (function() {
       ['WELCOME_MESSAGES', "✨ ଆଜି ଆପଣଙ୍କ ମନରେ କ'ଣ ଅଛି?|🌿 ଟିକିଏ ଶାନ୍ତ ନିଶ୍ୱାସ ନିଅନ୍ତୁ — ପ୍ରତିଟି ଛୋଟ ମୁହୂର୍ତ୍ତ ମୂଲ୍ୟବାନ।|💛 ଆଜି ଆପଣ ଦୁହିଁଙ୍କୁ କେଉଁ କଥା ହସାଇଲା?|🕊️ ଆପଣଙ୍କ ଘର ଶାନ୍ତି ଏବଂ କୃତଜ୍ଞତାରେ ପୂର୍ଣ୍ଣ ହେଉ।|📸 ଦିନଟି ବିତିଯିବା ପୂର୍ବରୁ ଏକ ଛୋଟିଆ ସ୍ମୃତିକୁ ସାଇତି ରଖନ୍ତୁ।", 'Pipe-separated (|) rotating welcoming prompts on Home', ''],
       ['ALLOWED_USERS', '', 'Comma-separated authorized Google emails (blank = anyone with Sheet access)', ''],
       ['LITTLE_WINS_ENABLED', 'true', 'Enable Our Little Wins card', ''],
-      ['LITTLE_WINS_TITLE', 'Our Little Wins', 'Heading for parent appreciation card', '']
+      ['LITTLE_WINS_TITLE', 'Our Little Wins', 'Heading for parent appreciation card', ''],
+      ['AI_ENABLED', 'false', 'Enable the optional AI companion (off by default)', ''],
+      ['AI_EXTERNAL_PROCESSING_CONSENT', 'false', 'Explicit approval to send allowlisted workbook context to an external AI provider', ''],
+      ['AI_PROVIDER', 'GEMINI', 'AI provider: GEMINI, OPENAI, or ANTHROPIC', ''],
+      ['AI_MODEL', 'gemini-2.5-flash', 'Provider model identifier', ''],
+      ['AI_ALLOWED_SOURCE_KEYS', '', 'Comma-separated exact source keys eligible for AI context', ''],
+      ['AI_CONTEXT_FIELDS', '', 'Exact fields by source: SOURCE_KEY:Field A,Field B;SOURCE_KEY2:Field C', ''],
+      ['AI_INCLUDE_HEALTH_DATA', 'false', 'Allow health-related sources only after explicit review', ''],
+      ['AI_INCLUDE_FINANCIAL_DATA', 'false', 'Allow financial sources only after explicit review', ''],
+      ['AI_MAX_CONTEXT_ROWS', '20', 'Maximum records per allowed source (1-50)', ''],
+      ['AI_MAX_CONTEXT_CHARS', '7000', 'Maximum serialized workbook context characters (1000-12000)', ''],
+      ['AI_MAX_PROMPT_CHARS', '1200', 'Maximum parent prompt characters (100-2000)', ''],
+      ['AI_MAX_OUTPUT_TOKENS', '700', 'Maximum provider response tokens (128-2048)', ''],
+      ['AI_TEMPERATURE', '0.4', 'AI response creativity (0-1)', ''],
+      ['AI_RESPONSE_LANGUAGE', 'English', 'Language for AI responses', ''],
+      ['AI_TITLE', 'Growing Together Guide', 'AI card title', ''],
+      ['AI_DESCRIPTION', 'A thoughtful companion for reflection, play and discovery', 'AI card description', ''],
+      ['AI_QUICK_PROMPTS', 'Reflect on the meaningful moments in our recent entries.|Suggest a few playful, low-cost ways to explore something new.|Help me notice themes in the records without turning them into targets.', 'Pipe-separated quick prompts shown in the app', '']
     ];
 
     var data = sheet.getDataRange().getValues();
@@ -452,6 +486,23 @@ var AppConfig = (function() {
       ['DAILY_QUOTE_ENDPOINT', 'slok', 'Daily quote path (slok for daily mindful rotation, or slok/ch/verse/)', ''],
       ['WELCOME_MESSAGES', "✨ ଆଜି ଆପଣଙ୍କ ମନରେ କ'ଣ ଅଛି?|🌿 ଟିକିଏ ଶାନ୍ତ ନିଶ୍ୱାସ ନିଅନ୍ତୁ — ପ୍ରତିଟି ଛୋଟ ମୁହୂର୍ତ୍ତ ମୂଲ୍ୟବାନ।|💛 ଆଜି ଆପଣ ଦୁହିଁଙ୍କୁ କେଉଁ କଥା ହସାଇଲା?|🕊️ ଆପଣଙ୍କ ଘର ଶାନ୍ତି ଏବଂ କୃତଜ୍ଞତାରେ ପୂର୍ଣ୍ଣ ହେଉ।|📸 ଦିନଟି ବିତିଯିବା ପୂର୍ବରୁ ଏକ ଛୋଟିଆ ସ୍ମୃତିକୁ ସାଇତି ରଖନ୍ତୁ।", 'Pipe-separated (|) rotating welcoming prompts on Home', ''],
       ['LITTLE_WINS_ENABLED', 'true', 'Enable Our Little Wins card', ''],
+      ['AI_ENABLED', 'false', 'Enable optional AI companion (off by default)', ''],
+      ['AI_EXTERNAL_PROCESSING_CONSENT', 'false', 'Explicit approval for external AI processing', ''],
+      ['AI_PROVIDER', 'GEMINI', 'AI provider: GEMINI, OPENAI, or ANTHROPIC', ''],
+      ['AI_MODEL', 'gemini-2.5-flash', 'Provider model identifier', ''],
+      ['AI_ALLOWED_SOURCE_KEYS', '', 'Comma-separated exact source keys allowed for AI context', ''],
+      ['AI_CONTEXT_FIELDS', '', 'Exact fields by source: SOURCE_KEY:Field A,Field B;SOURCE_KEY2:Field C', ''],
+      ['AI_INCLUDE_HEALTH_DATA', 'false', 'Allow health-related sources only after explicit review', ''],
+      ['AI_INCLUDE_FINANCIAL_DATA', 'false', 'Allow financial sources only after explicit review', ''],
+      ['AI_MAX_CONTEXT_ROWS', '20', 'Maximum records per allowed source', ''],
+      ['AI_MAX_CONTEXT_CHARS', '7000', 'Maximum serialized workbook context characters', ''],
+      ['AI_MAX_PROMPT_CHARS', '1200', 'Maximum parent prompt characters', ''],
+      ['AI_MAX_OUTPUT_TOKENS', '700', 'Maximum provider response tokens', ''],
+      ['AI_TEMPERATURE', '0.4', 'AI response creativity from 0 to 1', ''],
+      ['AI_RESPONSE_LANGUAGE', 'English', 'Language for AI responses', ''],
+      ['AI_TITLE', 'Growing Together Guide', 'AI card title', ''],
+      ['AI_DESCRIPTION', 'A thoughtful companion for reflection, play and discovery', 'AI card description', ''],
+      ['AI_QUICK_PROMPTS', 'Reflect on the meaningful moments in our recent entries.|Suggest a few playful, low-cost ways to explore something new.|Help me notice themes in the records without turning them into targets.', 'Pipe-separated quick prompts shown in the app', ''],
       [''],
       ['B. SCREEN REGISTRY'],
       ['Screen Key', 'Display Name', 'Icon Key', 'Enabled', 'Display Order', 'Description'],
