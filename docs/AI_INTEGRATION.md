@@ -75,6 +75,7 @@ Set `AI_MODEL` to a model available to the selected provider. The default is `ge
 - Records per source: `AI_MAX_CONTEXT_ROWS` (default 20; capped at 50).
 - Context payload: `AI_MAX_CONTEXT_CHARS` (default 7,000; capped at 12,000).
 - Output tokens: `AI_MAX_OUTPUT_TOKENS` (default 700; capped at 2,048).
+- Requests: `AI_REQUESTS_PER_HOUR` (default 20 per user; capped at 100).
 - Temperature: `AI_TEMPERATURE` (0–1).
 
 These limits reduce accidental over-sharing and cost. They are not a substitute for reviewing each field before enabling the feature.
