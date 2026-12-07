@@ -49,7 +49,8 @@ function getInitialAppData() {
       initialScreenKey: firstScreenKey,
       initialScreen: initialScreen,
       allScreens: allScreens,
-      dailyQuote: dailyQuote
+      dailyQuote: dailyQuote,
+      ai: AiService.getStatus_(config)
     });
   } catch (err) {
     console.error('getInitialAppData failed: ' + err.message);
@@ -142,6 +143,24 @@ function refreshAppData() {
   } catch (err) {
     console.error('refreshAppData failed: ' + err.message);
     return AppUtils.buildErrorPayload_(err.message || 'Failed to refresh application data.');
+  }
+}
+
+/**
+ * Public API: Generate a parent-support response using only explicitly allowlisted
+ * workbook fields. The endpoint rechecks authorization and consent on every call.
+ * @param {string} prompt
+ * @param {string=} mode REFLECTION, PLAY_IDEAS, WEEKLY_SUMMARY, or QUESTION
+ */
+function askGrowingTogetherAI(prompt, mode) {
+  try {
+    var config = AppConfig.loadConfiguration_();
+    Security.enforceAuthorization_(config.settings);
+    var result = AiService.ask_(prompt, mode, config);
+    return AppUtils.buildSuccessPayload_(result);
+  } catch (err) {
+    console.error('askGrowingTogetherAI failed: ' + err.message);
+    return AppUtils.buildErrorPayload_(err.message || 'AI request failed.');
   }
 }
 
