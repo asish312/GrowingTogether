@@ -185,7 +185,8 @@ var AiService = (function() {
 
   function callProvider_(provider, model, apiKey, instruction, settings) {
     var maxTokens = Math.max(128, Math.min(2048, Number(settings.AI_MAX_OUTPUT_TOKENS) || 700));
-    var temperature = Math.max(0, Math.min(1, Number(settings.AI_TEMPERATURE) || 0.4));
+    var configuredTemperature = Number(settings.AI_TEMPERATURE);
+    var temperature = isNaN(configuredTemperature) ? 0.4 : Math.max(0, Math.min(1, configuredTemperature));
     var url, headers, payload;
 
     if (provider === 'GEMINI') {
@@ -251,6 +252,25 @@ var AiService = (function() {
     return answer.slice(0, 12000);
   }
 
+  function enforceRateLimit_(settings) {
+    var limit = Math.max(1, Math.min(100, Number(settings.AI_REQUESTS_PER_HOUR) || 20));
+    var email = (Session.getActiveUser().getEmail() || 'authorized-family').toLowerCase();
+    var safeKey = email.replace(/[^a-z0-9]/g, '_').slice(0, 80);
+    var cache = CacheService.getScriptCache();
+    var key = 'ai_rate_' + safeKey;
+    var lock = LockService.getScriptLock();
+    lock.waitLock(5000);
+    try {
+      var used = Number(cache.get(key) || 0);
+      if (used >= limit) {
+        throw new Error('AI request limit reached (' + limit + ' per hour). Please try again later.');
+      }
+      cache.put(key, String(used + 1), 3600);
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
   function ask_(prompt, mode, config) {
     var settings = config.settings || {};
     var status = getStatus_(config);
@@ -266,6 +286,7 @@ var AiService = (function() {
     if (!cleanPrompt) throw new Error('Enter a question or choose a reflection prompt.');
     if (cleanPrompt.length > maxPrompt) throw new Error('Keep your question under ' + maxPrompt + ' characters.');
 
+    enforceRateLimit_(settings);
     var context = buildContext_(config);
     var instruction = buildInstructions_(mode, cleanPrompt, context, settings);
     var apiKey = PropertiesService.getScriptProperties().getProperty('AI_API_KEY');
