@@ -14,7 +14,7 @@ The product is designed to help parents notice meaningful moments, support care,
 - **SpreadsheetRepository.gs** reads and writes by header name, protects formula columns, and uses execution-level caching.
 - **DataService.gs** assembles screen payloads and analytics.
 - **Security.gs** enforces the configured access list, redacts configured personal data, and sanitizes writes.
-- **AiService.gs** provides optional provider-neutral AI support with explicit consent and exact source/field allowlists.
+- **AiService.gs** provides optional provider-neutral AI support with explicit consent, exact source/field allowlists, bounded context and provider-specific adapters.
 - **JavaScript.html / Styles.html** render the responsive client.
 
 ## AI companion
@@ -22,9 +22,9 @@ The product is designed to help parents notice meaningful moments, support care,
 AI is optional and disabled by default. It is an additive parent-support feature; the tracker continues to work without an AI provider or API key.
 
 Supported providers:
-- Gemini
-- OpenAI
-- Anthropic
+- Gemini Interactions API
+- OpenAI Responses API
+- Anthropic Messages API
 
 AI can help with family reflections, play and exploration ideas, and summaries of explicitly approved tracker records. It must not diagnose, prescribe, interpret clinical measurements, predict a child's future, rank the child, or impose goals and streaks.
 
