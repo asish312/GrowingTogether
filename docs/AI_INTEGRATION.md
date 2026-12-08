@@ -13,7 +13,7 @@ It is not a pediatrician, diagnostic system, developmental screening tool, finan
 ## Request flow
 
 1. The app shell and API endpoints require a signed-in Google identity that exactly matches `ALLOWED_USERS`. Missing allowlists or unavailable identity fail closed.
-2. The client displays the AI card only when the feature is enabled and external processing consent is granted.
+2. The client displays the AI card only when the feature is enabled and external processing consent is granted. The **Hide Personal Data** preference is stored per signed-in Google user in Apps Script User Properties; enabling it pauses the AI card immediately, and the backend rejects AI requests until that user turns it off. The workbook-wide `HIDE_PERSONAL_DATA = TRUE` setting overrides per-user preferences.
 3. `askGrowingTogetherAI()` reloads configuration and rechecks authorization and consent on every request.
 4. `AiService` validates the two master gates, provider configuration, API key, prompt length, source keys and exact headers before reading record values.
 5. The service reads only the configured source keys and exact field headers, preferring the most recent rows when a date/sort header is configured.
