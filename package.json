@@ -1,0 +1,11 @@
+{
+  "name": "growing-together",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Static validation tooling for the Growing Together Google Apps Script project",
+  "scripts": {
+    "test": "node scripts/validate.mjs",
+    "validate": "node scripts/validate.mjs"
+  }
+}
