@@ -58,6 +58,7 @@ Set the provider API key in Apps Script **Project Settings → Script Properties
 
 - Preferred property: `GEMINI_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` for the matching provider.
 - Generic fallback: `AI_API_KEY`.
+- Optional for an organization-scoped Anthropic key: `ANTHROPIC_WORKSPACE_ID`.
 
 Never put the API key in APP CONFIG, a sheet cell, frontend HTML, GitHub, prompts, or a client-side setting.
 
