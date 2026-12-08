@@ -16,7 +16,9 @@ const requiredFiles = [
   'Tests.gs',
   'Index.html',
   'JavaScript.html',
-  'Styles.html'
+  'Styles.html',
+  'appsscript.json',
+  'package.json'
 ];
 
 for (const path of requiredFiles) {
@@ -67,6 +69,9 @@ for (const filename of projectFiles) {
 const appConfig = await readFile(join(root, 'AppConfig.gs'), 'utf8');
 const aiService = await readFile(join(root, 'AiService.gs'), 'utf8');
 const security = await readFile(join(root, 'Security.gs'), 'utf8');
+const code = await readFile(join(root, 'Code.gs'), 'utf8');
+const manifest = JSON.parse(await readFile(join(root, 'appsscript.json'), 'utf8'));
+const packageConfig = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 const repository = await readFile(join(root, 'SpreadsheetRepository.gs'), 'utf8');
 const frontend = await readFile(join(root, 'JavaScript.html'), 'utf8');
 
@@ -83,6 +88,14 @@ assert.match(aiService, /store:\s*false/, 'Gemini and OpenAI requests must opt o
 assert.match(aiService, /api\.openai\.com\/v1\/responses/, 'OpenAI must use the Responses API');
 assert.match(aiService, /api\.anthropic\.com\/v1\/messages/, 'Anthropic must use the Messages API');
 assert.match(aiService, /HIDE_PERSONAL_DATA/, 'AI requests must respect configured personal-data privacy mode');
+assert.match(aiService, /Security\\.isPrivacyModeEnabled_\\(settings\\)/, 'AI service must check the signed-in user privacy preference on the server');
+assert.match(security, /PropertiesService\\.getUserProperties\\(\\)/, 'Privacy preferences must be stored per Google user');
+assert.match(code, /function setPersonalDataPrivacyMode/, 'The app must expose the authorized privacy-preference endpoint');
+assert.equal(manifest.runtimeVersion, 'V8', 'Apps Script must use the V8 runtime');
+assert.equal(manifest.webapp.executeAs, 'USER_ACCESSING', 'The web app must execute as the signed-in user');
+assert.equal(manifest.webapp.access, 'ANYONE', 'The web app must require a signed-in Google account');
+assert.ok(manifest.oauthScopes.includes('https://www.googleapis.com/auth/userinfo.email'), 'The manifest must request user identity scope');
+assert.equal(packageConfig.scripts.test, 'node scripts/validate.mjs', 'npm test must run the project validator');
 assert.match(security, /if \(!allowedRaw\)/, 'Missing access allowlist must fail closed');
 assert.match(security, /if \(!activeEmail\)/, 'Unavailable user identity must fail closed');
 assert.match(repository, /fromEnd/, 'Repository must support bounded newest-row reads');
