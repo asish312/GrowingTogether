@@ -187,7 +187,7 @@ function dryRunAiConfiguration() {
     model: status.model,
     credentialPropertyConfigured: Boolean(status.apiKeyProperty),
     explicitUserAllowlistConfigured: !status.needsAuthorizedUsers,
-    currentUserAuthorized: !status.needsIdentity,
+    currentUserAuthorized: !status.needsAuthorizedUsers && !status.needsIdentity,
     approvedSourcesConfigured: status.contextConfigured,
     issueCount: issues.length,
     issues: issues,
