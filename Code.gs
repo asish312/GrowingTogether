@@ -45,7 +45,8 @@ function getInitialAppData() {
       initialScreen: initialScreen,
       allScreens: allScreens,
       dailyQuote: dailyQuote,
-      ai: AiService.getStatus_(config)
+      ai: AiService.getStatus_(config),
+      privacyMode: Security.isPrivacyModeEnabled_(config.settings)
     });
   } catch (err) {
     console.error('getInitialAppData failed: ' + err.message);
@@ -138,6 +139,23 @@ function refreshAppData() {
   } catch (err) {
     console.error('refreshAppData failed: ' + err.message);
     return AppUtils.buildErrorPayload_(err.message || 'Failed to refresh application data.');
+  }
+}
+
+/**
+ * Public API: Persist the signed-in user's personal-data privacy preference.
+ * The workbook-wide HIDE_PERSONAL_DATA setting always overrides a user preference.
+ * @param {boolean} enabled
+ */
+function setPersonalDataPrivacyMode(enabled) {
+  try {
+    var config = AppConfig.loadConfiguration_();
+    Security.enforceAuthorization_(config.settings);
+    var result = Security.setPrivacyMode_(enabled, config.settings);
+    return AppUtils.buildSuccessPayload_(result);
+  } catch (err) {
+    console.error('setPersonalDataPrivacyMode failed: ' + err.message);
+    return AppUtils.buildErrorPayload_(err.message || 'Unable to update privacy mode.');
   }
 }
 
