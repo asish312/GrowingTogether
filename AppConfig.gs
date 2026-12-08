@@ -78,7 +78,7 @@ var AppConfig = (function() {
       AI_RESPONSE_LANGUAGE: 'English',
       AI_TITLE: 'Growing Together Guide',
       AI_DESCRIPTION: 'A thoughtful companion for reflection, play and discovery',
-      AI_QUICK_PROMPTS: 'Reflect on the meaningful moments in our recent entries.|Suggest a few playful, low-cost ways to explore something new.|Help me notice themes in the records without turning them into targets.'
+      AI_QUICK_PROMPTS: 'REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.|REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.|REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.'
     }, parsed.settings);
 
     if (String(parsed.settings.APP_NAME || '').trim().toLowerCase() === 'her journey') {
@@ -395,7 +395,7 @@ var AppConfig = (function() {
       ['AI_RESPONSE_LANGUAGE', 'English', 'Language for AI responses', ''],
       ['AI_TITLE', 'Growing Together Guide', 'AI card title', ''],
       ['AI_DESCRIPTION', 'A thoughtful companion for reflection, play and discovery', 'AI card description', ''],
-      ['AI_QUICK_PROMPTS', 'Reflect on the meaningful moments in our recent entries.|Suggest a few playful, low-cost ways to explore something new.|Help me notice themes in the records without turning them into targets.', 'Pipe-separated quick prompts shown in the app', '']
+      ['AI_QUICK_PROMPTS', 'REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.|REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.|REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.', 'Pipe-separated quick prompts shown in the app', '']
     ];
 
     var data = sheet.getDataRange().getValues();
@@ -504,7 +504,7 @@ var AppConfig = (function() {
       ['AI_RESPONSE_LANGUAGE', 'English', 'Language for AI responses', ''],
       ['AI_TITLE', 'Growing Together Guide', 'AI card title', ''],
       ['AI_DESCRIPTION', 'A thoughtful companion for reflection, play and discovery', 'AI card description', ''],
-      ['AI_QUICK_PROMPTS', 'Reflect on the meaningful moments in our recent entries.|Suggest a few playful, low-cost ways to explore something new.|Help me notice themes in the records without turning them into targets.', 'Pipe-separated quick prompts shown in the app', ''],
+      ['AI_QUICK_PROMPTS', 'REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.|REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.|REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.', 'Pipe-separated quick prompts shown in the app', ''],
       [''],
       ['B. SCREEN REGISTRY'],
       ['Screen Key', 'Display Name', 'Icon Key', 'Enabled', 'Display Order', 'Description'],
