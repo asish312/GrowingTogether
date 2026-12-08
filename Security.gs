@@ -18,6 +18,12 @@ var Security = (function() {
     if (allowedList.length === 0) {
       throw new Error('ALLOWED_USERS must contain at least one authorized Google account email.');
     }
+    var invalidEmail = allowedList.filter(function(email) {
+      return !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    })[0];
+    if (invalidEmail) {
+      throw new Error('ALLOWED_USERS contains an invalid email address: "' + invalidEmail + '".');
+    }
     if (!activeEmail) {
       throw new Error('Google could not identify the signed-in user. Deploy the web app to run as the user accessing it, then retry.');
     }
