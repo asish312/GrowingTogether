@@ -13,8 +13,7 @@ function doGet(e) {
   var template = HtmlService.createTemplateFromFile('Index');
   return template.evaluate()
     .setTitle(appName)
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no');
 }
 
 function include(filename) {
