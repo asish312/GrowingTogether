@@ -247,7 +247,7 @@ var DataService = (function() {
       throw new Error('Screen "' + screenKey + '" is not enabled in APP CONFIG.');
     }
 
-    var hidePersonalData = AppUtils.parseBoolean_(config.settings.HIDE_PERSONAL_DATA, false);
+    var hidePersonalData = Security.isPrivacyModeEnabled_(config.settings);
     var childPayload = buildChildPayload_(config, hidePersonalData);
 
     if (upperKey === 'HOME' || screenDef.layoutType === 'DASHBOARD') {
@@ -278,7 +278,7 @@ var DataService = (function() {
   }
 
   function buildDashboardPayload_(screenDef, config, childPayload) {
-    var hidePersonalData = AppUtils.parseBoolean_(config.settings.HIDE_PERSONAL_DATA, false);
+    var hidePersonalData = Security.isPrivacyModeEnabled_(config.settings);
     var homeSources = config.sources.filter(function(src) {
       return src.screenKey.toUpperCase() === 'HOME' && !isExcludedSource_(src, 'HOME');
     });
