@@ -63,6 +63,11 @@ assert.match(aiService, /AI_ALLOWED_SOURCE_KEYS/, 'AI service must use source al
 assert.match(aiService, /AI_CONTEXT_FIELDS/, 'AI service must use exact field allowlists');
 assert.match(aiService, /fetchSheetRows_\([\s\S]*?maxRows, true/, 'AI context must use bounded newest-row reads');
 assert.match(aiService, /AI_RATE_/, 'AI request limits must use persistent per-user counters');
+assert.match(aiService, /generativelanguage\\.googleapis\\.com\\/v1beta\\/interactions/, 'Gemini must use the current Interactions API');
+assert.match(aiService, /store:\\s*false/, 'Gemini and OpenAI requests must opt out of provider interaction storage');
+assert.match(aiService, /api\\.openai\\.com\\/v1\\/responses/, 'OpenAI must use the Responses API');
+assert.match(aiService, /api\\.anthropic\\.com\\/v1\\/messages/, 'Anthropic must use the Messages API');
+assert.match(aiService, /HIDE_PERSONAL_DATA/, 'AI requests must respect configured personal-data privacy mode');
 assert.match(security, /if \(!allowedRaw\)/, 'Missing access allowlist must fail closed');
 assert.match(security, /if \(!activeEmail\)/, 'Unavailable user identity must fail closed');
 assert.match(repository, /fromEnd/, 'Repository must support bounded newest-row reads');
