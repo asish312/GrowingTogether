@@ -64,7 +64,7 @@ var AppConfig = (function() {
       AI_ENABLED: 'false',
       AI_EXTERNAL_PROCESSING_CONSENT: 'false',
       AI_PROVIDER: 'GEMINI',
-      AI_MODEL: 'gemini-2.5-flash',
+      AI_MODEL: 'gemini-3.6-flash',
       AI_ALLOWED_SOURCE_KEYS: '',
       AI_CONTEXT_FIELDS: '',
       AI_INCLUDE_HEALTH_DATA: 'false',
@@ -78,7 +78,7 @@ var AppConfig = (function() {
       AI_RESPONSE_LANGUAGE: 'English',
       AI_TITLE: 'Growing Together Guide',
       AI_DESCRIPTION: 'A thoughtful companion for reflection, play and discovery',
-      AI_QUICK_PROMPTS: 'REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.|REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.|REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.'
+      AI_QUICK_PROMPTS: 'REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.'
     }, parsed.settings);
 
     if (String(parsed.settings.APP_NAME || '').trim().toLowerCase() === 'her journey') {
@@ -381,7 +381,7 @@ var AppConfig = (function() {
       ['AI_ENABLED', 'false', 'Enable the optional AI companion (off by default)', ''],
       ['AI_EXTERNAL_PROCESSING_CONSENT', 'false', 'Explicit approval to send allowlisted workbook context to an external AI provider', ''],
       ['AI_PROVIDER', 'GEMINI', 'AI provider: GEMINI, OPENAI, or ANTHROPIC', ''],
-      ['AI_MODEL', 'gemini-2.5-flash', 'Provider model identifier', ''],
+      ['AI_MODEL', 'gemini-3.6-flash', 'Provider model identifier', ''],
       ['AI_ALLOWED_SOURCE_KEYS', '', 'Comma-separated exact source keys eligible for AI context', ''],
       ['AI_CONTEXT_FIELDS', '', 'Exact fields by source: SOURCE_KEY:Field A,Field B;SOURCE_KEY2:Field C', ''],
       ['AI_INCLUDE_HEALTH_DATA', 'false', 'Allow health-related sources only after explicit review', ''],
@@ -395,7 +395,7 @@ var AppConfig = (function() {
       ['AI_RESPONSE_LANGUAGE', 'English', 'Language for AI responses', ''],
       ['AI_TITLE', 'Growing Together Guide', 'AI card title', ''],
       ['AI_DESCRIPTION', 'A thoughtful companion for reflection, play and discovery', 'AI card description', ''],
-      ['AI_QUICK_PROMPTS', 'REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.|REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.|REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.', 'Pipe-separated quick prompts shown in the app', '']
+      ['AI_QUICK_PROMPTS', 'REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.', 'Pipe-separated quick prompts shown in the app', '']
     ];
 
     var data = sheet.getDataRange().getValues();
@@ -487,11 +487,12 @@ var AppConfig = (function() {
       ['HIDE_PERSONAL_DATA', 'false', 'Mask DOB, names, and sensitive personal fields', ''],
       ['DAILY_QUOTE_ENDPOINT', 'slok', 'Daily quote path (slok for daily mindful rotation, or slok/ch/verse/)', ''],
       ['WELCOME_MESSAGES', "✨ ଆଜି ଆପଣଙ୍କ ମନରେ କ'ଣ ଅଛି?|🌿 ଟିକିଏ ଶାନ୍ତ ନିଶ୍ୱାସ ନିଅନ୍ତୁ — ପ୍ରତିଟି ଛୋଟ ମୁହୂର୍ତ୍ତ ମୂଲ୍ୟବାନ।|💛 ଆଜି ଆପଣ ଦୁହିଁଙ୍କୁ କେଉଁ କଥା ହସାଇଲା?|🕊️ ଆପଣଙ୍କ ଘର ଶାନ୍ତି ଏବଂ କୃତଜ୍ଞତାରେ ପୂର୍ଣ୍ଣ ହେଉ।|📸 ଦିନଟି ବିତିଯିବା ପୂର୍ବରୁ ଏକ ଛୋଟିଆ ସ୍ମୃତିକୁ ସାଇତି ରଖନ୍ତୁ।", 'Pipe-separated (|) rotating welcoming prompts on Home', ''],
+      ['ALLOWED_USERS', '', 'Comma-separated authorized Google account emails', ''],
       ['LITTLE_WINS_ENABLED', 'true', 'Enable Our Little Wins card', ''],
       ['AI_ENABLED', 'false', 'Enable optional AI companion (off by default)', ''],
       ['AI_EXTERNAL_PROCESSING_CONSENT', 'false', 'Explicit approval for external AI processing', ''],
       ['AI_PROVIDER', 'GEMINI', 'AI provider: GEMINI, OPENAI, or ANTHROPIC', ''],
-      ['AI_MODEL', 'gemini-2.5-flash', 'Provider model identifier', ''],
+      ['AI_MODEL', 'gemini-3.6-flash', 'Provider model identifier', ''],
       ['AI_ALLOWED_SOURCE_KEYS', '', 'Comma-separated exact source keys allowed for AI context', ''],
       ['AI_CONTEXT_FIELDS', '', 'Exact fields by source: SOURCE_KEY:Field A,Field B;SOURCE_KEY2:Field C', ''],
       ['AI_INCLUDE_HEALTH_DATA', 'false', 'Allow health-related sources only after explicit review', ''],
@@ -500,11 +501,12 @@ var AppConfig = (function() {
       ['AI_MAX_CONTEXT_CHARS', '7000', 'Maximum serialized workbook context characters', ''],
       ['AI_MAX_PROMPT_CHARS', '1200', 'Maximum parent prompt characters', ''],
       ['AI_MAX_OUTPUT_TOKENS', '700', 'Maximum provider response tokens', ''],
+      ['AI_REQUESTS_PER_HOUR', '20', 'Maximum AI requests per user per hour (1-100)', ''],
       ['AI_TEMPERATURE', '0.4', 'AI response creativity from 0 to 1', ''],
       ['AI_RESPONSE_LANGUAGE', 'English', 'Language for AI responses', ''],
       ['AI_TITLE', 'Growing Together Guide', 'AI card title', ''],
       ['AI_DESCRIPTION', 'A thoughtful companion for reflection, play and discovery', 'AI card description', ''],
-      ['AI_QUICK_PROMPTS', 'REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.|REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.|REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.', 'Pipe-separated quick prompts shown in the app', ''],
+      ['AI_QUICK_PROMPTS', 'REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.', 'Pipe-separated quick prompts shown in the app', ''],
       [''],
       ['B. SCREEN REGISTRY'],
       ['Screen Key', 'Display Name', 'Icon Key', 'Enabled', 'Display Order', 'Description'],
