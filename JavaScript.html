@@ -562,6 +562,9 @@
 
     function renderAiCompanion() {
       if (!state.ai || !state.ai.enabled || !state.ai.consentGranted) return '';
+      if (state.privacyMode || state.ai.privacyModeEnforced) {
+        return '<section class="card ai-companion-card"><div class="ai-eyebrow">OPTIONAL AI COMPANION</div><div class="card-title">Privacy mode is on</div><div class="item-sub">AI is paused while Hide Personal Data is active. Review the privacy setting before sharing approved workbook context with an external provider.</div></section>';
+      }
       var title = state.settings.AI_TITLE || 'Growing Together Guide';
       var description = state.settings.AI_DESCRIPTION || 'A thoughtful companion for reflection, play and discovery';
       var prompts = String(state.settings.AI_QUICK_PROMPTS || '').split('|')
@@ -624,6 +627,11 @@
       var button = document.getElementById('btn-ai-submit');
       if (!input || !output || !button) return;
       var prompt = String(input.value || '').trim();
+      if (state.privacyMode || (state.ai && state.ai.privacyModeEnforced)) {
+        output.textContent = 'AI is paused while Hide Personal Data is active. Turn off privacy mode only after reviewing the data-sharing settings.';
+        output.classList.remove('hidden');
+        return;
+      }
       if (!prompt) {
         output.textContent = 'Enter a question or choose one of the prompts above.';
         output.classList.remove('hidden');
