@@ -4,22 +4,18 @@
  */
 
 function doGet(e) {
-  var appName = 'Growing Together';
-  try {
-    var config = AppConfig.loadConfiguration_();
-    if (config.settings && config.settings.APP_NAME) {
-      appName = config.settings.APP_NAME;
-    }
-  } catch (err) {
-    console.error('doGet config load failed: ' + err.message);
-  }
+  var config = AppConfig.loadConfiguration_();
+  Security.enforceAuthorization_(config.settings);
 
+  var appName = (config.settings && config.settings.APP_NAME)
+    ? config.settings.APP_NAME
+    : 'Growing Together';
   var template = HtmlService.createTemplateFromFile('Index');
   return template.evaluate()
     .setTitle(appName)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-}
+
 
 function include(filename) {
   return HtmlService.createHtmlOutputFromFile(filename).getContent();
