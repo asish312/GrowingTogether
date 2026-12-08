@@ -445,6 +445,8 @@ var AiService = (function() {
         Authorization: 'Bearer ' + apiKey,
         'anthropic-version': '2026-10-21'
       };
+      var workspaceId = String(PropertiesService.getScriptProperties().getProperty('ANTHROPIC_WORKSPACE_ID') || '').trim();
+      if (workspaceId) headers['anthropic-workspace-id'] = workspaceId;
       payload = {
         model: modelId,
         max_tokens: maxTokens,
