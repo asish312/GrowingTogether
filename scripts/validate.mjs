@@ -88,8 +88,8 @@ assert.match(aiService, /store:\s*false/, 'Gemini and OpenAI requests must opt o
 assert.match(aiService, /api\.openai\.com\/v1\/responses/, 'OpenAI must use the Responses API');
 assert.match(aiService, /api\.anthropic\.com\/v1\/messages/, 'Anthropic must use the Messages API');
 assert.match(aiService, /HIDE_PERSONAL_DATA/, 'AI requests must respect configured personal-data privacy mode');
-assert.match(aiService, /Security\\.isPrivacyModeEnabled_\\(settings\\)/, 'AI service must check the signed-in user privacy preference on the server');
-assert.match(security, /PropertiesService\\.getUserProperties\\(\\)/, 'Privacy preferences must be stored per Google user');
+assert.match(aiService, /Security\.isPrivacyModeEnabled_\(settings\)/, 'AI service must check the signed-in user privacy preference on the server');
+assert.match(security, /PropertiesService\.getUserProperties\(\)/, 'Privacy preferences must be stored per Google user');
 assert.match(code, /function setPersonalDataPrivacyMode/, 'The app must expose the authorized privacy-preference endpoint');
 assert.equal(manifest.runtimeVersion, 'V8', 'Apps Script must use the V8 runtime');
 assert.equal(manifest.webapp.executeAs, 'USER_ACCESSING', 'The web app must execute as the signed-in user');
