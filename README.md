@@ -57,17 +57,17 @@ AI responses are returned to the app and are not written back to the workbook. T
 2. Open **Extensions → Apps Script** and add the repository's `.gs` and HTML files to the Apps Script project.
 3. Set `DEFAULT_SPREADSHEET_ID` in **Project Settings → Script Properties** if the script is not bound to the workbook.
 4. Run `setupAppConfig()` once for a new workbook. For an existing configuration, run `syncMissingAppSettings()` to append newly introduced settings without replacing existing values.
-5. Review `APP CONFIG`, especially `ALLOWED_USERS`, source mappings, editable fields, and privacy settings.
-6. Deploy the Apps Script project as a web app using the access model appropriate for the family. Do not use public access for a workbook containing personal family information.
+5. Set `ALLOWED_USERS` to the exact comma-separated Google account emails permitted to use the app. This is mandatory; the server fails closed when the list is missing or Google cannot identify the signed-in account.
+6. Deploy the web app to **execute as the user accessing the app** and restrict access to the intended Google accounts. Each family user must be able to access the backing Google Sheet. Do not deploy with anonymous/public access.
 
 ### Enable AI only when ready
 
-1. In **Apps Script → Project Settings → Script Properties**, add `AI_API_KEY` with the API key for the selected provider.
-2. In `APP CONFIG`, set the provider and model.
-3. Set exact source and field allowlists after reviewing the workbook headers.
-4. Review the external provider's privacy and retention terms.
+1. In **Apps Script → Project Settings → Script Properties**, add `<PROVIDER>_API_KEY` (for example, `GEMINI_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY`). `AI_API_KEY` is supported as a generic fallback.
+2. In `APP CONFIG`, set the provider and a model identifier available to that provider.
+3. Set exact source and field allowlists after reviewing every selected header and the contents of any free-text fields.
+4. Review the selected provider's privacy, retention, and billing terms.
 5. Only then set `AI_EXTERNAL_PROCESSING_CONSENT = TRUE` and `AI_ENABLED = TRUE`.
-6. Run `dryRunAiConfiguration()` from the Apps Script editor before trying the AI card.
+6. Run `dryRunAiConfiguration()` from the Apps Script editor. Resolve all reported issues before trying the AI card.
 
 The AI feature uses the following settings in `APP CONFIG`:
 
@@ -76,7 +76,7 @@ The AI feature uses the following settings in `APP CONFIG`:
 | `AI_ENABLED` | Master feature switch | `false` |
 | `AI_EXTERNAL_PROCESSING_CONSENT` | Explicit external-processing gate | `false` |
 | `AI_PROVIDER` | `GEMINI`, `OPENAI`, or `ANTHROPIC` | `GEMINI` |
-| `AI_MODEL` | Provider model identifier | `gemini-2.5-flash` |
+| `AI_MODEL` | Provider model identifier | `gemini-3.6-flash` |
 | `AI_ALLOWED_SOURCE_KEYS` | Exact allowed workbook sources | empty |
 | `AI_CONTEXT_FIELDS` | Exact allowed headers per source | empty |
 | `AI_INCLUDE_HEALTH_DATA` | Additional gate for health sources | `false` |
@@ -85,6 +85,7 @@ The AI feature uses the following settings in `APP CONFIG`:
 | `AI_MAX_CONTEXT_CHARS` | Maximum context size | `7000` |
 | `AI_MAX_PROMPT_CHARS` | Maximum parent prompt size | `1200` |
 | `AI_MAX_OUTPUT_TOKENS` | Maximum response size | `700` |
+| `AI_REQUESTS_PER_HOUR` | Per-user hourly AI request limit | `20` |
 | `AI_TEMPERATURE` | Response creativity | `0.4` |
 | `AI_RESPONSE_LANGUAGE` | Response language | `English` |
 | `AI_TITLE`, `AI_DESCRIPTION`, `AI_QUICK_PROMPTS` | UI copy and prompt suggestions | configured defaults |
@@ -97,9 +98,9 @@ See [docs/AI_INTEGRATION.md](docs/AI_INTEGRATION.md) for provider and privacy de
 - `dryRunAiConfiguration()` validates AI gates and configuration without calling a provider or reading child records.
 - `runAllTests()` includes a quick-entry insert/verify/cleanup test. Use it only when you intentionally want to exercise workbook writes.
 
-## Important deployment note
+## Workbook sample
 
-This repository contains a workbook export. Treat that file as potentially containing personal family information. Do not keep a live or identifiable family workbook in a public repository. Keep real family data in a private Google Sheet, make the repository private if it contains non-public material, and remove sensitive exports from version history—not only from the latest commit.
+The committed workbook is a sample/template export, not the live family workbook. Keep live child and family records in the private Google Sheet connected to Apps Script. Do not commit real names, dates of birth, medical records, contact details, account identifiers, or other identifiable family data to Git history.
 
 ## Design principles
 
