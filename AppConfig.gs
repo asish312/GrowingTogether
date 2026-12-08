@@ -338,6 +338,19 @@ var AppConfig = (function() {
     if (!config.hasConfigSheet) {
       issues.push('APP CONFIG sheet not found. Run setupAppConfig() in the editor to generate configurable tables.');
     }
+    var allowedUsers = String((config.settings && config.settings.ALLOWED_USERS) || '').split(',').map(function(email) {
+      return email.trim();
+    }).filter(Boolean);
+    if (allowedUsers.length === 0) {
+      issues.push('ALLOWED_USERS must contain at least one authorized Google account email. The web app fails closed without it.');
+    } else {
+      allowedUsers.forEach(function(email) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          issues.push('ALLOWED_USERS contains an invalid email address: "' + email + '".');
+        }
+      });
+    }
+
     var dob = SpreadsheetRepository.getCentralDob_(config.settings);
     if (!dob) {
       issues.push('Central DOB not found at ' + config.settings.DOB_SHEET + '!' + config.settings.DOB_CELL + '.');
