@@ -41,7 +41,7 @@ for (const filename of rootFiles) {
 
   if (filename.endsWith('.html')) {
     const html = await readFile(fullPath, 'utf8');
-    const blocks = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+    const blocks = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
     for (let index = 0; index < blocks.length; index += 1) {
       new vm.Script(blocks[index][1], { filename: filename + '#script-' + (index + 1) });
       syntaxResults.push(filename + '#script-' + (index + 1));
@@ -55,21 +55,21 @@ const security = await readFile(join(root, 'Security.gs'), 'utf8');
 const repository = await readFile(join(root, 'SpreadsheetRepository.gs'), 'utf8');
 const frontend = await readFile(join(root, 'JavaScript.html'), 'utf8');
 
-assert.match(appConfig, /AI_ENABLED:\\s*'false'/, 'AI master switch must default to OFF');
-assert.match(appConfig, /AI_EXTERNAL_PROCESSING_CONSENT:\\s*'false'/, 'External-processing consent must default to OFF');
+assert.match(appConfig, /AI_ENABLED:\s*'false'/, 'AI master switch must default to OFF');
+assert.match(appConfig, /AI_EXTERNAL_PROCESSING_CONSENT:\s*'false'/, 'External-processing consent must default to OFF');
 assert.match(appConfig, /ALLOWED_USERS/, 'Explicit family access configuration must exist');
 assert.match(aiService, /AI_EXTERNAL_PROCESSING_CONSENT/, 'AI service must enforce external-processing consent');
 assert.match(aiService, /AI_ALLOWED_SOURCE_KEYS/, 'AI service must use source allowlists');
 assert.match(aiService, /AI_CONTEXT_FIELDS/, 'AI service must use exact field allowlists');
-assert.match(aiService, /fetchSheetRows_\\([\\s\\S]*?maxRows, true/, 'AI context must use bounded newest-row reads');
+assert.match(aiService, /fetchSheetRows_\([\s\S]*?maxRows, true/, 'AI context must use bounded newest-row reads');
 assert.match(aiService, /AI_RATE_/, 'AI request limits must use persistent per-user counters');
-assert.match(security, /if \\(!allowedRaw\\)/, 'Missing access allowlist must fail closed');
-assert.match(security, /if \\(!activeEmail\\)/, 'Unavailable user identity must fail closed');
+assert.match(security, /if \(!allowedRaw\)/, 'Missing access allowlist must fail closed');
+assert.match(security, /if \(!activeEmail\)/, 'Unavailable user identity must fail closed');
 assert.match(repository, /fromEnd/, 'Repository must support bounded newest-row reads');
-assert.match(frontend, /output\\.textContent\\s*=\\s*res\\.data\\.answer/, 'AI text must be rendered as text, not executable HTML');
+assert.match(frontend, /output\.textContent\s*=\s*res\.data\.answer/, 'AI text must be rendered as text, not executable HTML');
 
 const textFiles = rootFiles.filter((name) =>
-  /\\.(gs|html|mjs|json|md|yml|yaml)$/.test(name)
+  /\.(gs|html|mjs|json|md|yml|yaml)$/.test(name)
 );
 for (const filename of textFiles) {
   const content = await readFile(join(root, filename), 'utf8');
