@@ -412,24 +412,30 @@ var AiService = (function() {
     var url, headers, payload;
 
     if (provider === 'GEMINI') {
-      url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
-        encodeURIComponent(modelId) + ':generateContent';
+      // Interactions API is Google's recommended interface for new Gemini integrations.
+      // store:false prevents the parent prompt and allowlisted workbook context from being retained as an interaction.
+      url = 'https://generativelanguage.googleapis.com/v1beta/interactions';
       headers = { 'x-goog-api-key': apiKey };
       payload = {
-        systemInstruction: { parts: [{ text: instruction.system }] },
-        contents: [{ role: 'user', parts: [{ text: instruction.user }] }],
-        generationConfig: { temperature: temperature, maxOutputTokens: maxTokens }
+        model: modelId,
+        input: instruction.user,
+        system_instruction: instruction.system,
+        generation_config: {
+          temperature: temperature,
+          max_output_tokens: maxTokens
+        },
+        store: false
       };
     } else if (provider === 'OPENAI') {
-      url = 'https://api.openai.com/v1/chat/completions';
+      // Responses API is the recommended OpenAI interface for new projects.
+      url = 'https://api.openai.com/v1/responses';
       headers = { Authorization: 'Bearer ' + apiKey };
       payload = {
         model: modelId,
-        messages: [
-          { role: 'developer', content: instruction.system },
-          { role: 'user', content: instruction.user }
-        ],
-        max_completion_tokens: maxTokens
+        instructions: instruction.system,
+        input: instruction.user,
+        max_output_tokens: maxTokens,
+        store: false
       };
     } else if (provider === 'ANTHROPIC') {
       url = 'https://api.anthropic.com/v1/messages';
@@ -482,20 +488,46 @@ var AiService = (function() {
 
     var answer = '';
     if (provider === 'GEMINI') {
-      var candidate = data.candidates && data.candidates[0];
-      var parts = candidate && candidate.content ? candidate.content.parts || [] : [];
-      answer = parts.map(function(part) { return part.text || ''; }).join('\n').trim();
-      if (!answer && data.promptFeedback && data.promptFeedback.blockReason) {
-        throw new Error('The AI provider blocked this request under its safety filters. Rephrase the question and try again.');
+      if (data.status && data.status !== 'completed') {
+        throw new Error('The Gemini interaction did not complete successfully. Status: ' + data.status);
+      }
+      if (typeof data.output_text === 'string') {
+        answer = data.output_text.trim();
+      }
+      if (!answer && Array.isArray(data.steps)) {
+        data.steps.forEach(function(step) {
+          if (step.type !== 'model_output') return;
+          (step.content || []).forEach(function(part) {
+            if (part.type === 'text' && part.text) answer += (answer ? '\n' : '') + part.text;
+          });
+        });
+        answer = answer.trim();
+      }
+      if (!answer && data.error) {
+        throw new Error('Gemini could not complete the request. Check the model and API settings.');
       }
     } else if (provider === 'OPENAI') {
-      var message = data.choices && data.choices[0] ? data.choices[0].message : null;
-      if (message && message.refusal) {
-        answer = String(message.refusal);
-      } else if (message && typeof message.content === 'string') {
-        answer = message.content.trim();
-      } else if (message && Array.isArray(message.content)) {
-        answer = message.content.map(function(part) { return part.text || ''; }).join('\n').trim();
+      if (data.status && data.status !== 'completed') {
+        throw new Error('The OpenAI response did not complete successfully. Status: ' + data.status);
+      }
+      if (typeof data.output_text === 'string') {
+        answer = data.output_text.trim();
+      }
+      if (!answer && Array.isArray(data.output)) {
+        data.output.forEach(function(item) {
+          if (item.type !== 'message') return;
+          (item.content || []).forEach(function(part) {
+            if ((part.type === 'output_text' || part.type === 'text') && part.text) {
+              answer += (answer ? '\n' : '') + part.text;
+            } else if (part.type === 'refusal' && part.refusal) {
+              answer += (answer ? '\n' : '') + part.refusal;
+            }
+          });
+        });
+        answer = answer.trim();
+      }
+      if (!answer && data.incomplete_details && data.incomplete_details.reason === 'content_filter') {
+        throw new Error('The AI provider declined this request under its safety filters. Rephrase the question and try again.');
       }
     } else {
       answer = (data.content || []).map(function(part) { return part.text || ''; }).join('\n').trim();
@@ -543,7 +575,7 @@ var AiService = (function() {
     }
 
     var authorizedEmail = getAuthorizedEmail_(settings);
-    var cleanPrompt = String(prompt || '').trim();
+    var cleanPrompt = redactFreeText_(String(prompt || '').trim());
     var maxPrompt = Math.max(100, Math.min(2000, Number(settings.AI_MAX_PROMPT_CHARS) || 1200));
     if (!cleanPrompt) throw new Error('Enter a question or choose a reflection prompt.');
     if (cleanPrompt.length > maxPrompt) throw new Error('Keep your question under ' + maxPrompt + ' characters.');
