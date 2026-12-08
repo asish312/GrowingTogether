@@ -323,6 +323,9 @@ var AiService = (function() {
           var compare = first.localeCompare(second);
           return String(source.sortDir || 'DESC').toUpperCase() === 'ASC' ? compare : -compare;
         });
+      } else {
+        // Append-only sources with no explicit sort field should present newest rows first.
+        rows.reverse();
       }
 
       var records = [];
@@ -542,10 +545,6 @@ var AiService = (function() {
     if (!cleanPrompt) throw new Error('Enter a question or choose a reflection prompt.');
     if (cleanPrompt.length > maxPrompt) throw new Error('Keep your question under ' + maxPrompt + ' characters.');
 
-    var validation = validateConfiguration_(config);
-    if (!validation.ok) {
-      throw new Error('AI configuration needs attention: ' + validation.issues.slice(0, 5).join(' '));
-    }
     var context = buildContext_(config);
     var instruction = buildInstructions_(mode, cleanPrompt, context, settings);
     enforceRateLimit_(authorizedEmail, settings);
