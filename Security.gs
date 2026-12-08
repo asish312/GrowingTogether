@@ -6,17 +6,23 @@
 var Security = (function() {
 
   function enforceAuthorization_(settings) {
-    var activeEmail = (Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+    var activeEmail = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
     var allowedRaw = (settings && settings.ALLOWED_USERS) ? String(settings.ALLOWED_USERS).trim() : '';
+    if (!allowedRaw) {
+      throw new Error('Access is not configured. Add the exact authorized Google account emails to ALLOWED_USERS in APP CONFIG. Public or unrestricted access is not supported.');
+    }
 
-    if (allowedRaw) {
-      var allowedList = allowedRaw.split(',').map(function(e) {
-        return e.trim().toLowerCase();
-      }).filter(Boolean);
-
-      if (allowedList.length > 0 && activeEmail && allowedList.indexOf(activeEmail) === -1) {
-        throw new Error('Access restricted. Your Google account (' + activeEmail + ') is not in the authorized family list.');
-      }
+    var allowedList = allowedRaw.split(',').map(function(email) {
+      return email.trim().toLowerCase();
+    }).filter(Boolean);
+    if (allowedList.length === 0) {
+      throw new Error('ALLOWED_USERS must contain at least one authorized Google account email.');
+    }
+    if (!activeEmail) {
+      throw new Error('Google could not identify the signed-in user. Deploy the web app to run as the user accessing it, then retry.');
+    }
+    if (allowedList.indexOf(activeEmail) === -1) {
+      throw new Error('Access restricted. Your Google account (' + activeEmail + ') is not in the authorized family list.');
     }
   }
 
