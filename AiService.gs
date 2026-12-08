@@ -108,7 +108,10 @@ var AiService = (function() {
     var ss = SpreadsheetRepository.getSpreadsheet_();
     var sheet = ss.getSheetByName(source.sheetName);
     if (!sheet) return null;
-    var headerRow = Number(source.headerRow) || 1;
+    var headerRow = Number(source.headerRow) || 0;
+    if (headerRow < 1) {
+      headerRow = SpreadsheetRepository.detectHeaderRow_(sheet, 20).headerRow;
+    }
     var lastCol = sheet.getLastColumn();
     if (lastCol < 1 || headerRow < 1 || headerRow > sheet.getLastRow()) return [];
     return sheet.getRange(headerRow, 1, 1, lastCol).getValues()[0]
@@ -305,8 +308,9 @@ var AiService = (function() {
       });
       if (!safeFields.length) return;
 
+      // Read only the newest bounded window; never load the entire source for AI.
       var fetched = SpreadsheetRepository.fetchSheetRows_(
-        source.sheetName, source.headerRow, source.firstDataRow
+        source.sheetName, source.headerRow, source.firstDataRow, maxRows, true
       );
       if (fetched.missing || !fetched.rows.length) return;
 
