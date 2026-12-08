@@ -74,6 +74,22 @@ var Security = (function() {
     return safeCopy;
   }
 
+  /**
+   * Returns the effective personal-data privacy preference for the current user.
+   * A workbook-wide privacy setting always overrides the per-user preference.
+   */
+  function isPrivacyModeEnabled_(settings) {
+    if (AppUtils.parseBoolean_(settings && settings.HIDE_PERSONAL_DATA, false)) return true;
+    return PropertiesService.getUserProperties().getProperty('HIDE_PERSONAL_DATA') === 'true';
+  }
+
+  function setPrivacyMode_(enabled, settings) {
+    var enforced = AppUtils.parseBoolean_(settings && settings.HIDE_PERSONAL_DATA, false);
+    var nextValue = enforced || AppUtils.parseBoolean_(enabled, false);
+    PropertiesService.getUserProperties().setProperty('HIDE_PERSONAL_DATA', nextValue ? 'true' : 'false');
+    return { privacyMode: nextValue, enforced: enforced };
+  }
+
   function sanitizeInput_(val) {
     if (typeof val !== 'string') return val;
     var trimmed = val.trim();
@@ -97,7 +113,9 @@ var Security = (function() {
     enforceAuthorization_: enforceAuthorization_,
     redactRow_: redactRow_,
     sanitizeInput_: sanitizeInput_,
-    checkAndRecordSubmissionToken_: checkAndRecordSubmissionToken_
+    checkAndRecordSubmissionToken_: checkAndRecordSubmissionToken_,
+    isPrivacyModeEnabled_: isPrivacyModeEnabled_,
+    setPrivacyMode_: setPrivacyMode_
   };
 
 })();
