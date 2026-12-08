@@ -164,32 +164,36 @@ function dryRunAllConfigurations() {
  * AI being disabled is a valid and recommended default.
  */
 function dryRunAiConfiguration() {
+  SpreadsheetRepository.clearAllCaches_();
   var config = AppConfig.loadConfiguration_();
   var status = AiService.getStatus_(config);
-  var issues = [];
-  if (status.enabled && !status.consentGranted) {
-    issues.push('AI_ENABLED is TRUE but AI_EXTERNAL_PROCESSING_CONSENT is not TRUE.');
-  }
-  if (status.enabled && status.consentGranted && status.provider === 'UNSUPPORTED') {
-    issues.push('AI_PROVIDER must be GEMINI, OPENAI, or ANTHROPIC.');
+  var validation = AiService.validateConfiguration_(config);
+  var issues = validation.issues.slice();
+  var warnings = validation.warnings.slice();
+
+  if (status.enabled && status.consentGranted && status.needsIdentity) {
+    issues.push('Google cannot verify the current account. Use a web-app deployment that runs as the signed-in user and confirm ALLOWED_USERS.');
   }
   if (status.enabled && status.consentGranted && status.needsApiKey) {
-    issues.push('AI_API_KEY is missing from Script Properties.');
+    issues.push('The selected provider credential is missing from Apps Script Script Properties.');
   }
-  if (status.enabled && status.consentGranted && !status.contextConfigured) {
-    issues.push('AI_ALLOWED_SOURCE_KEYS and AI_CONTEXT_FIELDS must both be configured.');
-  }
+
   var result = {
     ok: issues.length === 0,
-    enabled: status.enabled,
-    consentGranted: status.consentGranted,
-    available: status.available,
+    aiEnabled: status.enabled,
+    externalProcessingConsent: status.consentGranted,
+    readyForRequests: status.available && validation.ok,
     provider: status.provider,
     model: status.model,
-    contextConfigured: status.contextConfigured,
-    issues: issues
+    credentialPropertyConfigured: Boolean(status.apiKeyProperty),
+    explicitUserAllowlistConfigured: !status.needsAuthorizedUsers,
+    currentUserAuthorized: !status.needsIdentity,
+    approvedSourcesConfigured: status.contextConfigured,
+    issueCount: issues.length,
+    issues: issues,
+    warnings: warnings
   };
-  console.log('AI configuration dry run: ' + JSON.stringify(result));
+  console.log('AI configuration dry run (no provider call, no record values read): ' + JSON.stringify(result));
   return result;
 }
 
