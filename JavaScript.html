@@ -565,22 +565,35 @@
       var title = state.settings.AI_TITLE || 'Growing Together Guide';
       var description = state.settings.AI_DESCRIPTION || 'A thoughtful companion for reflection, play and discovery';
       var prompts = String(state.settings.AI_QUICK_PROMPTS || '').split('|')
-        .map(function(p) { return p.trim(); }).filter(Boolean);
+        .map(function(entry) {
+          var item = entry.trim();
+          if (!item) return null;
+          var separator = item.indexOf(':');
+          var mode = separator > 0 ? item.slice(0, separator).trim().toUpperCase() : 'QUESTION';
+          var prompt = separator > 0 ? item.slice(separator + 1).trim() : item;
+          var validModes = ['REFLECTION', 'PLAY_IDEAS', 'WEEKLY_SUMMARY', 'QUESTION'];
+          return prompt ? { mode: validModes.indexOf(mode) !== -1 ? mode : 'QUESTION', prompt: prompt } : null;
+        }).filter(Boolean);
       var html = '<section class="card ai-companion-card">' +
         '<div class="ai-card-heading"><div><div class="ai-eyebrow">OPTIONAL AI COMPANION</div>' +
         '<div class="card-title">' + escapeHtml(title) + '</div>' +
         '<div class="item-sub">' + escapeHtml(description) + '</div></div><span class="ai-orbit">✦</span></div>';
       if (!state.ai.available) {
         var setupMessage = state.ai.needsApiKey
-          ? 'Add AI_API_KEY in Apps Script Project Settings → Script Properties to activate the configured provider.'
-          : 'Check the AI provider and model settings in APP CONFIG.';
+          ? 'Add ' + (state.ai.provider || 'AI') + '_API_KEY (or AI_API_KEY) in Apps Script Project Settings → Script Properties.'
+          : (state.ai.needsAuthorizedUsers
+            ? 'Add the exact family Google account emails to ALLOWED_USERS in APP CONFIG. AI does not allow public or wildcard access.'
+            : (state.ai.needsIdentity
+              ? 'Google could not identify this signed-in account. Deploy the web app to run as the user accessing it, then check ALLOWED_USERS.'
+              : (!state.ai.contextConfigured
+                ? 'Configure exact source keys and field headers in AI_ALLOWED_SOURCE_KEYS and AI_CONTEXT_FIELDS.'
+                : 'Check AI_PROVIDER and AI_MODEL in APP CONFIG.')));
         html += '<div class="ai-setup-note">' + escapeHtml(setupMessage) + '</div>';
       } else {
         html += '<div class="ai-privacy-note">Only the exact workbook sources and fields you allow in APP CONFIG are shared with the external AI provider. Avoid entering names or private medical details.</div>' +
           '<div class="ai-prompt-chips">';
-        prompts.forEach(function(prompt, idx) {
-          var mode = idx === 0 ? 'REFLECTION' : (idx === 1 ? 'PLAY_IDEAS' : 'WEEKLY_SUMMARY');
-          html += '<button type="button" class="ai-prompt-chip" data-mode="' + mode + '" data-prompt="' + escapeHtml(prompt) + '" onclick="App.setAiPrompt(this)">' + escapeHtml(prompt) + '</button>';
+        prompts.forEach(function(item) {
+          html += '<button type="button" class="ai-prompt-chip" data-mode="' + escapeHtml(item.mode) + '" data-prompt="' + escapeHtml(item.prompt) + '" onclick="App.setAiPrompt(this)">' + escapeHtml(item.prompt) + '</button>';
         });
         html += '</div>' +
           '<label class="ai-input-label" for="ai-question">What would you like to explore?</label>' +
