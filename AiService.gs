@@ -63,10 +63,12 @@ var AiService = (function() {
     if (fieldConfig && truthy_(fieldConfig.sensitive)) return true;
     var h = normalizeHeader_(header);
     var exact = [
-      'name', 'full name', 'first name', 'last name', 'child name', 'baby name',
-      'kid name', 'parent name', 'mother name', 'father name', 'guardian name',
-      'patient name', 'doctor name', 'pediatrician name', 'paediatrician name',
-      'school name', 'hospital name', 'clinic name', 'dob', 'date of birth',
+      'name', 'full name', 'first name', 'last name', 'child', 'baby', 'kid',
+      'parent', 'mother', 'father', 'guardian', 'person', 'patient', 'doctor',
+      'pediatrician', 'paediatrician', 'child name', 'baby name', 'kid name',
+      'parent name', 'mother name', 'father name', 'guardian name', 'patient name',
+      'doctor name', 'pediatrician name', 'paediatrician name', 'school name',
+      'hospital name', 'clinic name', 'dob', 'date of birth',
       'birth date', 'birthday', 'age', 'age in months', 'phone', 'phone number',
       'mobile', 'mobile number', 'contact number', 'email', 'email address',
       'address', 'home address', 'aadhaar', 'aadhaar number', 'passport',
@@ -75,7 +77,8 @@ var AiService = (function() {
       'document number', 'medical record number', 'patient id'
     ];
     if (exact.indexOf(h) !== -1) return true;
-    if (/^(child|baby|kid|parent|mother|father|guardian|patient|doctor|pediatrician|paediatrician) name$/.test(h)) return true;
+    if (/^(child|baby|kid|parent|mother|father|guardian|person|patient|doctor|pediatrician|paediatrician) name$/.test(h)) return true;
+    if (/^(name of|full name of) (child|baby|kid|parent|mother|father|guardian|patient|doctor)\b/.test(h)) return true;
     if (/(phone|mobile|email|address|aadhaar|passport|ifsc|upi|account number|policy number|folio number|document number|medical record number)/.test(h)) return true;
     return false;
   }
