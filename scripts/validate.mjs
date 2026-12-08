@@ -73,6 +73,7 @@ const code = await readFile(join(root, 'Code.gs'), 'utf8');
 const manifest = JSON.parse(await readFile(join(root, 'appsscript.json'), 'utf8'));
 const packageConfig = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 const repository = await readFile(join(root, 'SpreadsheetRepository.gs'), 'utf8');
+const dataService = await readFile(join(root, 'DataService.gs'), 'utf8');
 const frontend = await readFile(join(root, 'JavaScript.html'), 'utf8');
 
 assert.match(appConfig, /AI_ENABLED:\s*'false'/, 'AI master switch must default to OFF');
@@ -87,9 +88,9 @@ assert.match(aiService, /generativelanguage\.googleapis\.com\/v1beta\/interactio
 assert.match(aiService, /store:\s*false/, 'Gemini and OpenAI requests must opt out of provider interaction storage');
 assert.match(aiService, /api\.openai\.com\/v1\/responses/, 'OpenAI must use the Responses API');
 assert.match(aiService, /api\.anthropic\.com\/v1\/messages/, 'Anthropic must use the Messages API');
-assert.match(aiService, /HIDE_PERSONAL_DATA/, 'AI requests must respect configured personal-data privacy mode');
 assert.match(aiService, /Security\.isPrivacyModeEnabled_\(settings\)/, 'AI service must check the signed-in user privacy preference on the server');
 assert.match(security, /PropertiesService\.getUserProperties\(\)/, 'Privacy preferences must be stored per Google user');
+assert.match(dataService, /Security\.isPrivacyModeEnabled_\(config\.settings\)/, 'Screen payloads must be redacted server-side for per-user privacy mode');
 assert.match(code, /function setPersonalDataPrivacyMode/, 'The app must expose the authorized privacy-preference endpoint');
 assert.equal(manifest.runtimeVersion, 'V8', 'Apps Script must use the V8 runtime');
 assert.equal(manifest.webapp.executeAs, 'USER_ACCESSING', 'The web app must execute as the signed-in user');
