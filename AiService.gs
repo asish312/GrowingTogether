@@ -156,7 +156,7 @@ var AiService = (function() {
         return value.toLowerCase() === currentEmail;
       });
     }
-    var privacyModeEnforced = truthy_(settings.HIDE_PERSONAL_DATA);
+    var privacyModeEnforced = Security.isPrivacyModeEnabled_(settings);
     var ready = enabled && consent && !privacyModeEnforced && providerSupported && Boolean(model) &&
       Boolean(credential.key) && allowUsersConfigured && identityAvailable &&
       allowSourcesConfigured && allowFieldsConfigured;
@@ -568,7 +568,7 @@ var AiService = (function() {
     var status = getStatus_(config);
     if (!status.enabled) throw new Error('AI is disabled. Set AI_ENABLED to TRUE in APP CONFIG.');
     if (!status.consentGranted) throw new Error('External AI processing is not approved. Set AI_EXTERNAL_PROCESSING_CONSENT to TRUE only after reviewing the privacy guide.');
-    if (truthy_(settings.HIDE_PERSONAL_DATA)) throw new Error('AI is paused while HIDE_PERSONAL_DATA is TRUE. Review the privacy setting before sharing any workbook context externally.');
+    if (Security.isPrivacyModeEnabled_(settings)) throw new Error('AI is paused while Hide Personal Data is active for this account. Turn off privacy mode only after reviewing the data-sharing settings.');
     if (!status.available) {
       if (status.needsApiKey) throw new Error('Add ' + status.provider + '_API_KEY (or AI_API_KEY) to Apps Script Project Settings > Script Properties.');
       if (status.needsAuthorizedUsers) throw new Error('Add the exact family Google account emails to ALLOWED_USERS in APP CONFIG before enabling AI.');
