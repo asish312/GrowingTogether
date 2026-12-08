@@ -65,13 +65,13 @@ Choose one provider in APP CONFIG:
 
 | AI_PROVIDER | API |
 |---|---|
-| `GEMINI` | Gemini `generateContent` API |
-| `OPENAI` | OpenAI Chat Completions API (`max_completion_tokens`) |
-| `ANTHROPIC` | Anthropic Messages API |
+| `GEMINI` | Gemini Interactions API (`/v1beta/interactions`) |
+| `OPENAI` | OpenAI Responses API (`/v1/responses`) |
+| `ANTHROPIC` | Anthropic Messages API (`/v1/messages`) |
 
-Current API request formats are documented by the providers: [Gemini generateContent](https://ai.google.dev/api/generate-content), [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), and [Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create).
+Current API request formats are documented by the providers: [Gemini Interactions API](https://ai.google.dev/gemini-api/docs/interactions-overview), [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create), and [Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create).
 
-Set `AI_MODEL` to a model available to the selected provider. The default is `gemini-3.6-flash`. When changing providers, change the model identifier too. Provider model availability and names can change.
+Set `AI_MODEL` to a model available to the selected provider. The default is `gemini-3.6-flash`. When changing providers, change the model identifier too. Provider model availability and names can change. The Gemini adapter uses the Interactions API with `store: false` so prompt and workbook context are not stored as retained interaction records. The OpenAI adapter also sends `store: false`.
 
 ## Limits
 
@@ -80,7 +80,7 @@ Set `AI_MODEL` to a model available to the selected provider. The default is `ge
 - Context payload: `AI_MAX_CONTEXT_CHARS` (default 7,000; capped at 12,000).
 - Output tokens: `AI_MAX_OUTPUT_TOKENS` (default 700; capped at 2,048).
 - Requests: `AI_REQUESTS_PER_HOUR` (default 20 per user; capped at 100). The hourly counter is stored in Script Properties and updated under a script lock.
-- Temperature: `AI_TEMPERATURE` (0–1) for Gemini and Anthropic. OpenAI's adapter intentionally omits temperature so reasoning models that do not accept that parameter can still be selected.
+- Temperature: `AI_TEMPERATURE` (0–1) for Gemini and Anthropic. OpenAI's Responses adapter intentionally omits temperature so reasoning models that do not accept that parameter can still be selected.
 
 These limits reduce accidental over-sharing and cost. They are not a substitute for reviewing each field before enabling the feature.
 
