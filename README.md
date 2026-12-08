@@ -104,6 +104,10 @@ See [docs/AI_INTEGRATION.md](docs/AI_INTEGRATION.md) for provider and privacy de
 
 The committed workbook is a sample/template export, not the live family workbook. Keep live child and family records in the private Google Sheet connected to Apps Script. Do not commit real names, dates of birth, medical records, contact details, account identifiers, or other identifiable family data to Git history.
 
+## Interface redesign
+
+The approved **Living Cosmos — Fluid Constellations & Organic Discovery** redesign, including screen-by-screen specifications, animation architecture, implementation phases, acceptance criteria and the complete Gemini implementation prompt, is documented in [docs/LIVING_COSMOS_REDESIGN.md](docs/LIVING_COSMOS_REDESIGN.md).
+
 ## Design principles
 
 - Configuration-driven rather than hardcoded screens and fields.
