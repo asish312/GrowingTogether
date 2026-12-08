@@ -19,6 +19,7 @@
       groupBy: '',
       theme: 'dark',
       privacyMode: false,
+      privacyUpdatePending: false,
       clockTimer: null,
       welcomeTimer: null,
       welcomeIndex: 0,
@@ -111,7 +112,7 @@
 
       var configuredTheme = String(state.settings.DEFAULT_THEME || 'dark').toLowerCase();
       state.theme = configuredTheme === 'light' ? 'light' : 'dark';
-      state.privacyMode = String(state.settings.HIDE_PERSONAL_DATA || '').toLowerCase() === 'true';
+      state.privacyMode = Boolean(data.privacyMode) || String(state.settings.HIDE_PERSONAL_DATA || '').toLowerCase() === 'true';
 
       applyTheme(state.theme);
       applyThemeTokens(state.settings);
@@ -257,17 +258,51 @@
     }
 
     function togglePrivacy() {
-      var enforced = String(state.settings.HIDE_PERSONAL_DATA || '').toLowerCase() === 'true';
-      if (enforced) {
+      if (state.privacyUpdatePending) return;
+
+      var globallyEnforced = String(state.settings.HIDE_PERSONAL_DATA || '').toLowerCase() === 'true';
+      if (globallyEnforced) {
         state.privacyMode = true;
         updatePrivacyButton();
+        if (state.screenCache[state.activeScreen]) renderActiveScreen(state.screenCache[state.activeScreen], false);
         return;
       }
-      state.privacyMode = !state.privacyMode;
-      updatePrivacyButton();
-      if (state.screenCache[state.activeScreen]) {
-        renderActiveScreen(state.screenCache[state.activeScreen], false);
+
+      var nextValue = !state.privacyMode;
+      state.privacyUpdatePending = true;
+      var privacyButton = document.getElementById('btn-privacy');
+      if (privacyButton) privacyButton.disabled = true;
+
+      // Turning privacy on takes effect locally immediately. Turning it off waits
+      // for the server to persist the per-user preference successfully.
+      if (nextValue) {
+        state.privacyMode = true;
+        updatePrivacyButton();
+        if (state.screenCache[state.activeScreen]) renderActiveScreen(state.screenCache[state.activeScreen], false);
       }
+
+      function finish(success, response) {
+        state.privacyUpdatePending = false;
+        if (privacyButton) privacyButton.disabled = false;
+        if (success && response && response.success && response.data) {
+          state.privacyMode = Boolean(response.data.privacyMode);
+        } else {
+          state.privacyMode = true;
+          var message = response && response.error
+            ? response.error
+            : 'Privacy mode could not be updated. It will remain enabled.';
+          console.warn(message);
+        }
+        updatePrivacyButton();
+        if (state.screenCache[state.activeScreen]) renderActiveScreen(state.screenCache[state.activeScreen], false);
+      }
+
+      google.script.run
+        .withSuccessHandler(function(res) { finish(true, res); })
+        .withFailureHandler(function(err) {
+          finish(false, { error: (err && err.message) ? err.message : String(err || 'Privacy update failed.') });
+        })
+        .setPersonalDataPrivacyMode(nextValue);
     }
 
     function applyThemeTokens(s) {
