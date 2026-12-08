@@ -12,13 +12,15 @@ It is not a pediatrician, diagnostic system, developmental screening tool, finan
 
 ## Request flow
 
-1. The client displays the AI card only when the feature is enabled and external processing consent is granted.
-2. `askGrowingTogetherAI()` reloads configuration and rechecks the existing authorization guard on every request.
-3. `AiService` validates the two master gates, provider configuration, API key, prompt length, and data allowlists.
-4. The service reads only the configured source keys and exact field headers.
-5. Sensitive fields and identifying headers are excluded. Health and financial sources require separate inclusion flags in addition to the exact allowlists.
-6. A provider adapter sends the bounded context and parent prompt to Gemini, OpenAI, or Anthropic.
-7. The response is returned to the client. It is not saved to the workbook.
+1. The app shell and API endpoints require a signed-in Google identity that exactly matches `ALLOWED_USERS`. Missing allowlists or unavailable identity fail closed.
+2. The client displays the AI card only when the feature is enabled and external processing consent is granted.
+3. `askGrowingTogetherAI()` reloads configuration and rechecks authorization and consent on every request.
+4. `AiService` validates the two master gates, provider configuration, API key, prompt length, source keys and exact headers before reading record values.
+5. The service reads only the configured source keys and exact field headers, preferring the most recent rows when a date/sort header is configured.
+6. Sensitive fields and identifying headers are excluded. Common email, PAN, Aadhaar-like and phone patterns in included text are redacted. This cannot reliably remove names or all personal information embedded in free text; review those fields manually before allowing them.
+7. Health and financial sources require separate inclusion flags in addition to the exact allowlists.
+8. A provider adapter sends the bounded context and parent prompt to Gemini, OpenAI, or Anthropic.
+9. The response is returned to the client. It is not saved to the workbook.
 
 ## Required gates
 
@@ -27,7 +29,7 @@ Both must be true:
 - `AI_ENABLED`
 - `AI_EXTERNAL_PROCESSING_CONSENT`
 
-Both default to false. Turning on the master feature without consent does not enable requests. The backend enforces these gates; hiding the UI alone is not a security control.
+Both default to false. Turning on the master feature without consent does not enable requests. The backend enforces these gates; hiding the UI alone is not a security control. Do not treat the consent switch as a blanket approval for every field: maintain the exact source and field allowlists and review the provider's current privacy and retention terms.
 
 ## Data allowlists
 
@@ -46,28 +48,30 @@ AI_ALLOWED_SOURCE_KEYS = MEMORIES_MILESTONES,SKILLS_ACTIVITIES
 AI_CONTEXT_FIELDS = MEMORIES_MILESTONES:Date,Category,Memory;SKILLS_ACTIVITIES:Domain,Activity,Status
 ```
 
-No source or field is shared merely because it exists in the workbook. Empty allowlists cause the request to fail closed. Fields marked sensitive and fields whose headers suggest identity, contact details, medical provider identity, or financial account identifiers are filtered out.
+No source or field is shared merely because it exists in the workbook. Empty allowlists, unknown source keys, misspelled headers, sensitive sources, and health/financial sources without their extra approval switches cause validation to fail. Fields marked sensitive and fields whose headers suggest identity, contact details, medical provider identity, or financial account identifiers are excluded. Diagnostics validate sheet headers only and do not read record values.
 
 Health-related sources require `AI_INCLUDE_HEALTH_DATA = TRUE`; financial sources require `AI_INCLUDE_FINANCIAL_DATA = TRUE`. These switches are additional gates, not replacements for the exact source/field allowlists. Keep them false by default. Even when a health source is explicitly included, the assistant must not diagnose, interpret measurements, recommend treatment, or replace the child's clinician.
 
 ## Provider setup
 
-Set the API key in Apps Script **Project Settings → Script Properties**:
+Set the provider API key in Apps Script **Project Settings → Script Properties**:
 
-- Property: `AI_API_KEY`
-- Value: provider API key
+- Preferred property: `GEMINI_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` for the matching provider.
+- Generic fallback: `AI_API_KEY`.
 
-Never put the API key in APP CONFIG, a sheet cell, frontend HTML, GitHub, or a client-side setting.
+Never put the API key in APP CONFIG, a sheet cell, frontend HTML, GitHub, prompts, or a client-side setting.
 
 Choose one provider in APP CONFIG:
 
 | AI_PROVIDER | API |
 |---|---|
-| `GEMINI` | Google Generative Language API |
-| `OPENAI` | OpenAI Chat Completions API |
+| `GEMINI` | Gemini `generateContent` API |
+| `OPENAI` | OpenAI Chat Completions API (`max_completion_tokens`) |
 | `ANTHROPIC` | Anthropic Messages API |
 
-Set `AI_MODEL` to a model available to the selected provider. The default is `gemini-2.5-flash`.
+Current API request formats are documented by the providers: [Gemini generateContent](https://ai.google.dev/api/generate-content), [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), and [Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create).
+
+Set `AI_MODEL` to a model available to the selected provider. The default is `gemini-3.6-flash`. When changing providers, change the model identifier too. Provider model availability and names can change.
 
 ## Limits
 
@@ -75,14 +79,14 @@ Set `AI_MODEL` to a model available to the selected provider. The default is `ge
 - Records per source: `AI_MAX_CONTEXT_ROWS` (default 20; capped at 50).
 - Context payload: `AI_MAX_CONTEXT_CHARS` (default 7,000; capped at 12,000).
 - Output tokens: `AI_MAX_OUTPUT_TOKENS` (default 700; capped at 2,048).
-- Requests: `AI_REQUESTS_PER_HOUR` (default 20 per user; capped at 100).
-- Temperature: `AI_TEMPERATURE` (0–1).
+- Requests: `AI_REQUESTS_PER_HOUR` (default 20 per user; capped at 100). The hourly counter is stored in Script Properties and updated under a script lock.
+- Temperature: `AI_TEMPERATURE` (0–1) for Gemini and Anthropic. OpenAI's adapter intentionally omits temperature so reasoning models that do not accept that parameter can still be selected.
 
 These limits reduce accidental over-sharing and cost. They are not a substitute for reviewing each field before enabling the feature.
 
 ## Validation
 
-Run `dryRunAiConfiguration()` in the Apps Script editor. It checks feature gates, provider selection, key presence, and whether allowlists are configured. It does not call the provider or read child records.
+Run `dryRunAllConfigurations()` and `dryRunAiConfiguration()` in the Apps Script editor. The AI diagnostic checks feature gates, provider/model selection, key presence, the mandatory email allowlist, current-user identity, exact source keys, exact sheet headers, sensitive-field filtering and health/financial gates. It does not call the provider or read record values; it reads the configured header rows only.
 
 The first live request is an external network call and may incur provider charges. Verify provider terms, retention settings, and account billing before enabling consent.
 
