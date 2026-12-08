@@ -54,11 +54,13 @@ AI responses are returned to the app and are not written back to the workbook. T
 ## Setup
 
 1. Open the Google Sheet that contains the family workbook.
-2. Open **Extensions → Apps Script** and add the repository's `.gs` and HTML files to the Apps Script project.
-3. Set `DEFAULT_SPREADSHEET_ID` in **Project Settings → Script Properties** if the script is not bound to the workbook.
-4. Run `setupAppConfig()` once for a new workbook. For an existing configuration, run `syncMissingAppSettings()` to append newly introduced settings without replacing existing values.
-5. Set `ALLOWED_USERS` to the exact comma-separated Google account emails permitted to use the app. This is mandatory; the server fails closed when the list is missing or Google cannot identify the signed-in account.
-6. Deploy the web app to **execute as the user accessing the app** and restrict access to the intended Google accounts. Each family user must be able to access the backing Google Sheet. Do not deploy with anonymous/public access.
+2. Open **Extensions → Apps Script** and add all repository `.gs` and HTML files to the Apps Script project. Use `AppUtils.gs` (the former `Utilities.gs.txt` file has been replaced with a real Apps Script source file).
+3. In Apps Script **Project Settings**, enable **Show "appsscript.json" manifest file in editor**. Open the manifest and replace it with the repository's `appsscript.json`. This pins the V8 runtime, India timezone, required OAuth scopes, external API hosts, and user-access execution identity.
+4. Set `DEFAULT_SPREADSHEET_ID` in **Project Settings → Script Properties** if the script is not bound to the workbook.
+5. Run `setupAppConfig()` once for a new workbook. For an existing configuration, run `syncMissingAppSettings()` to append newly introduced settings without replacing existing values.
+6. Set `ALLOWED_USERS` to the exact comma-separated Google account emails permitted to use the app. This is mandatory; the server fails closed when the list is missing or Google cannot identify the signed-in account.
+7. Deploy the web app to **execute as the user accessing the app**. Set access to **Anyone** (signed-in Google users); the server-side `ALLOWED_USERS` list provides the actual family-only allowlist. Each family user must also have permission to access the backing Google Sheet. Do not select anonymous access.
+8. Re-authorize the updated Apps Script project when Google asks for the new spreadsheet, external-request and user-email scopes.
 
 ### Enable AI only when ready
 
