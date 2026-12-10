@@ -21,7 +21,7 @@ The product is designed to help parents notice meaningful moments, support care,
 - **SpreadsheetRepository.gs** reads and writes by header name, protects formula columns, and uses execution-level caching.
 - **DataService.gs** assembles screen payloads and analytics.
 - **Security.gs** enforces the configured access list, stores each user's privacy-mode preference, redacts configured personal data, and sanitizes writes.
-- **AiService.gs** provides optional provider-neutral AI support with explicit consent, exact source and field allowlists, bounded context, and provider-specific adapters.
+- **AIAdvisor.gs** provides optional Gemini support with explicit consent, exact source and field allowlists, bounded context, and privacy checks.
 - **JavaScript.html / Styles.html** render the responsive client.
 
 ## AI companion
@@ -44,8 +44,8 @@ See [docs/AI_INTEGRATION.md](docs/AI_INTEGRATION.md) for provider and privacy de
 ## Setup
 
 1. Open the Google Sheet that contains the family workbook.
-2. Open **Extensions → Apps Script** and add the repository's Apps Script and HTML files. Use `AppUtils.gs` for shared utilities.
-3. Enable the manifest in Apps Script project settings and use the repository's `appsscript.json`.
+2. Open **Extensions → Apps Script** and push the contents of `src/` with `clasp push`.
+3. Enable the manifest in Apps Script project settings and use `src/appsscript.json`.
 4. Set `DEFAULT_SPREADSHEET_ID` in Script Properties if the script is not bound to the workbook.
 5. Run `setupAppConfig()` for a new workbook, or `syncMissingAppSettings()` for an existing configuration.
 6. Set `ALLOWED_USERS` to the exact comma-separated Google account emails permitted to use the app. The server fails closed if the allowlist or signed-in identity is unavailable.

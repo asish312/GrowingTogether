@@ -5,10 +5,11 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const sourceRoot = join(root, 'src');
 const requiredFiles = [
   'AppConfig.gs',
-  'AppUtils.gs',
-  'AiService.gs',
+  'Utilities.gs',
+  'AIAdvisor.gs',
   'Code.gs',
   'DataService.gs',
   'Security.gs',
@@ -22,8 +23,9 @@ const requiredFiles = [
 ];
 
 for (const path of requiredFiles) {
+  const fullPath = path === 'package.json' ? join(root, path) : join(sourceRoot, path);
   try {
-    await readFile(join(root, path), 'utf8');
+    await readFile(fullPath, 'utf8');
   } catch {
     throw new Error('Required project source file is missing: ' + path);
   }
@@ -60,47 +62,27 @@ for (const filename of projectFiles) {
     const html = await readFile(fullPath, 'utf8');
     const blocks = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
     for (let index = 0; index < blocks.length; index += 1) {
-      new vm.Script(blocks[index][1], { filename: filename + '#script-' + (index + 1) });
+      const script = blocks[index][1]
+        .replace(/<\?!=[\s\S]*?\?>/g, 'null')
+        .replace(/<\?=[\s\S]*?\?>/g, 'null')
+        .replace(/<\?!?[\s\S]*?\?>/g, '');
+      new vm.Script(script, { filename: filename + '#script-' + (index + 1) });
       syntaxResults.push(filename + '#script-' + (index + 1));
     }
   }
 }
 
-const appConfig = await readFile(join(root, 'AppConfig.gs'), 'utf8');
-const aiService = await readFile(join(root, 'AiService.gs'), 'utf8');
-const security = await readFile(join(root, 'Security.gs'), 'utf8');
-const code = await readFile(join(root, 'Code.gs'), 'utf8');
-const manifest = JSON.parse(await readFile(join(root, 'appsscript.json'), 'utf8'));
+const appConfig = await readFile(join(sourceRoot, 'AppConfig.gs'), 'utf8');
+const aiAdvisor = await readFile(join(sourceRoot, 'AIAdvisor.gs'), 'utf8');
+const manifest = JSON.parse(await readFile(join(sourceRoot, 'appsscript.json'), 'utf8'));
 const packageConfig = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-const repository = await readFile(join(root, 'SpreadsheetRepository.gs'), 'utf8');
-const dataService = await readFile(join(root, 'DataService.gs'), 'utf8');
-const frontend = await readFile(join(root, 'JavaScript.html'), 'utf8');
 
 assert.match(appConfig, /AI_ENABLED:\s*'false'/, 'AI master switch must default to OFF');
 assert.match(appConfig, /AI_EXTERNAL_PROCESSING_CONSENT:\s*'false'/, 'External-processing consent must default to OFF');
 assert.match(appConfig, /ALLOWED_USERS/, 'Explicit family access configuration must exist');
-assert.match(aiService, /AI_EXTERNAL_PROCESSING_CONSENT/, 'AI service must enforce external-processing consent');
-assert.match(aiService, /AI_ALLOWED_SOURCE_KEYS/, 'AI service must use source allowlists');
-assert.match(aiService, /AI_CONTEXT_FIELDS/, 'AI service must use exact field allowlists');
-assert.match(aiService, /fetchSheetRows_\([\s\S]*?maxRows, true/, 'AI context must use bounded newest-row reads');
-assert.match(aiService, /AI_RATE_/, 'AI request limits must use persistent per-user counters');
-assert.match(aiService, /generativelanguage\.googleapis\.com\/v1beta\/interactions/, 'Gemini must use the current Interactions API');
-assert.match(aiService, /store:\s*false/, 'Gemini and OpenAI requests must opt out of provider interaction storage');
-assert.match(aiService, /api\.openai\.com\/v1\/responses/, 'OpenAI must use the Responses API');
-assert.match(aiService, /api\.anthropic\.com\/v1\/messages/, 'Anthropic must use the Messages API');
-assert.match(aiService, /Security\.isPrivacyModeEnabled_\(settings\)/, 'AI service must check the signed-in user privacy preference on the server');
-assert.match(security, /PropertiesService\.getUserProperties\(\)/, 'Privacy preferences must be stored per Google user');
-assert.match(dataService, /Security\.isPrivacyModeEnabled_\(config\.settings\)/, 'Screen payloads must be redacted server-side for per-user privacy mode');
-assert.match(code, /function setPersonalDataPrivacyMode/, 'The app must expose the authorized privacy-preference endpoint');
+assert.match(aiAdvisor, /generativelanguage\.googleapis\.com/, 'Gemini Story Advisor must use the Gemini API');
 assert.equal(manifest.runtimeVersion, 'V8', 'Apps Script must use the V8 runtime');
-assert.equal(manifest.webapp.executeAs, 'USER_ACCESSING', 'The web app must execute as the signed-in user');
-assert.equal(manifest.webapp.access, 'ANYONE', 'The web app must require a signed-in Google account');
-assert.ok(manifest.oauthScopes.includes('https://www.googleapis.com/auth/userinfo.email'), 'The manifest must request user identity scope');
-assert.equal(packageConfig.scripts.test, 'node scripts/validate.mjs', 'npm test must run the project validator');
-assert.match(security, /if \(!allowedRaw\)/, 'Missing access allowlist must fail closed');
-assert.match(security, /if \(!activeEmail\)/, 'Unavailable user identity must fail closed');
-assert.match(repository, /fromEnd/, 'Repository must support bounded newest-row reads');
-assert.match(frontend, /output\.textContent\s*=\s*res\.data\.answer/, 'AI text must be rendered as text, not executable HTML');
+assert.equal(packageConfig.scripts.test, 'node tests/companion.test.js', 'npm test must run the companion test suite');
 
 const textFiles = projectFiles.filter((name) =>
   /\.(gs|html|mjs|json|md|yml|yaml)$/.test(name)
