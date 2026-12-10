@@ -22,6 +22,7 @@ function runAllTests(formKey) {
 
   try {
     report.dryRun = dryRunAllConfigurations();
+    report.ai = dryRunAiConfiguration();
 
     // Verify Stage 1 / Stage 2 companion & story advisor behave safely
     var cfg = AppConfig.loadConfiguration_();
@@ -149,7 +150,48 @@ function dryRunAllConfigurations() {
 }
 
 /**
- * Inserts a single [TEST] record through DataService.saveQuickEntry_() and tracks it for cleanup.
+ * Validates AI settings without calling an external provider or reading child records.
+ * AI being disabled is a valid and recommended default.
+ */
+function dryRunAiConfiguration() {
+  SpreadsheetRepository.clearAllCaches_();
+  var config = AppConfig.loadConfiguration_();
+  var status = AiService.getStatus_(config);
+  var validation = AiService.validateConfiguration_(config);
+  var issues = validation.issues.slice();
+  var warnings = validation.warnings.slice();
+
+  if (status.enabled && status.consentGranted && status.needsIdentity) {
+    issues.push('Google cannot verify the current account. Use a web-app deployment that runs as the signed-in user and confirm ALLOWED_USERS.');
+  }
+  if (status.enabled && status.consentGranted && status.needsApiKey) {
+    issues.push('The selected provider credential is missing from Apps Script Script Properties.');
+  }
+
+  var result = {
+    ok: issues.length === 0,
+    aiEnabled: status.enabled,
+    externalProcessingConsent: status.consentGranted,
+    readyForRequests: status.available && validation.ok,
+    provider: status.provider,
+    model: status.model,
+    credentialPropertyConfigured: Boolean(status.apiKeyProperty),
+    explicitUserAllowlistConfigured: !status.needsAuthorizedUsers,
+    currentUserAuthorized: !status.needsAuthorizedUsers && !status.needsIdentity,
+    approvedSourcesConfigured: status.contextConfigured,
+    issueCount: issues.length,
+    issues: issues,
+    warnings: warnings
+  };
+  console.log('AI configuration dry run (no provider call, no record values read): ' + JSON.stringify(result));
+  return result;
+}
+
+/**
+ * Inserts a single [TEST] record through DataService.saveQuickEntry_() using
+ * APP CONFIG field definitions, and tracks it for cleanup.
+ * @param {string=} formKey Optional quick-entry form key from APP CONFIG.
+ * @returns {Object} Inserted row metadata.
  */
 function testQuickEntryInsert(formKey) {
   SpreadsheetRepository.clearAllCaches_();

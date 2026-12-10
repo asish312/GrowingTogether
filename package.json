@@ -5,9 +5,11 @@
   "private": true,
   "scripts": {
     "test": "node tests/companion.test.js",
-    "verify": "node tests/companion.test.js"
+    "verify": "node tests/companion.test.js",
+    "validate": "node scripts/validate.mjs"
   },
   "engines": {
     "node": ">=18.0.0"
+
   }
 }

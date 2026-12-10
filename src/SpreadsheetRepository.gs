@@ -84,8 +84,8 @@ var SpreadsheetRepository = (function() {
    * Fetches all non-empty rows from a sheet using header-based mapping,
    * buffered in memory for the current execution so multi-screen batch loads only read each sheet once.
    */
-  function fetchSheetRows_(sheetName, headerRowIdx, firstDataRowIdx, maxRows) {
-    var cacheKey = sheetName + '|' + (headerRowIdx || 0) + '|' + (firstDataRowIdx || 0) + '|' + (maxRows || 0);
+  function fetchSheetRows_(sheetName, headerRowIdx, firstDataRowIdx, maxRows, fromEnd) {
+    var cacheKey = sheetName + '|' + (headerRowIdx || 0) + '|' + (firstDataRowIdx || 0) + '|' + (maxRows || 0) + '|' + (fromEnd ? 'END' : 'START');
     if (_executionSheetCache[cacheKey]) {
       return _executionSheetCache[cacheKey];
     }
@@ -126,16 +126,21 @@ var SpreadsheetRepository = (function() {
     var headerValues = sheet.getRange(headerRowIdx, 1, 1, lastCol).getValues()[0];
     var headers = headerValues.map(function(h) { return String(h || '').trim(); });
 
-    var endRow = maxRows ? Math.min(lastRow, firstDataRowIdx + maxRows - 1) : lastRow;
-    var numRows = endRow - firstDataRowIdx + 1;
-    var rawValues = sheet.getRange(firstDataRowIdx, 1, numRows, lastCol).getValues();
-    var formulas = sheet.getRange(firstDataRowIdx, 1, numRows, lastCol).getFormulas();
+    var startRow = (fromEnd && maxRows)
+      ? Math.max(firstDataRowIdx, lastRow - maxRows + 1)
+      : firstDataRowIdx;
+    var endRow = (maxRows && !fromEnd)
+      ? Math.min(lastRow, firstDataRowIdx + maxRows - 1)
+      : lastRow;
+    var numRows = Math.max(0, endRow - startRow + 1);
+    var rawValues = numRows ? sheet.getRange(startRow, 1, numRows, lastCol).getValues() : [];
+    var formulas = numRows ? sheet.getRange(startRow, 1, numRows, lastCol).getFormulas() : [];
 
     var mappedRows = [];
     for (var r = 0; r < rawValues.length; r++) {
       var rawRow = rawValues[r];
       var formulaRow = formulas[r];
-      var rowObj = { _rowIndex: firstDataRowIdx + r, _formulaColumns: [] };
+      var rowObj = { _rowIndex: startRow + r, _formulaColumns: [] };
       var hasData = false;
 
       for (var c = 0; c < headers.length; c++) {

@@ -70,12 +70,30 @@ var AppConfig = (function() {
       CACHE_TTL_SECONDS: '300',
       DEFAULT_THEME: 'dark',
       HIDE_PERSONAL_DATA: 'false',
+      ALLOWED_USERS: '',
       DAILY_QUOTE_ENDPOINT: 'slok',
       WELCOME_MESSAGES: DEFAULT_WELCOME_MESSAGES,
       LITTLE_WINS_ENABLED: 'true',
       LITTLE_WINS_TITLE: 'Thumbs-Up Jar · Our Little Wins',
       COMPANION_ENABLED: 'true',
-      AI_ENABLED: 'true',
+      AI_ENABLED: 'false',
+      AI_EXTERNAL_PROCESSING_CONSENT: 'false',
+      AI_PROVIDER: 'GEMINI',
+      AI_MODEL: 'gemini-3.6-flash',
+      AI_ALLOWED_SOURCE_KEYS: '',
+      AI_CONTEXT_FIELDS: '',
+      AI_INCLUDE_HEALTH_DATA: 'false',
+      AI_INCLUDE_FINANCIAL_DATA: 'false',
+      AI_MAX_CONTEXT_ROWS: '20',
+      AI_MAX_CONTEXT_CHARS: '7000',
+      AI_MAX_PROMPT_CHARS: '1200',
+      AI_MAX_OUTPUT_TOKENS: '700',
+      AI_REQUESTS_PER_HOUR: '20',
+      AI_TEMPERATURE: '0.4',
+      AI_RESPONSE_LANGUAGE: 'English',
+      AI_TITLE: 'Growing Together Guide',
+      AI_DESCRIPTION: 'A thoughtful companion for reflection, play and discovery',
+      AI_QUICK_PROMPTS: 'REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.',
       AMBIENT_SKY_ENABLED: 'true'
     }, parsed.settings);
 
@@ -379,6 +397,19 @@ var AppConfig = (function() {
     if (!config.hasConfigSheet) {
       issues.push('APP CONFIG sheet not found. Run setupAppConfig() in the editor to generate configurable tables.');
     }
+    var allowedUsers = String((config.settings && config.settings.ALLOWED_USERS) || '').split(',').map(function(email) {
+      return email.trim();
+    }).filter(Boolean);
+    if (allowedUsers.length === 0) {
+      issues.push('ALLOWED_USERS must contain at least one authorized Google account email. The web app fails closed without it.');
+    } else {
+      allowedUsers.forEach(function(email) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          issues.push('ALLOWED_USERS contains an invalid email address: "' + email + '".');
+        }
+      });
+    }
+
     var dob = SpreadsheetRepository.getCentralDob_(config.settings);
     if (!dob) {
       issues.push('Central DOB not found at ' + config.settings.DOB_SHEET + '!' + config.settings.DOB_CELL + '.');
@@ -413,11 +444,28 @@ var AppConfig = (function() {
       ['HIDE_PERSONAL_DATA', 'false', 'Mask DOB, names, and sensitive personal fields', ''],
       ['DAILY_QUOTE_ENDPOINT', 'slok', 'Daily quote path (slok for daily mindful rotation, or slok/ch/verse/)', ''],
       ['WELCOME_MESSAGES', DEFAULT_WELCOME_MESSAGES, 'Pipe-separated (|) rotating English welcome prompts on Home', ''],
-      ['ALLOWED_USERS', '', 'Comma-separated authorized Google emails (blank = anyone with Sheet access)', ''],
+      ['ALLOWED_USERS', '', 'Required comma-separated authorized Google account emails; no public or wildcard access', ''],
       ['LITTLE_WINS_ENABLED', 'true', 'Enable Thumbs-Up Jar / Our Little Wins card', ''],
       ['LITTLE_WINS_TITLE', 'Thumbs-Up Jar · Our Little Wins', 'Heading for parent appreciation card', ''],
       ['COMPANION_ENABLED', 'true', 'Enable Stage 1 Living Companion', ''],
-      ['AI_ENABLED', 'true', 'Enable Stage 2 Gemini Story Advisor when GEMINI_API_KEY is configured', ''],
+      ['AI_ENABLED', 'false', 'Enable the optional AI companion (off by default)', ''],
+      ['AI_EXTERNAL_PROCESSING_CONSENT', 'false', 'Explicit approval to send allowlisted workbook context to an external AI provider', ''],
+      ['AI_PROVIDER', 'GEMINI', 'AI provider: GEMINI, OPENAI, or ANTHROPIC', ''],
+      ['AI_MODEL', 'gemini-3.6-flash', 'Provider model identifier', ''],
+      ['AI_ALLOWED_SOURCE_KEYS', '', 'Comma-separated exact source keys eligible for AI context', ''],
+      ['AI_CONTEXT_FIELDS', '', 'Exact fields by source: SOURCE_KEY:Field A,Field B;SOURCE_KEY2:Field C', ''],
+      ['AI_INCLUDE_HEALTH_DATA', 'false', 'Allow health-related sources only after explicit review', ''],
+      ['AI_INCLUDE_FINANCIAL_DATA', 'false', 'Allow financial sources only after explicit review', ''],
+      ['AI_MAX_CONTEXT_ROWS', '20', 'Maximum records per allowed source (1-50)', ''],
+      ['AI_MAX_CONTEXT_CHARS', '7000', 'Maximum serialized workbook context characters (1000-12000)', ''],
+      ['AI_MAX_PROMPT_CHARS', '1200', 'Maximum parent prompt characters (100-2000)', ''],
+      ['AI_MAX_OUTPUT_TOKENS', '700', 'Maximum provider response tokens (128-2048)', ''],
+      ['AI_REQUESTS_PER_HOUR', '20', 'Maximum AI requests per user per hour (1-100)', ''],
+      ['AI_TEMPERATURE', '0.4', 'AI response creativity (0-1)', ''],
+      ['AI_RESPONSE_LANGUAGE', 'English', 'Language for AI responses', ''],
+      ['AI_TITLE', 'Growing Together Guide', 'AI card title', ''],
+      ['AI_DESCRIPTION', 'A thoughtful companion for reflection, play and discovery', 'AI card description', ''],
+      ['AI_QUICK_PROMPTS', 'REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.', 'Pipe-separated quick prompts shown in the app', ''],
       ['AMBIENT_SKY_ENABLED', 'true', 'Enable adaptive Midnight Blue Living Sky canvas in dark mode', '']
     ];
 
@@ -509,9 +557,28 @@ var AppConfig = (function() {
       ['HIDE_PERSONAL_DATA', 'false', 'Mask DOB, names, and sensitive personal fields', ''],
       ['DAILY_QUOTE_ENDPOINT', 'slok', 'Daily quote path (slok for daily mindful rotation, or slok/ch/verse/)', ''],
       ['WELCOME_MESSAGES', DEFAULT_WELCOME_MESSAGES, 'Pipe-separated (|) rotating English welcome prompts on Home', ''],
+      ['ALLOWED_USERS', '', 'Required comma-separated authorized Google account emails; no public or wildcard access', ''],
       ['LITTLE_WINS_ENABLED', 'true', 'Enable Thumbs-Up Jar / Our Little Wins card', ''],
       ['COMPANION_ENABLED', 'true', 'Enable Stage 1 Living Companion', ''],
-      ['AI_ENABLED', 'true', 'Enable Stage 2 Gemini Story Advisor', ''],
+      ['AI_ENABLED', 'false', 'Enable optional AI companion (off by default)', ''],
+      ['AI_EXTERNAL_PROCESSING_CONSENT', 'false', 'Explicit approval for external AI processing', ''],
+      ['AI_PROVIDER', 'GEMINI', 'AI provider: GEMINI, OPENAI, or ANTHROPIC', ''],
+      ['AI_MODEL', 'gemini-3.6-flash', 'Provider model identifier', ''],
+      ['AI_ALLOWED_SOURCE_KEYS', '', 'Comma-separated exact source keys allowed for AI context', ''],
+      ['AI_CONTEXT_FIELDS', '', 'Exact fields by source: SOURCE_KEY:Field A,Field B;SOURCE_KEY2:Field C', ''],
+      ['AI_INCLUDE_HEALTH_DATA', 'false', 'Allow health-related sources only after explicit review', ''],
+      ['AI_INCLUDE_FINANCIAL_DATA', 'false', 'Allow financial sources only after explicit review', ''],
+      ['AI_MAX_CONTEXT_ROWS', '20', 'Maximum records per allowed source', ''],
+      ['AI_MAX_CONTEXT_CHARS', '7000', 'Maximum serialized workbook context characters', ''],
+      ['AI_MAX_PROMPT_CHARS', '1200', 'Maximum parent prompt characters', ''],
+      ['AI_MAX_OUTPUT_TOKENS', '700', 'Maximum provider response tokens', ''],
+      ['AI_REQUESTS_PER_HOUR', '20', 'Maximum AI requests per user per hour (1-100)', ''],
+      ['AI_TEMPERATURE', '0.4', 'AI response creativity from 0 to 1', ''],
+      ['AI_RESPONSE_LANGUAGE', 'English', 'Language for AI responses', ''],
+      ['AI_TITLE', 'Growing Together Guide', 'AI card title', ''],
+      ['AI_DESCRIPTION', 'A thoughtful companion for reflection, play and discovery', 'AI card description', ''],
+      ['AI_QUICK_PROMPTS', 'REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.', 'Pipe-separated quick prompts shown in the app', ''],
+      ['AMBIENT_SKY_ENABLED', 'true', 'Enable adaptive Midnight Blue Living Sky canvas in dark mode', '']
       [''],
       ['B. SCREEN REGISTRY'],
       ['Screen Key', 'Display Name', 'Icon Key', 'Enabled', 'Display Order', 'Description'],

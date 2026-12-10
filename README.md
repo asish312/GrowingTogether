@@ -1,64 +1,81 @@
 # Growing Together
 
-**A Journey of Care, Discovery & Possibilities** — a config-driven Google Apps Script family companion connecting child health, curiosity, memories, future planning, and everyday life philosophy inside a calm, living digital space.
+**A Journey of Care, Discovery & Possibilities**
+
+Growing Together is a mobile-friendly family life tracker built with Google Apps Script and Google Sheets. The workbook remains the source of truth; screens, sources, fields, forms, charts, and settings are driven by the `APP CONFIG` worksheet.
+
+The product is designed to help parents notice meaningful moments, support care, create opportunities for exploration, and preserve memories—not to turn childhood into a checklist or competition.
 
 ## Key Capabilities
 
-- **Midnight Blue Living Sky & Frosted Daylight**:
-  - **Dark Mode**: Deep midnight-blue / indigo sky with adaptive **24–30 FPS** twinkling stars, subtle aurora curtains, faint constellation threads, and frosted translucent glass cards.
-  - **Light Mode (Frosted Daylight)**: Warm ivory, forest sage, and subtle gold editorial aesthetic with zero canvas overhead.
-  - Automatically pauses motion when the tab is hidden, Light Mode is active, or `prefers-reduced-motion` is enabled.
-- **Responsive Desktop & Mobile Shell**:
-  - **Desktop (`>= 900px`)**: Persistent sidebar, 2-column hero + **Journey Constellation**, 4-column KPI strip, and side-by-side analytical charts.
-  - **Mobile (`< 900px`)**: Floating 5-tab bottom navigation, comfortable `44px+` touch targets, and portrait-friendly charts.
-- **Journey Constellation**: Interactive star map on `HOME` linking **Care & Growth**, **Explore & Skills**, **Future & Horizon**, and **Journal & Wins**.
-- **Stage 1 Living Companion (`Lumi`)**:
-  - **Today's 2–3 Priorities** + Batch List (*Finish What You Start* & *Set Daily Priorities*).
-  - **Thumbs-Up-in-the-Jar** (*Our Little Wins* + one-tap recovery wins).
-  - **The Empty Box Philosophy** *(attributed to J. Allan Petersen)* appreciation prompts & deposits.
-  - **10 Personal Rules to Live By**, **7-Question Daily Reflection**, **7-Day Consistency Strip**, English rotating welcomes, and **Daily Bhagavad Gita** wisdom.
-- **Stage 2 Gemini Story Advisor (`src/AIAdvisor.gs`)**: Optional `GEMINI_API_KEY`-powered family storyteller strictly separated from Stage 1 and strictly read-only on workbook data.
+- **Midnight Blue Living Sky & Frosted Daylight**: Dark mode uses adaptive twinkling stars, subtle aurora and frosted cards; light mode uses a warm ivory, sage and gold aesthetic. Motion pauses for hidden tabs, light mode, or reduced-motion preferences.
+- **Responsive Desktop & Mobile Shell**: Persistent desktop sidebar and mobile bottom navigation with touch-friendly controls and portrait-friendly charts.
+- **Journey Constellation**: Interactive home map connecting Care & Growth, Explore & Skills, Future & Horizon, and Journal & Wins.
+- **Stage 1 Living Companion (`Lumi`)**: Daily priorities, little wins, appreciation prompts, personal rules, reflections, consistency tracking, rotating English welcomes, and daily Bhagavad Gita wisdom.
 
-## Repository Structure
+## Architecture
 
-```text
-GrowingTogether/
-├── src/
-│   ├── appsscript.json
-│   ├── Code.gs
-│   ├── AppConfig.gs
-│   ├── SpreadsheetRepository.gs
-│   ├── DataService.gs
-│   ├── AIAdvisor.gs
-│   ├── Security.gs
-│   ├── Tests.gs
-│   ├── Utilities.gs
-│   ├── Index.html
-│   ├── Styles.html
-│   └── JavaScript.html
-├── tests/
-│   ├── companion.test.js
-│   └── fixtures/
-│       └── workbook-fixture.json
-├── docs/
-│   ├── architecture.md
-│   └── data-contract.md
-├── .clasp.json
-├── package.json
-└── README.md
-```
+- **Google Apps Script** serves the web app and validates all reads and writes.
+- **Google Sheets** stores the family workbook and the dynamic `APP CONFIG` registry.
+- **AppConfig.gs** loads screens, sources, fields, forms, charts, and feature settings.
+- **SpreadsheetRepository.gs** reads and writes by header name, protects formula columns, and uses execution-level caching.
+- **DataService.gs** assembles screen payloads and analytics.
+- **Security.gs** enforces the configured access list, stores each user's privacy-mode preference, redacts configured personal data, and sanitizes writes.
+- **AiService.gs** provides optional provider-neutral AI support with explicit consent, exact source and field allowlists, bounded context, and provider-specific adapters.
+- **JavaScript.html / Styles.html** render the responsive client.
 
-## Quick Start & Verification
+## AI companion
 
-### 1. Run Offline Automated Verification (Zero Google Sheet Required)
-```bash
-npm test
-```
-Executes `node tests/companion.test.js` to validate Apps Script syntax, `HtmlService` scriptlets, `AppUtils`, `Security`, `AppConfig`, `DataService` payloads, `AIAdvisor` Stage 1 fallback, and responsive/accessible UI contracts.
+AI is optional and disabled by default. It is an additive parent-support feature; the tracker continues to work without an AI provider or API key.
 
-### 2. Deploy to Google Apps Script
-1. Open your bound/connected Google Apps Script project (or set your `scriptId` in a local `.clasp.json` and run `clasp push`).
-2. Copy all files from `src/` into the Apps Script project (`Code.gs`, `AppConfig.gs`, `SpreadsheetRepository.gs`, `DataService.gs`, `AIAdvisor.gs`, `Security.gs`, `Utilities.gs`, `Tests.gs`, `Index.html`, `Styles.html`, `JavaScript.html`, and `appsscript.json`).
-3. Run `syncMissingAppSettings()` (or `setupAppConfig()` on a fresh sheet) inside Apps Script.
-4. Run `runAllTests()` in `Tests.gs` to verify live sheet configuration and quick-entry round-trip safety.
-5. *(Optional Stage 2 AI)* Add `GEMINI_API_KEY` to **Project Settings → Script Properties** to enable Gemini story briefs and Q&A inside **Lumi**.
+Supported providers include Gemini Interactions API, OpenAI Responses API, and Anthropic Messages API. AI can help with family reflections, play and exploration ideas, and summaries of explicitly approved tracker records. It must not diagnose, prescribe, interpret clinical measurements, predict a child's future, rank the child, or impose goals and streaks.
+
+### Privacy gates
+
+AI requests are rejected unless both settings are enabled:
+
+- `AI_ENABLED = TRUE`
+- `AI_EXTERNAL_PROCESSING_CONSENT = TRUE`
+
+The request context is restricted by `AI_ALLOWED_SOURCE_KEYS` and `AI_CONTEXT_FIELDS`, which specify exact source keys and headers. Only configured fields are sent; sensitive and identifying fields are excluded automatically. Health-related and financial sources require separate inclusion settings. AI responses are not written back to the workbook, and API keys are never stored in the spreadsheet.
+
+See [docs/AI_INTEGRATION.md](docs/AI_INTEGRATION.md) for provider and privacy details.
+
+## Setup
+
+1. Open the Google Sheet that contains the family workbook.
+2. Open **Extensions → Apps Script** and add the repository's Apps Script and HTML files. Use `AppUtils.gs` for shared utilities.
+3. Enable the manifest in Apps Script project settings and use the repository's `appsscript.json`.
+4. Set `DEFAULT_SPREADSHEET_ID` in Script Properties if the script is not bound to the workbook.
+5. Run `setupAppConfig()` for a new workbook, or `syncMissingAppSettings()` for an existing configuration.
+6. Set `ALLOWED_USERS` to the exact comma-separated Google account emails permitted to use the app. The server fails closed if the allowlist or signed-in identity is unavailable.
+7. Deploy to execute as the user accessing the app. Require signed-in Google users and ensure each user can access the backing Sheet; do not enable anonymous access.
+8. Re-authorize the project when Google requests updated scopes.
+
+### Enable AI only when ready
+
+Add the provider API key to Apps Script Script Properties, configure a provider and model, set exact source and field allowlists, and review the provider's privacy and billing terms. Only then enable external-processing consent and AI. Run `dryRunAiConfiguration()` before using the AI feature.
+
+## Diagnostics and verification
+
+- `dryRunAllConfigurations()` checks workbook configuration and mapped sources without inserting data.
+- `dryRunAiConfiguration()` validates AI settings without calling a provider or reading child records.
+- `runAllTests()` includes a quick-entry insert/verify/cleanup test; use it only when intentionally exercising workbook writes.
+- Run `npm test` for offline companion and UI checks. Run `npm run validate` for static project validation.
+
+## Workbook sample
+
+The committed workbook is a sample/template export, not the live family workbook. Keep live child and family records in the private Google Sheet connected to Apps Script. Do not commit identifiable family data to Git history.
+
+## Interface redesign
+
+The **Living Cosmos — Fluid Constellations & Organic Discovery** redesign, including specifications, animation architecture, implementation phases, and acceptance criteria, is documented in [docs/LIVING_COSMOS_REDESIGN.md](docs/LIVING_COSMOS_REDESIGN.md).
+
+## Design principles
+
+- Configuration-driven rather than hardcoded screens and fields.
+- Existing tracking works when optional features are disabled.
+- Parent support over child scoring, pressure, or comparison.
+- Explicit authorization, privacy controls, and write validation.
+- AI suggestions are optional and never replace professional advice.
+
