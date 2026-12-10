@@ -1,0 +1,397 @@
+/**
+ * Growing Together — Automated Verification Suite
+ * Validates Apps Script .gs/.html syntax & scriptlets, Security, AppConfig,
+ * DataService (Journey Constellation & Stage 1 Living Companion), AIAdvisor
+ * Stage 1 fallback, and responsive Midnight Blue Living Sky UI contracts.
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.resolve(__dirname, '..');
+
+function read(relPath) {
+  return fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+}
+
+function extractInlineScript(html) {
+  const matches = [...html.matchAll(/<script(?:\s+[^>]*)?>([\s\S]*?)<\/script>/gi)];
+  let best = '';
+  for (const m of matches) {
+    const body = m[1] || '';
+    if (body.length > best.length) best = body;
+  }
+  return best;
+}
+
+function testSyntaxAndScriptlets() {
+  const gsFiles = [
+    'src/Utilities.gs',
+    'src/Security.gs',
+    'src/SpreadsheetRepository.gs',
+    'src/AppConfig.gs',
+    'src/DataService.gs',
+    'src/AIAdvisor.gs',
+    'src/Code.gs',
+    'src/Tests.gs'
+  ];
+  for (const f of gsFiles) {
+    new vm.Script(read(f), { filename: f });
+  }
+
+  const indexHtml = read('src/Index.html');
+  const scriptletRe = /<\?(!?=)?([\s\S]*?)\?>/g;
+  const matchedTags = [...indexHtml.matchAll(scriptletRe)];
+  assert.strictEqual(matchedTags.length, 4, 'Expected exactly 4 Apps Script template scriptlets in src/Index.html');
+  for (const m of matchedTags) {
+    new vm.Script('(' + m[2].trim().replace(/;+$/, '') + ')', { filename: 'src/Index.html#scriptlet' });
+  }
+  const stripped = indexHtml.replace(scriptletRe, '');
+  assert.ok(!stripped.includes('<?') && !stripped.includes('?>'), 'Stray <? / ?> template token in src/Index.html');
+
+  const jsHtml = read('src/JavaScript.html');
+  const jsBody = extractInlineScript(jsHtml);
+  assert.ok(jsBody.length > 5000, 'Expected main client script inside src/JavaScript.html');
+  new vm.Script(jsBody, { filename: 'src/JavaScript.html' });
+
+  const appsscriptJson = JSON.parse(read('src/appsscript.json'));
+  assert.strictEqual(appsscriptJson.runtimeVersion, 'V8');
+  console.log('[PASS] Syntax, Apps Script manifest, and HtmlService scriptlet checks');
+}
+
+function createBackendSandbox(fixture) {
+  const appendedRecords = [];
+  const cacheStore = {};
+
+  const fakeConfigSheet = {
+    getName: () => 'APP CONFIG',
+    getLastRow: () => fixture.appConfigRows.length,
+    getDataRange: () => ({ getValues: () => fixture.appConfigRows })
+  };
+
+  const fakeSs = {
+    getSheetByName: name => (name === 'APP CONFIG' ? fakeConfigSheet : null),
+    getSheets: () => [fakeConfigSheet]
+  };
+
+  const sandbox = {
+    console,
+    JSON,
+    Math,
+    Date,
+    Object,
+    Array,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Error,
+    parseInt,
+    parseFloat,
+    isNaN,
+    encodeURIComponent,
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: () => null
+      })
+    },
+    CacheService: {
+      getScriptCache: () => ({
+        get: k => cacheStore[k] || null,
+        put: (k, v) => { cacheStore[k] = v; },
+        removeAll: keys => { keys.forEach(k => delete cacheStore[k]); }
+      }),
+      getUserCache: () => ({
+        get: k => cacheStore[k] || null,
+        put: (k, v) => { cacheStore[k] = v; }
+      })
+    },
+    Utilities: {
+      formatDate: (d, tz, fmt) => {
+        const iso = d.toISOString().slice(0, 10);
+        if (fmt === 'yyyy-MM-dd') return iso;
+        if (fmt === 'MMM yyyy') return d.toLocaleString('en-US', { month: 'short' }) + ' ' + d.getFullYear();
+        return iso;
+      },
+      getUuid: () => 'uuid-test-1234-5678'
+    }
+  };
+
+  vm.createContext(sandbox);
+  vm.runInContext(
+    [
+      read('src/Utilities.gs'),
+      read('src/Security.gs'),
+      read('src/SpreadsheetRepository.gs'),
+      read('src/AppConfig.gs'),
+      read('src/DataService.gs'),
+      read('src/AIAdvisor.gs')
+    ].join('\n'),
+    sandbox
+  );
+
+  // Verify 31-char Excel tab fallback in SpreadsheetRepository.resolveSheet_
+  const truncatedSheet = { getName: () => 'CAPABILITY & CHALLENGE PORTFOLI' };
+  const resolved = sandbox.SpreadsheetRepository.resolveSheet_(
+    { getSheetByName: n => (n === 'CAPABILITY & CHALLENGE PORTFOLI' ? truncatedSheet : null) },
+    'CAPABILITY & CHALLENGE PORTFOLIO'
+  );
+  assert.strictEqual(resolved, truncatedSheet, 'resolveSheet_ must match 31-char truncated tab names');
+
+  // Inject deterministic SpreadsheetRepository mock backed by fixture
+  sandbox.SpreadsheetRepository = {
+    getSpreadsheet_: () => fakeSs,
+    resolveSheet_: sandbox.SpreadsheetRepository.resolveSheet_,
+    readRangeGrid_: (sheetName, rangeA1) => {
+      if (sheetName === 'Growth & Checkups (0-5Y)') {
+        return [
+          ['', '', '', '162', '', '', '2.90 kg', '', '2.744 kg'],
+          ['', '', '', '5 ft 3.8 in', '', '', '3.32', '', '0.42 kg (+420 g)'],
+          ['', '155.5', '', '168.5', '', '', 'PASS (Both Ears)', '', 'Normal']
+        ];
+      }
+      if (sheetName === 'FINANCIAL PLANNING') {
+        if (rangeA1 === 'A43:C54') {
+          return [
+            ['Comfortable Monthly Push', '5000', 'Realistic today'],
+            ['Annual SIP Step-Up %', '0.10', '10% annual income-linked step-up'],
+            ['Schooling & Early Buffer', '0', 'Optional buffer'],
+            ['Tentative Planned Start Date', '01-Dec-2026', 'Planned start'],
+            ['Actual Start Date (Auto)', 'Not Started Yet', 'Waiting for first deposit'],
+            ['Effective Planning Start Date', '01-Dec-2026', 'Active planning date'],
+            ['Years Remaining to Age 18', '17.9', 'To UG start'],
+            ['Years Remaining to Age 21', '20.9', 'To PG start'],
+            ['Realistic Corpus @ Age 18', '6288393', 'With step-up'],
+            ['Realistic Corpus @ Age 21', '10056143', 'With step-up'],
+            ['Age-18 Coverage %', '0.787', 'Coverage of UG+Prof need'],
+            ['Monthly Household Surplus', '0', 'Safety margin']
+          ];
+        }
+        return [
+          ['Total Future Education Cost (UG + PG + Prof)', '₹18,059,706', 'Inflation-adjusted'],
+          ['Estimated Education Funding Shortfall', '₹15,593,469', 'Cost minus Base Corpus'],
+          ['Additional Monthly SIP Required', '₹13,831', 'Extra monthly SIP']
+        ];
+      }
+      if (sheetName === 'INVESTMENT LEDGER') {
+        return [
+          ['Current Month Actual', '₹0', 'Planned Monthly Total', '₹3,500', 'Monthly Variance', '-₹3,500'],
+          ['Total SSY Invested', '₹0', 'Total MF Invested', '₹0'],
+          [], [],
+          ['Father', 'Mother'],
+          ['₹0', '₹0']
+        ];
+      }
+      return [];
+    },
+    detectHeaderRow_: () => ({ headerRow: 1, firstDataRow: 2 }),
+    getCentralDob_: () => fixture.dob,
+    fetchSheetRows_: (sheetName, hdrRow, firstRow, maxRows) => {
+      const sheet = fixture.sheets[sheetName];
+      if (!sheet) return { missing: true, headers: [], rows: [] };
+      const rows = maxRows ? sheet.rows.slice(0, maxRows) : sheet.rows.slice();
+      return { missing: false, headers: sheet.headers.slice(), rows };
+    },
+    appendRecord_: (sheetName, hdrRow, firstRow, values, editableHeaders) => {
+      for (const k of Object.keys(values)) {
+        if (!editableHeaders.includes(k)) throw new Error('Field not editable: ' + k);
+      }
+      appendedRecords.push({ sheetName, values });
+      return { rowIndex: 99, sheetName };
+    },
+    updateRecord_: () => ({ rowIndex: 12, sheetName: 'Mock' }),
+    updateAppSettings_: (updates) => Object.keys(updates),
+    updateDomainInsightConfig_: (domainKey, updates) => ({ domainKey, rowIndex: 158 }),
+    updateAllowedCells_: (ops) => ops.map(o => o.sheetName + '|' + o.cellA1),
+    clearAllCaches_: () => {}
+  };
+
+  return { sandbox, appendedRecords };
+}
+
+function testBackendContracts() {
+  const fixture = JSON.parse(read('tests/fixtures/workbook-fixture.json'));
+  const { sandbox, appendedRecords } = createBackendSandbox(fixture);
+
+  // 1. Security sanitization & redaction
+  assert.strictEqual(sandbox.Security.sanitizeInput_('=SUM(A1)'), "'=SUM(A1)");
+  assert.strictEqual(sandbox.Security.sanitizeInput_('  Family walk  '), 'Family walk');
+  const redacted = sandbox.Security.redactRow_(
+    { 'Child Name': 'Aanya', 'Account Number': '1234567890', 'Milestone': 'First steps' },
+    {},
+    true
+  );
+  assert.strictEqual(redacted['Child Name'], '••••••');
+  assert.strictEqual(redacted['Account Number'], '•••• 7890');
+  assert.strictEqual(redacted['Milestone'], 'First steps');
+
+  // 2. Session ticket lifecycle
+  const ticket = sandbox.Security.issueSessionTicket_();
+  assert.strictEqual(sandbox.Security.verifySessionTicket_(ticket), true);
+  assert.strictEqual(sandbox.Security.verifySessionTicket_('invalid-ticket'), false);
+
+  // 3. AppConfig loads fixture, upgrades legacy "Her Journey" and legacy Odia WELCOME_MESSAGES
+  const config = sandbox.AppConfig.loadConfiguration_();
+  assert.strictEqual(config.settings.APP_NAME, 'Growing Together');
+  assert.ok(!/[\u0B00-\u0B7F]/.test(config.settings.WELCOME_MESSAGES), 'Legacy Odia characters must be upgraded to English');
+  assert.strictEqual(config.screens.length, 5);
+  assert.strictEqual(config.domainInsights.length, 8, '8 Life Domain insight definitions required');
+  assert.ok(config.forms.some(f => f.formKey === 'ADD_MEMORY'));
+  assert.deepStrictEqual(Array.from(config.fieldsBySource.INVESTMENT_LEDGER['Account ID'].options), ['ACC-SSY-01', 'ACC-MF-01'], 'Explicit Options column must populate SELECT choices');
+
+  // 4. HOME dashboard payload: KPIs, Journey Constellation, Stage 1 Companion, Action Queue, Shared Log
+  const home = sandbox.DataService.fetchScreenPayload_('HOME', config);
+  assert.strictEqual(home.analytics.kpis.length, 4);
+  assert.ok(home.journeyConstellation && home.journeyConstellation.nodes.length === 4, 'Journey Constellation must connect 4 pillars');
+  assert.ok(home.companion && home.companion.allRules.length === 10, 'Companion must expose 10 Personal Rules');
+  assert.strictEqual(home.companion.reflectionPrompts.length, 7, 'Companion must expose 7 Evening Reflection prompts');
+  assert.ok(home.companion.celebrations.length >= 1, 'Companion must celebrate verified progress');
+  assert.ok(Array.isArray(home.actionQueue) && home.actionQueue.length >= 2, 'Action queue must surface upcoming closures');
+  assert.strictEqual(home.companion.sharedLog.length, 1, 'Shared COMPANION LOG entries must load');
+  assert.ok(home.livingStory && home.livingStory.chapterLabel.includes('Chapter'), 'HOME must expose meaningful Living Story chapter');
+  assert.ok(home.livingStory.memoryEcho && home.livingStory.livingMomentText, 'Living Story must connect Memory Echo and Living Moment');
+  assert.ok(Array.isArray(home.proactiveAlerts) && home.proactiveAlerts.length >= 1, 'HOME must surface proactive alerts for upcoming/open items');
+
+  // 5. CARE screen WHO 50th + HC 3rd-97th band + clinical baseline + reference guide
+  const care = sandbox.DataService.fetchScreenPayload_('CARE', config);
+  assert.strictEqual(care.analytics.lineCharts.length, 3, 'Expected weight, length, and head WHO line charts');
+  assert.ok(care.analytics.lineCharts[0].storySummary && care.analytics.lineCharts[0].storySummary.length > 10, 'Charts must include inline human storySummary');
+  assert.ok(care.analytics.lineCharts[2].points[0].ideal > 30, 'Head Circumference must derive WHO 3rd-97th midpoint');
+  assert.strictEqual(care.analytics.clinicalBaseline.targetHeightCm, '162');
+  const guideSec = care.sections.find(s => s.sourceKey === 'CLINICAL_GUIDE');
+  assert.ok(guideSec && guideSec.isReferenceGuide === true, 'CLINICAL_GUIDE must be surfaced as collapsible reference guide');
+
+  // 5b. FUTURE screen financialHighlights (shortfall + realistic step-up cashflow + domain insights)
+  const future = sandbox.DataService.fetchScreenPayload_('FUTURE', config);
+  assert.ok(future.analytics.financialHighlights && future.analytics.financialHighlights.shortfallMetrics.length >= 2, 'FUTURE must surface shortfall metrics');
+  const reality = future.analytics.financialHighlights.reality;
+  assert.ok(reality && reality.comfortablePush === 5000, 'Financial reality must parse Comfortable Monthly Push');
+  assert.strictEqual(reality.stepUpPct, 10, 'Financial reality must normalize Annual SIP Step-Up %');
+  assert.ok(reality.realisticCorpus18 > 5000000, 'Step-up corpus @ Age 18 must reflect compounding');
+  assert.ok(Array.isArray(future.domainInsights) && future.domainInsights.length === 2, 'FUTURE must expose IDENTITY_LEGAL and FINANCIAL domain insights');
+
+  // 6. EXPLORE screen filters out "Not Introduced" rows, JOURNAL exposes Story Chronicle
+  const explore = sandbox.DataService.fetchScreenPayload_('EXPLORE', config);
+  const skillsSec = explore.sections.find(s => s.sourceKey === 'SKILLS_ACTIVITIES');
+  assert.strictEqual(skillsSec.rows.length, 1, 'Not Introduced rows should be filtered out on EXPLORE');
+  assert.ok(explore.ageFocusStream && Array.isArray(explore.ageFocusStream.items), 'EXPLORE must build age-matched AI-era stream');
+  const journal = sandbox.DataService.fetchScreenPayload_('JOURNAL', config);
+  assert.ok(journal.storyChronicle && journal.storyChronicle.chapterLabel.includes('Chapter'), 'JOURNAL must expose chronological Story Book header');
+
+  // 6b. ROADMAP screen exposes 6 interactive back-and-forth eras & screens helper includes ROADMAP
+  const screensWithRoadmap = sandbox.DataService.getScreensWithRoadmap_(config);
+  assert.ok(screensWithRoadmap.some(s => s.key === 'ROADMAP'), 'getScreensWithRoadmap_ must expose ROADMAP screen');
+  const roadmap = sandbox.DataService.fetchScreenPayload_('ROADMAP', config);
+  assert.ok(roadmap.roadmap && roadmap.roadmap.eras.length === 6, 'ROADMAP must expose 6 interactive chronological eras');
+  assert.ok(roadmap.analytics && roadmap.analytics.kpis.length === 4, 'ROADMAP must expose 4 balanced summary KPIs');
+  assert.ok(roadmap.analytics.bars.length >= 1, 'ROADMAP must expose pillar progress chart');
+
+  // 7. Quick-entry validation & write enforcement
+  assert.throws(() => sandbox.DataService.saveQuickEntry_('ADD_MEMORY', { Date: '2026-12-09' }, config), /Required field/);
+  const writeRes = sandbox.DataService.saveQuickEntry_('ADD_MEMORY', {
+    Date: '2026-12-09',
+    Category: 'Milestone',
+    'Milestone / Experience': 'Started humming a tune'
+  }, config);
+  assert.strictEqual(writeRes.sheetName, 'MEMORIES & MILESTONES');
+  assert.strictEqual(appendedRecords.length, 1);
+
+  // 8. Stage 2 Gemini Story Advisor offline Stage 1 fallback
+  const brief = sandbox.AIAdvisor.generateStoryBrief_(config);
+  assert.strictEqual(brief.mode, 'stage1_offline');
+  assert.strictEqual(brief.aiAvailable, false);
+  assert.ok(brief.headline.includes('Chapter'), 'Story brief headline must anchor to child developmental chapter');
+  assert.ok(brief.story.length > 20);
+
+  const answer = sandbox.AIAdvisor.askStoryAdvisor_('How should we focus today?', [], config, 'CARE');
+  assert.strictEqual(answer.mode, 'stage1_offline');
+  assert.ok(answer.story.includes('Chapter') || answer.story.includes('Growing Together') || answer.story.includes('journey'));
+
+  const domInsight = sandbox.AIAdvisor.askDomainInsight_('FINANCIAL', config);
+  assert.strictEqual(domInsight.mode, 'stage1_offline');
+  assert.strictEqual(domInsight.domainKey, 'FINANCIAL');
+  assert.ok(domInsight.comment && domInsight.comment.length > 10, 'Domain insight offline fallback must return concise guidance');
+
+  // 9. Dynamic Settings Studio payload & allowlisted sheet updates
+  const settingsPayload = sandbox.DataService.buildSettingsPayload_(config);
+  assert.ok(settingsPayload.settings && settingsPayload.domainInsights.length === 8, 'Settings payload must expose APP_SETTINGS and 8 domainInsights');
+  assert.ok(settingsPayload.profile && settingsPayload.profile.comfortablePush, 'Settings payload must expose profile & financial plan values');
+  const saveRes = sandbox.DataService.saveDynamicSettings_({
+    settings: { DEFAULT_THEME: 'light', CACHE_TTL_SECONDS: '600' },
+    profile: { comfortablePush: '7500', stepUpPctRaw: '12' },
+    domainInsight: { domainKey: 'FINANCIAL', parentPriority: 'Custom priority', enabled: true }
+  }, config);
+  assert.ok(saveRes.settingsUpdated.includes('DEFAULT_THEME'), 'Dynamic settings saver must update allowlisted APP CONFIG keys');
+  assert.ok(saveRes.cellsUpdated.includes('FINANCIAL PLANNING|B43'), 'Dynamic settings saver must update allowlisted profile/financial cells');
+  assert.strictEqual(saveRes.domainUpdated.domainKey, 'FINANCIAL', 'Dynamic settings saver must update domain insight prompt config');
+
+  console.log('[PASS] Security, AppConfig, DataService, Journey Constellation & Stage 1/2 Companion contracts');
+}
+
+function testFrontendContracts() {
+  const indexHtml = read('src/Index.html');
+  const stylesHtml = read('src/Styles.html');
+  const jsHtml = read('src/JavaScript.html');
+
+  // Midnight Blue Living Sky canvas + adaptive FPS + light/reduced-motion guards
+  assert.ok(indexHtml.includes('id="livingSkyCanvas"'), 'Index.html must include livingSkyCanvas');
+  assert.ok(stylesHtml.includes('[data-theme="light"] #livingSkyCanvas'), 'Light mode must disable livingSkyCanvas');
+  assert.ok(stylesHtml.includes('prefers-reduced-motion: reduce'), 'CSS must honor prefers-reduced-motion');
+  assert.ok(jsHtml.includes('targetIntervalMs = 38'), 'Ambient sky must target adaptive 24-30 FPS (~38ms)');
+  assert.ok(!/addEventListener\s*\(\s*['"]touchmove['"]|ontouchmove\s*=/.test(jsHtml), 'Ambient sky must never attach touchmove listeners');
+
+  // Responsive desktop sidebar + mobile bottom nav
+  assert.ok(stylesHtml.includes('@media (min-width: 900px)'), 'Responsive desktop breakpoint required');
+  assert.ok(indexHtml.includes('class="desktop-sidebar"'), 'Desktop sidebar required');
+  assert.ok(indexHtml.includes('id="bottom-nav"'), 'Mobile bottom-nav required');
+
+  // English-only welcome prompts & Personal Philosophy views
+  assert.ok(!/[\u0B00-\u0B7F]/.test(jsHtml), 'Frontend JS should be English-only');
+  assert.ok(jsHtml.includes('Journey Constellation'), 'Journey Constellation UI required');
+  assert.ok(jsHtml.includes('Thumbs-Up Jar'), 'Thumbs-Up Jar UI required');
+  assert.ok(jsHtml.includes('Empty Box'), 'Empty Box Philosophy UI required');
+  assert.ok(jsHtml.includes('Daily Evening Reflection'), 'Daily Evening Reflection UI required');
+  assert.ok(jsHtml.includes('renderActionQueue'), 'Action Queue UI required');
+  assert.ok(jsHtml.includes('clinicalBaseline'), 'Clinical Baseline UI required');
+  assert.ok(jsHtml.includes('financialHighlights'), 'Financial Highlights UI required');
+  const codeGs = read('src/Code.gs');
+  assert.ok(codeGs.includes('function getDomainAdvisorInsight'), 'Code.gs must expose getDomainAdvisorInsight RPC');
+  assert.ok(jsHtml.includes('data-primary-selector'), 'Dynamic UPDATE selector prefill required');
+  assert.ok(jsHtml.includes('renderDomainInsights'), 'Frontend JS must render minimal domain insights');
+  assert.ok(jsHtml.includes('renderFinancialRealityCard'), 'Frontend JS must render financial reality simulator');
+  assert.ok(jsHtml.includes('computeStepUpCorpusClient'), 'Frontend JS must include step-up compounding calculator');
+  assert.ok(jsHtml.includes('getDomainAdvisorInsight'), 'Frontend JS must call getDomainAdvisorInsight');
+  assert.ok(jsHtml.includes('renderLivingStoryCard'), 'Frontend JS must render Home Living Story card');
+  assert.ok(jsHtml.includes('renderJournalStoryTimeline'), 'Frontend JS must render Journal Story Book timeline');
+  assert.ok(jsHtml.includes('refreshInlineStory'), 'Frontend JS must allow inline Gemini story weaving');
+  assert.ok(jsHtml.includes('Restart Without Guilt'), 'Frontend JS must include zero-guilt comeback mechanic');
+  assert.ok(indexHtml.includes('id="floating-lumi-dock"'), 'Everywhere Contextual Lumi Dock required in Index.html');
+  assert.ok(indexHtml.includes('id="header-alert-pill"'), 'Proactive Alert Beacon required in Index.html');
+  assert.ok(jsHtml.includes('renderRoadmapScreen'), 'Interactive Roadmap UI required in JavaScript.html');
+  assert.ok(jsHtml.includes('renderProactiveSpotlight'), 'Proactive Spotlight UI required in JavaScript.html');
+  assert.ok(jsHtml.includes('chart-svg-line'), 'Animated SVG chart stroke animation required');
+  assert.ok(stylesHtml.includes('.domain-grid > .item-row:last-child:nth-child(odd)'), 'Adaptive odd-item grid fix required in Styles.html');
+  assert.ok(indexHtml.includes('star-orb-wrap'), 'Orbital starlight loading hero required in Index.html');
+  assert.ok(jsHtml.includes('chart-story-strip'), 'Inline chart-story-strip required in JavaScript.html');
+  assert.ok(jsHtml.includes('ring-wrap'), 'SVG radial ring gauge required in JavaScript.html');
+  assert.ok(jsHtml.includes('renderExploreAgeFocus'), 'Age-matched AI-era invitations required on EXPLORE');
+  assert.ok(indexHtml.includes('id="toast-stack"'), 'Glassmorphic toast stack required in Index.html');
+  assert.ok(!/\balert\s*\(/.test(jsHtml), 'Frontend JS must use showToast instead of native blocking alert()');
+  assert.ok(jsHtml.includes('celebrateSparkle'), 'Joyful celebratory sparkles required on small wins & closures');
+  assert.ok(jsHtml.includes('renderFourPillarSpectrum'), '4-Pillar Life Balance Spectrum Bar required on HOME');
+  assert.ok(jsHtml.includes('chart-ctx-pill'), 'Active chart context pill required inside Lumi drawer');
+  assert.ok(stylesHtml.includes('padding-left: 248px') && stylesHtml.includes('max-width: none'), 'Desktop shell must use edge-to-edge widescreen layout like FINORA');
+  assert.ok(jsHtml.includes('toggleSidebarCollapse'), 'Desktop collapsible icon-rail sidebar toggle required');
+  assert.ok(indexHtml.includes('id="btn-settings"') && indexHtml.includes('id="settings-backdrop"'), 'Dynamic Settings button and drawer modal required in Index.html');
+  assert.ok(codeGs.includes('function getAppSettingsPayload') && codeGs.includes('function saveDynamicSettings'), 'Code.gs must expose getAppSettingsPayload and saveDynamicSettings');
+  assert.ok(jsHtml.includes('openSettings') && jsHtml.includes('submitDynamicSettings'), 'Frontend JS must implement Dynamic Settings Studio controls');
+
+  console.log('[PASS] Frontend Midnight Blue Living Sky, responsive layout, and philosophy UI contracts');
+}
+
+testSyntaxAndScriptlets();
+testBackendContracts();
+testFrontendContracts();
+console.log('\nAll Growing Together v2.0 verification checks passed.');

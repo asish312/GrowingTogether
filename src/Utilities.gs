@@ -1,6 +1,7 @@
 /**
  * Growing Together — General Utilities
- * Handles date formatting, age calculation from central DOB in IST, and uniform API payloads.
+ * Handles date formatting, age calculation from central DOB in IST,
+ * HTML escaping, and uniform API response envelopes.
  * Named AppUtils so it never shadows the built-in Apps Script Utilities service.
  */
 
@@ -10,7 +11,13 @@ var AppUtils = (function() {
 
   function formatIsoDate_(dateObj, timeZone) {
     if (!dateObj || !(dateObj instanceof Date) || isNaN(dateObj.getTime())) return null;
-    return Utilities.formatDate(dateObj, timeZone || DEFAULT_TIME_ZONE, 'yyyy-MM-dd');
+    if (typeof Utilities !== 'undefined' && Utilities.formatDate) {
+      return Utilities.formatDate(dateObj, timeZone || DEFAULT_TIME_ZONE, 'yyyy-MM-dd');
+    }
+    var y = dateObj.getFullYear();
+    var m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    var d = String(dateObj.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + d;
   }
 
   function formatReadableDateWithDay_(dateStr, timeZone) {
@@ -22,8 +29,12 @@ var AppUtils = (function() {
       : new Date(dateStr);
     if (isNaN(target.getTime())) return String(dateStr);
 
-    var formatted = Utilities.formatDate(target, tz, 'EEE, dd MMM yyyy');
-    var todayIso = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+    var formatted = (typeof Utilities !== 'undefined' && Utilities.formatDate)
+      ? Utilities.formatDate(target, tz, 'EEE, dd MMM yyyy')
+      : target.toDateString();
+    var todayIso = (typeof Utilities !== 'undefined' && Utilities.formatDate)
+      ? Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd')
+      : formatIsoDate_(new Date(), tz);
     var todayParts = todayIso.split('-');
     var todayMid = new Date(Number(todayParts[0]), Number(todayParts[1]) - 1, Number(todayParts[2]), 12, 0, 0);
     var diffDays = Math.round((target.getTime() - todayMid.getTime()) / 86400000);
@@ -63,7 +74,9 @@ var AppUtils = (function() {
       };
     }
 
-    var todayIso = Utilities.formatDate(new Date(), timeZone || DEFAULT_TIME_ZONE, 'yyyy-MM-dd');
+    var todayIso = (typeof Utilities !== 'undefined' && Utilities.formatDate)
+      ? Utilities.formatDate(new Date(), timeZone || DEFAULT_TIME_ZONE, 'yyyy-MM-dd')
+      : formatIsoDate_(new Date(), timeZone);
     var todayParts = todayIso.split('-');
     var today = new Date(Number(todayParts[0]), Number(todayParts[1]) - 1, Number(todayParts[2]));
     var birth = new Date(dob.getFullYear(), dob.getMonth(), dob.getDate());
@@ -126,9 +139,23 @@ var AppUtils = (function() {
   }
 
   function parseBoolean_(val, defaultVal) {
-    if (val === true || String(val).toLowerCase() === 'true' || String(val).toLowerCase() === 'yes') return true;
-    if (val === false || String(val).toLowerCase() === 'false' || String(val).toLowerCase() === 'no') return false;
+    if (val === true || String(val).toLowerCase() === 'true' || String(val).toLowerCase() === 'yes' || String(val) === '1') return true;
+    if (val === false || String(val).toLowerCase() === 'false' || String(val).toLowerCase() === 'no' || String(val) === '0') return false;
     return defaultVal !== undefined ? defaultVal : false;
+  }
+
+  function escapeHtml_(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeErrorMessage_(err) {
+    if (!err) return 'Unexpected error.';
+    return String(err.message || err).slice(0, 320);
   }
 
   function buildSuccessPayload_(data) {
@@ -155,6 +182,8 @@ var AppUtils = (function() {
     calculateAgeDetail_: calculateAgeDetail_,
     getIsoWeekKey_: getIsoWeekKey_,
     parseBoolean_: parseBoolean_,
+    escapeHtml_: escapeHtml_,
+    safeErrorMessage_: safeErrorMessage_,
     buildSuccessPayload_: buildSuccessPayload_,
     buildErrorPayload_: buildErrorPayload_
   };

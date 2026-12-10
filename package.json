@@ -1,0 +1,13 @@
+{
+  "name": "growing-together",
+  "version": "2.0.0",
+  "description": "Growing Together — Config-driven family journey, child care, memories & future planning web app for Google Apps Script",
+  "private": true,
+  "scripts": {
+    "test": "node tests/companion.test.js",
+    "verify": "node tests/companion.test.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

@@ -1,0 +1,3157 @@
+<script>
+  /**
+   * Growing Together — Responsive Living Sky Frontend & Stage 1/2 Companion Controller
+   */
+  var App = (function() {
+    var bootCfg = window.__GT_BOOT_CONFIG__ || {};
+    var SESSION_TICKET = window.__GT_SESSION_TICKET__ || '';
+
+    var STORAGE_KEYS = {
+      THEME: 'gt_theme_v2',
+      SKY_MOTION: 'gt_sky_motion_v2',
+      PRIORITIES: 'gt_daily_priorities_v2',
+      BATCH_TASKS: 'gt_batch_tasks_v2',
+      THUMBS_UP_JAR: 'gt_thumbs_up_jar_v2',
+      STREAK_DAYS: 'gt_streak_days_v2',
+      REFLECTIONS: 'gt_evening_reflections_v2',
+      EMPTY_BOX_NOTES: 'gt_empty_box_notes_v2',
+      LAST_VISIT: 'gt_last_visit_v2',
+      SIDEBAR_COLLAPSED: 'gt_sidebar_collapsed_v2'
+    };
+
+    var state = {
+      settings: {},
+      screens: [],
+      forms: [],
+      dailyQuote: null,
+      aiStatus: { configured: false, enabled: false },
+      activeScreen: null,
+      screenCache: {},
+      collapsedSections: {},
+      chartRegistry: {},
+      constellationRegistry: null,
+      selectedConstellationId: 'CARE',
+      prefetchInFlight: false,
+      searchQuery: '',
+      groupBy: '',
+      theme: (bootCfg.defaultTheme === 'light' ? 'light' : 'dark'),
+      ambientSkyEnabled: bootCfg.ambientSkyEnabled !== false,
+      privacyMode: false,
+      clockTimer: null,
+      welcomeTimer: null,
+      welcomeIndex: 0,
+      loadingTimer: null,
+      loadingIndex: 0,
+      companionTab: 'story',
+      advisorBrief: null,
+      advisorHistory: [],
+      domainAiComments: {},
+      simState: { push: null, stepUp: null, startToday: false, baseReality: null },
+      comebackGapDays: 0,
+      comebackDismissed: false,
+      inlineStoryData: null,
+      proactiveAlerts: [],
+      roadmapEraIndex: null,
+      activeChartContext: '',
+      settingsTab: 'app',
+      settingsPayload: null,
+      selectedDomainEdit: 'FINANCIAL'
+    };
+
+    var LOADING_MESSAGES = [
+      'Gathering your family\'s journey with quiet care...',
+      'Take a calm breath. Good milestones grow steadily...',
+      'Connecting memories, health notes, and possibilities...',
+      'Syncing cleanly with your private family workbook...'
+    ];
+
+    var ICON_EMOJIS = {
+      home: '🏡',
+      heart_pulse: '🩺',
+      compass: '🧭',
+      trending_up: '🌱',
+      book_open: '📖',
+      roadmap: '🗺️',
+      sparkles: '✦'
+    };
+
+    var DEFAULT_WELCOME_MESSAGES = [
+      'Finish what you start today — closure creates quiet momentum.',
+      'Choose two or three meaningful priorities; let the rest wait calmly.',
+      'Collect small wins in the jar — a small recovery beats prolonged guilt.',
+      'Put something thoughtful into the Empty Box today for the people you love.',
+      'Measure progress, not perfection. Show up gently and steadily.'
+    ];
+
+    function getTimeZone() {
+      return state.settings.TIME_ZONE || 'Asia/Kolkata';
+    }
+
+    function readStorage(key, fallbackVal) {
+      try {
+        var raw = window.localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallbackVal;
+      } catch (e) {
+        return fallbackVal;
+      }
+    }
+
+    function writeStorage(key, val) {
+      try {
+        window.localStorage.setItem(key, JSON.stringify(val));
+      } catch (e) {}
+    }
+
+    function getTodayIso() {
+      try {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: getTimeZone() }).format(new Date());
+      } catch (e) {
+        return new Date().toISOString().slice(0, 10);
+      }
+    }
+
+    function prefersReducedMotion() {
+      return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    }
+
+    function getEmojiForIcon(iconKey, titleText) {
+      if (iconKey && ICON_EMOJIS[iconKey]) return ICON_EMOJIS[iconKey];
+      var t = String(titleText || '').toLowerCase();
+      if (t.indexOf('immun') !== -1 || t.indexOf('vaccin') !== -1) return '💉';
+      if (t.indexOf('growth') !== -1 || t.indexOf('checkup') !== -1) return '📏';
+      if (t.indexOf('health') !== -1) return '🏥';
+      if (t.indexOf('financ') !== -1 || t.indexOf('invest') !== -1 || t.indexOf('ledger') !== -1) return '🪙';
+      if (t.indexOf('goal') !== -1) return '🎯';
+      if (t.indexOf('timeline') !== -1) return '🗓️';
+      if (t.indexOf('document') !== -1 || t.indexOf('identity') !== -1) return '📄';
+      if (t.indexOf('memor') !== -1 || t.indexOf('milestone') !== -1) return '📸';
+      if (t.indexOf('capabil') !== -1 || t.indexOf('win') !== -1) return '🌟';
+      if (t.indexOf('mindful') !== -1) return '🧘';
+      if (t.indexOf('skill') !== -1 || t.indexOf('activit') !== -1) return '🎨';
+      if (t.indexOf('educat') !== -1 || t.indexOf('learn') !== -1) return '📚';
+      if (t.indexOf('digital') !== -1 || t.indexOf('ai') !== -1) return '🤖';
+      if (t.indexOf('life') !== -1) return '🌿';
+      return '✦';
+    }
+
+    function formatGroupLabel(headerName) {
+      var clean = String(headerName || '').replace(/^🔒\s*/, '').trim();
+      var lower = clean.toLowerCase();
+      if (lower === 'domain') return 'Interest Area';
+      if (lower === 'capability domain') return 'Skill Area';
+      if (lower === 'status / decision') return 'Progress Status';
+      if (lower === 'scheme') return 'Investment Scheme';
+      return clean;
+    }
+
+    function formatCompactCurrencyAxis(val, sym) {
+      var n = Number(val) || 0;
+      if (n >= 10000000) return sym + (n / 10000000).toFixed(1) + 'Cr';
+      if (n >= 100000) return sym + (n / 100000).toFixed(0) + 'L';
+      if (n >= 1000) return sym + (n / 1000).toFixed(0) + 'k';
+      return sym + Math.round(n);
+    }
+
+    // ========================================================================
+    // Midnight Blue Living Sky Canvas (Adaptive 24-30 FPS, Dark Mode Only)
+    // - Sparse twinkling stars + soft vertical aurora rays + faint constellations
+    // - Zero touchmove/pointermove listeners so scrolling stays silky smooth
+    // - Auto-pauses in Light Mode, hidden tabs, or prefers-reduced-motion
+    // ========================================================================
+    var SKY_CONTROLLER = null;
+    function initLivingSkyCanvas() {
+      if (SKY_CONTROLLER) {
+        SKY_CONTROLLER.sync();
+        return;
+      }
+      var canvas = document.getElementById('livingSkyCanvas');
+      if (!canvas || !canvas.getContext) return;
+      var ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      var COLORS = ['#FDE68A', '#6EE7B7', '#93C5FD', '#C4B5FD', '#F3F6FC'];
+      var w = window.innerWidth;
+      var h = window.innerHeight;
+      var dpr = 1;
+      var stars = [];
+      var auroras = [];
+      var rafId = null;
+      var lastDraw = 0;
+      var targetIntervalMs = 38; // ~26 FPS baseline
+      var slowFrames = 0;
+
+      function seedScene() {
+        var isMobile = window.innerWidth < 768;
+        var count = isMobile ? 18 : 34;
+        stars = [];
+        for (var i = 0; i < count; i++) {
+          stars.push({
+            x: Math.random() * w,
+            y: Math.random() * h,
+            vx: (Math.random() - 0.5) * 0.10,
+            vy: -0.03 - Math.random() * 0.08,
+            r: 0.75 + Math.random() * 1.45,
+            isDiamond: i % 6 === 0,
+            phase: Math.random() * Math.PI * 2,
+            twinkle: 0.55 + Math.random() * 0.9,
+            color: COLORS[i % COLORS.length]
+          });
+        }
+        auroras = [
+          { xRatio: 0.25, yRatio: 0.22, rRatio: 0.36, speed: 0.14, phase: 0.4, color: 'rgba(42, 108, 212, 0.14)' },
+          { xRatio: 0.72, yRatio: 0.30, rRatio: 0.42, speed: 0.11, phase: 2.1, color: 'rgba(104, 82, 198, 0.12)' },
+          { xRatio: 0.50, yRatio: 0.78, rRatio: 0.38, speed: 0.13, phase: 4.0, color: 'rgba(44, 196, 174, 0.08)' }
+        ];
+      }
+
+      function resize() {
+        w = window.innerWidth;
+        h = window.innerHeight;
+        dpr = Math.min(window.innerWidth < 768 ? 1.25 : 1.5, window.devicePixelRatio || 1);
+        canvas.width = Math.max(1, Math.round(w * dpr));
+        canvas.height = Math.max(1, Math.round(h * dpr));
+        if (!stars.length) seedScene();
+      }
+
+      function canRun() {
+        return state.theme === 'dark' &&
+          state.ambientSkyEnabled &&
+          !prefersReducedMotion() &&
+          document.visibilityState !== 'hidden';
+      }
+
+      function drawDiamondStar(x, y, size) {
+        ctx.beginPath();
+        ctx.moveTo(x, y - size * 2.2);
+        ctx.lineTo(x + size * 0.55, y - size * 0.55);
+        ctx.lineTo(x + size * 2.2, y);
+        ctx.lineTo(x + size * 0.55, y + size * 0.55);
+        ctx.lineTo(x, y + size * 2.2);
+        ctx.lineTo(x - size * 0.55, y + size * 0.55);
+        ctx.lineTo(x - size * 2.2, y);
+        ctx.lineTo(x - size * 0.55, y - size * 0.55);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function drawFrame(ts) {
+        rafId = null;
+        if (!canRun()) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          return;
+        }
+        if (lastDraw && (ts - lastDraw) < targetIntervalMs) {
+          rafId = requestAnimationFrame(drawFrame);
+          return;
+        }
+        var frameStart = performance.now ? performance.now() : ts;
+        lastDraw = ts;
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        var tSec = ts * 0.001;
+
+        // Soft radial cosmic nebulae (no rectangular seams)
+        for (var a = 0; a < auroras.length; a++) {
+          var au = auroras[a];
+          var gx = w * au.xRatio + Math.sin(tSec * au.speed + au.phase) * 32;
+          var gy = h * au.yRatio + Math.cos(tSec * au.speed * 0.8 + au.phase) * 18;
+          var rad = Math.max(w, h) * au.rRatio;
+          var grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, rad);
+          grad.addColorStop(0, au.color);
+          grad.addColorStop(0.55, au.color.replace(/[\d.]+\)$/, '0.03)'));
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(gx, gy, rad, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Occasional delicate constellation links (max 6 lines)
+        var linesDrawn = 0;
+        var maxDist = window.innerWidth < 768 ? 105 : 135;
+        ctx.lineWidth = 0.7;
+        for (var i = 0; i < stars.length && linesDrawn < 6; i += 2) {
+          for (var j = i + 1; j < stars.length && linesDrawn < 6; j += 3) {
+            var dx = stars[i].x - stars[j].x;
+            var dy = stars[i].y - stars[j].y;
+            var dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist < maxDist) {
+              ctx.strokeStyle = 'rgba(147, 197, 253, ' + ((1 - dist / maxDist) * 0.14).toFixed(3) + ')';
+              ctx.beginPath();
+              ctx.moveTo(stars[i].x, stars[i].y);
+              ctx.lineTo(stars[j].x, stars[j].y);
+              ctx.stroke();
+              linesDrawn++;
+            }
+          }
+        }
+
+        // Sparse twinkling stars
+        for (var k = 0; k < stars.length; k++) {
+          var s = stars[k];
+          s.x += s.vx;
+          s.y += s.vy;
+          if (s.y < -10) { s.y = h + 10; s.x = Math.random() * w; }
+          if (s.x < -10) s.x = w + 10;
+          if (s.x > w + 10) s.x = -10;
+
+          var alpha = 0.18 + (0.5 + 0.5 * Math.sin(tSec * s.twinkle + s.phase)) * 0.42;
+          ctx.fillStyle = s.color;
+          ctx.globalAlpha = alpha * 0.24;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r * 2.6, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalAlpha = alpha;
+          if (s.isDiamond) {
+            drawDiamondStar(s.x, s.y, s.r * 1.15);
+          } else {
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1;
+
+        var elapsed = (performance.now ? performance.now() : ts) - frameStart;
+        if (elapsed > 14) {
+          slowFrames++;
+          if (slowFrames >= 3) targetIntervalMs = 46; // Adaptive step-down to ~22 FPS on slower devices
+        }
+
+        rafId = requestAnimationFrame(drawFrame);
+      }
+
+      function sync() {
+        resize();
+        if (canRun()) {
+          if (!rafId) rafId = requestAnimationFrame(drawFrame);
+        } else if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+
+      document.addEventListener('visibilitychange', sync);
+      var rTimer = null;
+      window.addEventListener('resize', function() {
+        clearTimeout(rTimer);
+        rTimer = setTimeout(function() { resize(); seedScene(); }, 220);
+      });
+
+      SKY_CONTROLLER = { sync: sync };
+      sync();
+    }
+
+    function init() {
+      var savedTheme = readStorage(STORAGE_KEYS.THEME, null);
+      if (savedTheme === 'light' || savedTheme === 'dark') {
+        state.theme = savedTheme;
+      }
+      var savedSky = readStorage(STORAGE_KEYS.SKY_MOTION, null);
+      if (typeof savedSky === 'boolean') {
+        state.ambientSkyEnabled = savedSky;
+      }
+
+      applyTheme(state.theme);
+      updateSkyButton();
+      if (readStorage(STORAGE_KEYS.SIDEBAR_COLLAPSED, false)) {
+        var af = document.getElementById('app-frame');
+        if (af) af.classList.add('sidebar-collapsed');
+      }
+      initLivingSkyCanvas();
+      startLoadingMessages();
+
+      google.script.run
+        .withSuccessHandler(onInitialData)
+        .withFailureHandler(onError)
+        .getInitialAppData(SESSION_TICKET);
+    }
+
+    function onInitialData(res) {
+      var refreshBtn = document.getElementById('btn-refresh');
+      if (refreshBtn) refreshBtn.classList.remove('is-spinning');
+
+      if (!res || !res.success) {
+        onError(res ? res.error : 'Unable to load configuration.');
+        return;
+      }
+
+      var data = res.data;
+      state.settings = data.settings || {};
+      state.screens = data.screens || [];
+      state.forms = data.forms || [];
+      state.dailyQuote = data.dailyQuote || null;
+      state.aiStatus = data.aiStatus || { configured: false, enabled: false };
+      state.proactiveAlerts = (data.initialScreen && data.initialScreen.proactiveAlerts) || [];
+
+      if (!readStorage(STORAGE_KEYS.THEME, null)) {
+        var configuredTheme = String(state.settings.DEFAULT_THEME || 'dark').toLowerCase();
+        state.theme = configuredTheme === 'light' ? 'light' : 'dark';
+      }
+      state.privacyMode = String(state.settings.HIDE_PERSONAL_DATA || '').toLowerCase() === 'true';
+
+      applyTheme(state.theme);
+      updatePrivacyButton();
+      updateSkyButton();
+      detectComebackDays();
+
+      var title = state.settings.APP_NAME || 'Growing Together';
+      var subtitle = state.settings.APP_SUBTITLE || 'A Journey of Care, Discovery & Possibilities';
+      document.getElementById('app-title').textContent = title;
+      document.getElementById('app-subtitle').textContent = subtitle;
+      var sbTitle = document.getElementById('sidebar-title');
+      var sbSub = document.getElementById('sidebar-subtitle');
+      if (sbTitle) sbTitle.textContent = title;
+      if (sbSub) sbSub.textContent = subtitle;
+      updateRefreshTime(res.timestamp);
+      updateHeaderAlertPill();
+
+      var banner = document.getElementById('diagnostic-banner');
+      if (data.validation && !data.validation.valid) {
+        banner.textContent = data.validation.issues.join(' ');
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+
+      renderNavigation(state.screens);
+
+      var fab = document.getElementById('fab-quick-add');
+      var sbAdd = document.getElementById('sidebar-quick-add');
+      if (state.forms.length > 0) {
+        fab.classList.remove('hidden');
+        if (sbAdd) sbAdd.classList.remove('hidden');
+      } else {
+        fab.classList.add('hidden');
+        if (sbAdd) sbAdd.classList.add('hidden');
+      }
+
+      if (data.allScreens) {
+        Object.keys(data.allScreens).forEach(function(k) {
+          state.screenCache[k] = data.allScreens[k];
+        });
+      }
+
+      if (data.initialScreen && data.initialScreenKey) {
+        state.screenCache[data.initialScreenKey] = data.initialScreen;
+        setLoading(false);
+        navigate(data.initialScreenKey);
+        if (!data.allScreens) {
+          prefetchRemainingScreens(data.initialScreenKey);
+        }
+      } else if (state.screens.length > 0) {
+        navigate(state.screens[0].key);
+      }
+    }
+
+    function prefetchRemainingScreens(loadedKey) {
+      if (state.prefetchInFlight) return;
+      state.prefetchInFlight = true;
+      google.script.run
+        .withSuccessHandler(function(res) {
+          state.prefetchInFlight = false;
+          if (res && res.success && res.data && res.data.screens) {
+            var map = res.data.screens;
+            Object.keys(map).forEach(function(k) {
+              if (!state.screenCache[k]) {
+                state.screenCache[k] = map[k];
+              }
+            });
+          }
+        })
+        .withFailureHandler(function() { state.prefetchInFlight = false; })
+        .getRemainingScreensData(loadedKey, SESSION_TICKET);
+    }
+
+    function nextVedicQuote() {
+      var btn = document.getElementById('btn-next-quote');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '...';
+      }
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success && res.data && res.data.dailyQuote) {
+            state.dailyQuote = res.data.dailyQuote;
+            if (state.screenCache[state.activeScreen]) {
+              renderActiveScreen(state.screenCache[state.activeScreen], false);
+            }
+          } else if (btn) {
+            btn.disabled = false;
+            btn.textContent = '↻ Next';
+          }
+        })
+        .withFailureHandler(function() {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = '↻ Next';
+          }
+        })
+        .getNextVedicQuote(SESSION_TICKET);
+    }
+
+    function toggleSection(titleEl, sourceKey) {
+      if (!titleEl) return;
+      var card = titleEl.closest('.card');
+      if (!card) return;
+      var isCollapsed = card.classList.toggle('is-collapsed');
+      if (sourceKey) {
+        state.collapsedSections[sourceKey] = isCollapsed;
+      }
+    }
+
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      document.body.setAttribute('data-theme', theme);
+      var btn = document.getElementById('btn-theme');
+      if (btn) {
+        if (theme === 'dark') {
+          btn.setAttribute('title', 'Switch to Frosted Daylight (Light Mode)');
+          btn.setAttribute('aria-label', 'Switch to Light Mode');
+          btn.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
+            '<circle cx="12" cy="12" r="5"></circle>' +
+            '<line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line>' +
+            '<line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>' +
+            '<line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line>' +
+            '<line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>';
+        } else {
+          btn.setAttribute('title', 'Switch to Midnight Blue Sky (Dark Mode)');
+          btn.setAttribute('aria-label', 'Switch to Dark Mode');
+          btn.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
+            '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+        }
+      }
+      if (SKY_CONTROLLER) SKY_CONTROLLER.sync();
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      writeStorage(STORAGE_KEYS.THEME, state.theme);
+      applyTheme(state.theme);
+    }
+
+    function updateSkyButton() {
+      var btn = document.getElementById('btn-sky-motion');
+      if (!btn) return;
+      btn.classList.toggle('active', state.ambientSkyEnabled && state.theme === 'dark');
+      btn.setAttribute('title', state.ambientSkyEnabled ? 'Living Sky Motion: On' : 'Living Sky Motion: Paused');
+    }
+
+    function toggleAmbientSky() {
+      state.ambientSkyEnabled = !state.ambientSkyEnabled;
+      writeStorage(STORAGE_KEYS.SKY_MOTION, state.ambientSkyEnabled);
+      updateSkyButton();
+      if (SKY_CONTROLLER) SKY_CONTROLLER.sync();
+    }
+
+    function updatePrivacyButton() {
+      var btn = document.getElementById('btn-privacy');
+      if (!btn) return;
+      var enforced = String(state.settings.HIDE_PERSONAL_DATA || '').toLowerCase() === 'true';
+      btn.classList.toggle('active', state.privacyMode);
+      if (state.privacyMode) {
+        btn.setAttribute('title', enforced ? 'Personal Data Hidden by Config' : 'Personal Data Hidden (Tap to Show)');
+        btn.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
+          '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>' +
+          '<line x1="1" y1="1" x2="23" y2="23"></line></svg>';
+      } else {
+        btn.setAttribute('title', 'Hide Personal Data');
+        btn.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
+          '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>' +
+          '<circle cx="12" cy="12" r="3"></circle></svg>';
+      }
+    }
+
+    function togglePrivacy() {
+      var enforced = String(state.settings.HIDE_PERSONAL_DATA || '').toLowerCase() === 'true';
+      if (enforced) {
+        state.privacyMode = true;
+        updatePrivacyButton();
+        return;
+      }
+      state.privacyMode = !state.privacyMode;
+      updatePrivacyButton();
+      if (state.screenCache[state.activeScreen]) {
+        renderActiveScreen(state.screenCache[state.activeScreen], false);
+      }
+    }
+
+    function renderNavigation(screens) {
+      var mobileNav = document.getElementById('bottom-nav');
+      var desktopNav = document.getElementById('desktop-nav');
+
+      mobileNav.innerHTML = screens.map(function(scr) {
+        var emoji = getEmojiForIcon(scr.iconKey, scr.displayName);
+        return '<button class="nav-item" data-screen="' + escapeHtml(scr.key) + '" onclick="App.navigate(\'' + escapeHtml(scr.key) + '\')">' +
+          '<span class="nav-emoji">' + emoji + '</span>' +
+          '<span>' + escapeHtml(scr.displayName) + '</span>' +
+          '</button>';
+      }).join('');
+
+      if (desktopNav) {
+        desktopNav.innerHTML = screens.map(function(scr) {
+          var emoji = getEmojiForIcon(scr.iconKey, scr.displayName);
+          return '<button class="sidebar-nav-btn" data-screen="' + escapeHtml(scr.key) + '" onclick="App.navigate(\'' + escapeHtml(scr.key) + '\')" title="' + escapeHtml(scr.displayName) + '">' +
+            '<span style="font-size:1.05rem;">' + emoji + '</span>' +
+            '<span class="sidebar-nav-lbl">' + escapeHtml(scr.displayName) + '</span>' +
+            '</button>';
+        }).join('');
+      }
+    }
+
+    function toggleSidebarCollapse() {
+      var af = document.getElementById('app-frame');
+      if (!af) return;
+      var collapsed = af.classList.toggle('sidebar-collapsed');
+      writeStorage(STORAGE_KEYS.SIDEBAR_COLLAPSED, collapsed);
+    }
+
+    function pickDefaultGroupBy(screenKey, payload) {
+      if (String(screenKey || '').toUpperCase() !== 'EXPLORE' || !payload || !payload.sections) {
+        return '';
+      }
+      var opts = [];
+      payload.sections.forEach(function(s) {
+        (s.groupByOptions || []).forEach(function(g) {
+          if (opts.indexOf(g) === -1) opts.push(g);
+        });
+      });
+      var preferred = ['Domain', 'Category', 'Age Stage', 'Status / Decision', 'Status'];
+      for (var i = 0; i < preferred.length; i++) {
+        if (opts.indexOf(preferred[i]) !== -1) return preferred[i];
+      }
+      return opts[0] || '';
+    }
+
+    function navigate(screenKey) {
+      state.activeScreen = screenKey;
+      state.searchQuery = '';
+      state.groupBy = '';
+
+      document.querySelectorAll('.nav-item, .sidebar-nav-btn').forEach(function(btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-screen') === screenKey);
+      });
+
+      if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'smooth' });
+
+      if (state.screenCache[screenKey]) {
+        state.groupBy = pickDefaultGroupBy(screenKey, state.screenCache[screenKey]);
+        setLoading(false);
+        renderActiveScreen(state.screenCache[screenKey], true);
+        return;
+      }
+
+      setLoading(true);
+      google.script.run
+        .withSuccessHandler(function(res) {
+          setLoading(false);
+          if (res && res.success) {
+            state.screenCache[screenKey] = res.data;
+            state.groupBy = pickDefaultGroupBy(screenKey, res.data);
+            updateRefreshTime(res.timestamp);
+      updateHeaderAlertPill();
+            renderActiveScreen(res.data, true);
+          } else {
+            onError(res ? res.error : 'Failed loading screen.');
+          }
+        })
+        .withFailureHandler(onError)
+        .getScreenData(screenKey, SESSION_TICKET);
+    }
+
+    function renderActiveScreen(payload, animateEntrance) {
+      var container = document.getElementById('screen-container');
+      container.classList.remove('hidden');
+      document.getElementById('error-state').classList.add('hidden');
+
+      if (state.clockTimer) { clearInterval(state.clockTimer); state.clockTimer = null; }
+      if (state.welcomeTimer) { clearInterval(state.welcomeTimer); state.welcomeTimer = null; }
+
+      state.chartRegistry = {};
+
+      var html = '';
+      var screen = payload.screen || {};
+      var screenKeyUpper = String(screen.key || '').toUpperCase();
+      var defaultCollapsed = screen.layoutType !== 'DASHBOARD' && screenKeyUpper !== 'HOME';
+
+      if (payload.proactiveAlerts) {
+        state.proactiveAlerts = payload.proactiveAlerts;
+        updateHeaderAlertPill();
+      }
+      var dockLabel = document.getElementById('floating-lumi-label');
+      if (dockLabel) {
+        dockLabel.textContent = 'Ask Lumi · ' + (screen.displayName || 'Guide');
+      }
+      var hdrTitle = document.getElementById('app-title');
+      if (hdrTitle && window.innerWidth >= 900) {
+        hdrTitle.textContent = getEmojiForIcon(screen.iconKey, screen.displayName) + ' ' + (screen.displayName || 'Growing Together');
+      }
+
+      if (screen.layoutType === 'DASHBOARD' || screenKeyUpper === 'HOME') {
+        html += renderDashboard(payload);
+      } else if (screen.layoutType === 'ROADMAP' || screenKeyUpper === 'ROADMAP') {
+        html += renderRoadmapScreen(payload);
+      } else {
+        html += renderToolbar(payload.sections || []);
+        if (screenKeyUpper === 'JOURNAL' && payload.storyChronicle) {
+          html += renderJournalStoryTimeline(payload.storyChronicle);
+        }
+        if (screenKeyUpper === 'EXPLORE' && payload.ageFocusStream) {
+          html += renderExploreAgeFocus(payload.ageFocusStream);
+        }
+        if (payload.domainInsights && payload.domainInsights.length > 0) {
+          html += renderDomainInsights(payload.domainInsights, false);
+        }
+        if (payload.analytics) {
+          html += renderAnalytics(payload.analytics);
+        }
+        if (payload.littleWins && payload.littleWins.enabled) {
+          html += renderLittleWins(payload.littleWins);
+        }
+        if (payload.charts && payload.charts.length > 0) {
+          html += '<div class="analytics-charts-grid">' + renderCharts(payload.charts) + '</div>';
+        }
+        html += '<div class="sections-grid">' + renderSections(payload.sections || [], defaultCollapsed) + '</div>';
+      }
+
+      container.classList.remove('animate-screen');
+      container.innerHTML = html;
+      if (animateEntrance) {
+        void container.offsetWidth;
+        container.classList.add('animate-screen');
+      }
+
+      if (screen.layoutType === 'DASHBOARD' || screenKeyUpper === 'HOME') {
+        startLiveClock();
+        startWelcomeRotator();
+      }
+    }
+
+    function getIstHour() {
+      try {
+        var hrStr = new Intl.DateTimeFormat('en-US', {
+          timeZone: getTimeZone(),
+          hour: 'numeric',
+          hour12: false
+        }).format(new Date());
+        var hr = parseInt(hrStr, 10);
+        return isNaN(hr) ? new Date().getHours() : (hr % 24);
+      } catch (e) {
+        return new Date().getHours();
+      }
+    }
+
+    function getTimeGreeting() {
+      var hr = getIstHour();
+      if (hr < 12) return '🌅 Good Morning';
+      if (hr < 17) return '☀️ Good Afternoon';
+      return '🌙 Good Evening';
+    }
+
+    function getStageLabel(totalMonths) {
+      if (totalMonths === null || totalMonths === undefined) return '🔒 Privacy Mode';
+      var m = Number(totalMonths) || 0;
+      if (m < 3) return '🌱 Newborn Stage';
+      if (m < 12) return '🍼 Infant Stage';
+      if (m < 36) return '👣 Toddler Stage';
+      if (m < 60) return '🎨 Preschool Stage';
+      if (m < 144) return '📚 Childhood Stage';
+      return '🌟 Growing Years';
+    }
+
+    function startLiveClock() {
+      function tick() {
+        var el = document.getElementById('live-datetime');
+        if (!el) return;
+        var now = new Date();
+        var tz = getTimeZone();
+        var datePart = now.toLocaleDateString('en-IN', {
+          timeZone: tz,
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric'
+        });
+        var timePart = now.toLocaleTimeString('en-IN', {
+          timeZone: tz,
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+        el.textContent = '🕒 ' + datePart + ' · ' + timePart + ' IST';
+      }
+      tick();
+      state.clockTimer = setInterval(tick, 15000);
+    }
+
+    function getWelcomeMessages() {
+      var raw = String(state.settings.WELCOME_MESSAGES || '').trim();
+      if (raw && !/[\u0B00-\u0B7F]/.test(raw)) {
+        var list = raw.split('|').map(function(m) { return m.trim(); }).filter(Boolean);
+        if (list.length > 0) return list;
+      }
+      return DEFAULT_WELCOME_MESSAGES.slice();
+    }
+
+    function startWelcomeRotator() {
+      var textEl = document.getElementById('welcome-rotator-text');
+      if (!textEl) return;
+      var messages = getWelcomeMessages();
+      state.welcomeIndex = state.welcomeIndex % messages.length;
+      textEl.textContent = messages[state.welcomeIndex];
+
+      if (messages.length <= 1) return;
+      state.welcomeTimer = setInterval(function() {
+        cycleWelcomeMessage();
+      }, 5000);
+    }
+
+    function cycleWelcomeMessage() {
+      var textEl = document.getElementById('welcome-rotator-text');
+      if (!textEl) return;
+      var messages = getWelcomeMessages();
+      textEl.classList.add('is-fading');
+      setTimeout(function() {
+        var currentEl = document.getElementById('welcome-rotator-text');
+        if (!currentEl) return;
+        state.welcomeIndex = (state.welcomeIndex + 1) % messages.length;
+        currentEl.textContent = messages[state.welcomeIndex];
+        currentEl.classList.remove('is-fading');
+      }, 360);
+    }
+
+    // ========================================================================
+    // Stage 1 Living Companion Local State (Priorities, Streak, Jar, Reflection)
+    // ========================================================================
+    function detectComebackDays() {
+      var today = getTodayIso();
+      var prev = readStorage(STORAGE_KEYS.LAST_VISIT, '');
+      if (prev && prev !== today) {
+        var diff = Math.floor((new Date(today).getTime() - new Date(prev).getTime()) / 86400000);
+        if (!isNaN(diff) && diff >= 2) {
+          state.comebackGapDays = diff;
+        }
+      }
+      writeStorage(STORAGE_KEYS.LAST_VISIT, today);
+    }
+
+    function dropComebackWin() {
+      state.comebackDismissed = true;
+      dropJarWin('Returned calmly after ' + state.comebackGapDays + ' days (Restart Without Guilt)', 'Restart');
+    }
+
+    function refreshInlineStory() {
+      var btn = document.getElementById('btn-inline-story');
+      if (btn) { btn.disabled = true; btn.textContent = 'Weaving...'; }
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success && res.data) {
+            state.inlineStoryData = res.data;
+            state.advisorBrief = res.data;
+          }
+          if (state.screenCache[state.activeScreen]) {
+            renderActiveScreen(state.screenCache[state.activeScreen], false);
+          }
+        })
+        .withFailureHandler(function() {
+          if (btn) { btn.disabled = false; btn.textContent = '✦ Weave Story'; }
+        })
+        .getCompanionStoryBrief(SESSION_TICKET);
+    }
+
+    function updateHeaderAlertPill() {
+      var pill = document.getElementById('header-alert-pill');
+      var txt = document.getElementById('header-alert-text');
+      if (!pill || !txt) return;
+      var alerts = state.proactiveAlerts || [];
+      if (alerts.length === 0) {
+        pill.classList.add('hidden');
+        return;
+      }
+      var urgentCount = alerts.filter(function(a) { return a.severity === 'urgent' || a.severity === 'soon'; }).length;
+      txt.textContent = urgentCount > 0 ? (urgentCount + ' Need Attention') : (alerts.length + ' Reminder');
+      pill.classList.remove('hidden');
+    }
+
+    function focusProactiveAlert() {
+      var alerts = state.proactiveAlerts || [];
+      if (alerts.length === 0) {
+        openContextualLumi();
+        return;
+      }
+      var a = alerts[0];
+      if (a.formKey && a.sourceKey) {
+        openActionItem(a.sourceKey, a.rowIndex, a.formKey);
+      } else if (a.screenKey && a.screenKey !== state.activeScreen) {
+        navigate(a.screenKey);
+      } else {
+        openContextualLumi(a.aiPrompt);
+      }
+    }
+
+    function triggerProactiveAction(idx) {
+      var a = (state.proactiveAlerts || [])[idx];
+      if (!a) return;
+      if (a.formKey && a.sourceKey) {
+        openActionItem(a.sourceKey, a.rowIndex, a.formKey);
+      } else if (a.screenKey) {
+        navigate(a.screenKey);
+      }
+    }
+
+    function renderProactiveSpotlight(alerts) {
+      if (!alerts || alerts.length === 0) return '';
+      var top = alerts[0];
+      var moreBadge = alerts.length > 1 ? '<span class="badge badge-warning">+' + (alerts.length - 1) + ' more</span>' : '';
+      return '<div class="proactive-spotlight">' +
+        '<div style="flex:1;min-width:220px;">' +
+          '<div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;">' +
+            '<span class="badge badge-' + (top.severity === 'urgent' ? 'danger' : 'warning') + '">✦ Proactive Lumi Alert</span>' +
+            moreBadge +
+          '</div>' +
+          '<div class="item-main">' + escapeHtml(top.emoji || '✦') + ' ' + escapeHtml(top.title) + '</div>' +
+          '<div class="item-sub" style="margin-top:2px;">' + escapeHtml(top.detail) + '</div>' +
+        '</div>' +
+        '<div class="item-actions-right">' +
+          '<button type="button" class="inline-edit-btn" onclick="App.triggerProactiveAction(0)">' + escapeHtml(top.ctaLabel || 'Open') + '</button>' +
+          '<button type="button" class="quote-refresh-btn" onclick="App.askLumiContextPrompt(0)">✦ Ask Lumi How</button>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function askLumiContextPrompt(alertIdxOrText) {
+      var promptText = '';
+      if (typeof alertIdxOrText === 'number') {
+        var a = (state.proactiveAlerts || [])[alertIdxOrText];
+        promptText = a ? a.aiPrompt : '';
+      } else {
+        promptText = String(alertIdxOrText || '');
+      }
+      openContextualLumi(promptText);
+    }
+
+    function selectRoadmapEra(idx) {
+      var payload = state.screenCache.ROADMAP;
+      if (!payload || !payload.roadmap || !payload.roadmap.eras) return;
+      var len = payload.roadmap.eras.length;
+      state.roadmapEraIndex = Math.max(0, Math.min(len - 1, Number(idx) || 0));
+      renderActiveScreen(payload, false);
+    }
+
+    function renderRoadmapScreen(payload) {
+      var rm = payload.roadmap;
+      if (!rm || !rm.eras || rm.eras.length === 0) {
+        return '<div class="card"><div class="item-sub">Roadmap eras are being prepared...</div></div>';
+      }
+      if (state.roadmapEraIndex === null || state.roadmapEraIndex >= rm.eras.length) {
+        state.roadmapEraIndex = rm.currentIndex || 1;
+      }
+      var idx = state.roadmapEraIndex;
+      var era = rm.eras[idx];
+
+      var html = '';
+      if (payload.analytics) {
+        html += renderAnalytics(payload.analytics);
+      }
+
+      var trackHtml = '<div class="roadmap-track">' + rm.eras.map(function(e, i) {
+        var isCurr = e.status === 'current';
+        var isAct = i === idx;
+        return '<button type="button" class="roadmap-node' + (isCurr ? ' is-current' : '') + (isAct ? ' is-active' : '') + '" onclick="App.selectRoadmapEra(' + i + ')">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;font-size:0.7rem;opacity:0.8;margin-bottom:4px;">' +
+            '<span>' + escapeHtml(e.eraTag) + '</span><span>' + escapeHtml(e.emoji) + '</span>' +
+          '</div>' +
+          '<div style="font-size:0.84rem;font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(e.title) + '</div>' +
+          '<div style="font-size:0.72rem;color:var(--text-muted);margin-top:2px;">' + escapeHtml(e.ageRange) + '</div>' +
+        '</button>';
+      }).join('') + '</div>';
+
+      var factsList = (era.facts || []).map(function(f) {
+        return '<div class="item-row row-tone-info" style="margin-bottom:6px;"><div class="item-main" style="font-size:0.84rem;">✦ ' + escapeHtml(f) + '</div></div>';
+      }).join('');
+
+      var navAction = era.formKey
+        ? '<button type="button" class="inline-edit-btn" onclick="App.openQuickForm(\'' + escapeHtml(era.formKey) + '\')">' + escapeHtml(era.actionLabel) + '</button>'
+        : '<button type="button" class="inline-edit-btn" onclick="App.navigate(\'' + escapeHtml(era.screenKey || 'HOME') + '\')">' + escapeHtml(era.actionLabel) + '</button>';
+
+      html += '<div class="card living-story-card">' +
+        '<div class="card-title">' +
+          '<span>🗺️ Interactive Family Roadmap · Past ↔ Present ↔ Future</span>' +
+          '<div class="item-actions-right">' +
+            '<button type="button" class="quote-refresh-btn" ' + (idx <= 0 ? 'disabled style="opacity:0.45;"' : 'onclick="App.selectRoadmapEra(' + (idx - 1) + ')"') + '>◀ Earlier</button>' +
+            '<button type="button" class="quote-refresh-btn" ' + (idx >= rm.eras.length - 1 ? 'disabled style="opacity:0.45;"' : 'onclick="App.selectRoadmapEra(' + (idx + 1) + ')"') + '>Later ▶</button>' +
+          '</div>' +
+        '</div>' +
+        trackHtml +
+        '<div class="roadmap-era-stage">' +
+          '<div class="item-top" style="margin-bottom:8px;">' +
+            '<div><span class="badge badge-' + (era.status === 'current' ? 'success' : (era.status === 'past' ? 'info' : 'warning')) + '">' + escapeHtml(era.eraTag) + '</span>' +
+            '<h3 style="margin-top:6px;font-size:1.12rem;">' + escapeHtml(era.emoji + ' ' + era.title) + '</h3>' +
+            '<div class="item-sub" style="color:var(--text-primary);">' + escapeHtml(era.narrative) + '</div></div>' +
+            '<span class="badge badge-neutral">' + escapeHtml(era.ageRange) + '</span>' +
+          '</div>' +
+          factsList +
+          '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">' +
+            navAction +
+            '<button type="button" class="quote-refresh-btn" onclick="App.openContextualLumi(\'' + escapeHtml(era.aiQuestion || '') + '\')">✦ Ask Lumi About This Era</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+      if (payload.domainInsights && payload.domainInsights.length > 0) {
+        html += renderDomainInsights(payload.domainInsights, true);
+      }
+      return html;
+    }
+
+    function renderLivingStoryCard(payload) {
+      var ls = payload.livingStory;
+      if (!ls) return '';
+      var comebackHtml = (state.comebackGapDays >= 2 && !state.comebackDismissed)
+        ? '<div class="comeback-banner">' +
+            '<span>🌅 <strong>Welcome back after ' + state.comebackGapDays + ' days.</strong> Do not turn missed days into guilt — returning today is Win #1.</span>' +
+            '<button type="button" class="inline-edit-btn" onclick="App.dropComebackWin()">👍 Drop Comeback Win</button>' +
+          '</div>'
+        : '';
+
+      var wovenHtml = state.inlineStoryData && state.inlineStoryData.story
+        ? '<div class="story-thread" style="margin-top:8px;margin-bottom:0;border-left-color:var(--gold);background:var(--gold-soft);">' +
+            '<strong>' + (state.inlineStoryData.aiAvailable ? '✦ Gemini Storyteller: ' : '✦ Today\'s Story: ') + '</strong>' +
+            escapeHtml(state.inlineStoryData.story) +
+          '</div>'
+        : '';
+
+      return '<div class="card living-story-card">' +
+        '<div class="card-title">' +
+          '<span>📖 ' + escapeHtml(ls.chapterLabel || 'Living Story') + '</span>' +
+          '<span class="badge badge-warning">' + escapeHtml(ls.togetherLine || 'Growing Together') + '</span>' +
+        '</div>' +
+        comebackHtml +
+        '<div class="item-sub" style="margin-bottom:12px;color:var(--text-primary);font-size:0.86rem;">' + escapeHtml(ls.chapterSubtitle || '') + '</div>' +
+        '<div class="story-grid-2col">' +
+          '<div class="story-memory-bookmark">' +
+            '<div><div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--lavender-text);margin-bottom:4px;">📸 Memory Echo · Lived Story</div>' +
+            '<div style="font-size:0.86rem;line-height:1.48;">' + escapeHtml(ls.memoryEcho || '') + '</div></div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+              '<button type="button" class="inline-edit-btn" onclick="App.openQuickForm(\'ADD_MEMORY\')">📸 Capture a Moment</button>' +
+              '<button type="button" class="quote-refresh-btn" onclick="App.navigate(\'ROADMAP\')">🗺️ Time Roadmap →</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="story-ritual-panel">' +
+            '<div><div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--sage-text);margin-bottom:4px;">✦ Today\'s 2-Min Ritual · ' + escapeHtml(ls.livingMomentTitle || 'Presence') + '</div>' +
+            '<div style="font-size:0.85rem;line-height:1.48;margin-bottom:6px;">' + escapeHtml(ls.livingMomentText || '') + '</div>' +
+            '<div class="item-sub" style="color:var(--text-muted);">🌱 ' + escapeHtml(ls.horizonLine || '') + '</div></div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+              '<button type="button" id="btn-inline-story" class="quote-refresh-btn" onclick="App.refreshInlineStory()">✦ Weave Story</button>' +
+              '<button type="button" class="quote-refresh-btn" onclick="App.openContextualLumi()">💬 Ask Lumi</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        wovenHtml +
+      '</div>';
+    }
+
+    function renderExploreAgeFocus(stream) {
+      if (!stream || !stream.items || stream.items.length === 0) return '';
+      var cards = stream.items.map(function(item) {
+        var toneCls = item.tone === 'sage' ? 'row-tone-success' : (item.tone === 'gold' ? 'row-tone-warning' : (item.tone === 'coral' ? 'row-tone-danger' : 'row-tone-info'));
+        return '<div class="item-row ' + toneCls + '" style="margin-bottom:0;">' +
+          '<div class="item-top">' +
+            '<div><div class="item-main">' + escapeHtml(item.title) + '</div>' +
+            '<div class="item-sub" style="color:var(--text-primary);">' + escapeHtml(item.idea) + '</div></div>' +
+            '<div class="item-actions-right">' +
+              '<span class="badge badge-neutral">' + escapeHtml(item.tag) + '</span>' +
+              '<button type="button" class="inline-edit-btn" onclick="App.dropJarWin(\'Practised ' + escapeHtml(item.title) + '\', \'' + escapeHtml(item.pillar) + '\')">👍 Practised</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="item-sub">Pillar: ' + escapeHtml(item.pillar) + '</div>' +
+        '</div>';
+      }).join('');
+
+      return '<div class="card living-story-card">' +
+        '<div class="card-title">' +
+          '<span>🌱 Ready Right Now in the AI Era · ' + escapeHtml(stream.stageWindow) + '</span>' +
+          '<span class="badge badge-success">Age-Matched · Zero Pressure</span>' +
+        '</div>' +
+        '<div class="item-sub" style="margin-bottom:10px;">Automatically unlocked for her current age from your sheet—next stages unlock gently as she grows.</div>' +
+        '<div class="domain-grid" style="margin-bottom:0;gap:10px;">' + cards + '</div>' +
+      '</div>';
+    }
+
+    function renderJournalStoryTimeline(chronicle) {
+      if (!chronicle) return '';
+      var itemsHtml = (chronicle.entries && chronicle.entries.length > 0)
+        ? chronicle.entries.map(function(e) {
+            return '<div class="item-row row-tone-' + (e.tone === 'sage' ? 'success' : 'info') + '">' +
+              '<div class="item-top">' +
+                '<div class="item-main">' + (e.kind === 'Small Win' ? '🌟 ' : '📸 ') + escapeHtml(e.title) + '</div>' +
+                '<span class="badge badge-neutral">' + escapeHtml(e.date || e.tag) + '</span>' +
+              '</div>' +
+              '<div class="item-sub">' + escapeHtml(e.kind) + ' · ' + escapeHtml(e.tag) + (e.note ? ' — ' + escapeHtml(e.note) : '') + '</div>' +
+            '</div>';
+          }).join('')
+        : '<div class="item-sub">Your family storybook is ready for its first line. Capture one funny smile, sound, or proud win today.</div>';
+
+      return '<div class="card living-story-card">' +
+        '<div class="card-title">' +
+          '<span>📖 Our Growing Book · ' + escapeHtml(chronicle.chapterLabel || '') + '</span>' +
+          '<div class="item-actions-right">' +
+            '<button type="button" class="inline-edit-btn" onclick="App.openQuickForm(\'ADD_MEMORY\')">📸 Write 1-Min Memory</button>' +
+            '<button type="button" class="quote-refresh-btn" onclick="App.openQuickForm(\'LOG_SMALL_WIN\')">👍 Small Win</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="item-sub" style="margin-bottom:10px;">' + escapeHtml(chronicle.chapterSubtitle || '') + ' (' + chronicle.totalEntries + ' saved moments)</div>' +
+        itemsHtml +
+      '</div>';
+    }
+
+    function getPrioritiesForToday() {
+      var today = getTodayIso();
+      var stored = readStorage(STORAGE_KEYS.PRIORITIES, { date: today, items: [] });
+      if (stored.date !== today) {
+        return { date: today, items: [] };
+      }
+      return stored;
+    }
+
+    function showToast(type, title, msg, durationMs) {
+      var stack = document.getElementById('toast-stack');
+      if (!stack) return;
+      var el = document.createElement('div');
+      el.className = 'toast-item ' + (type || 'info');
+      el.innerHTML = '<div class="toast-head"><span>' + escapeHtml(title || 'Notice') + '</span>' +
+        '<button type="button" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:0.85rem;" onclick="this.closest(\'.toast-item\').remove()">✕</button></div>' +
+        (msg ? '<div class="toast-msg">' + escapeHtml(msg) + '</div>' : '');
+      stack.appendChild(el);
+      setTimeout(function() {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, durationMs || 3800);
+    }
+
+    function celebrateSparkle(title, msg) {
+      showToast('ok', title || '👍 Added to Thumbs-Up Jar', msg || 'Small consistent wins build quiet confidence.', 3400);
+      if (prefersReducedMotion()) return;
+      var icons = ['✦', '🌟', '💛', '✨'];
+      for (var i = 0; i < 6; i++) {
+        var sp = document.createElement('span');
+        sp.className = 'sparkle-pop';
+        sp.textContent = icons[i % icons.length];
+        sp.style.left = (25 + Math.random() * 50) + 'vw';
+        sp.style.top = (22 + Math.random() * 35) + 'vh';
+        sp.style.animationDelay = (i * 55) + 'ms';
+        document.body.appendChild(sp);
+        setTimeout((function(node) {
+          return function() { if (node.parentNode) node.parentNode.removeChild(node); };
+        })(sp), 1000);
+      }
+    }
+
+    function toggleTodayPriority(idx) {
+      var store = getPrioritiesForToday();
+      if (store.items[idx]) {
+        store.items[idx].done = !store.items[idx].done;
+        writeStorage(STORAGE_KEYS.PRIORITIES, store);
+        if (store.items[idx].done) {
+          markStreakToday();
+          celebrateSparkle('✓ Priority Completed!', 'Clean closure creates calm momentum.');
+        }
+        refreshActiveHomeOrCompanion();
+      }
+    }
+
+    function addTodayPriority(text) {
+      var clean = String(text || '').trim();
+      if (!clean) return;
+      var store = getPrioritiesForToday();
+      if (store.items.length >= 3) {
+        showToast('warn', 'Focus Limit Reached', 'Keep max 3 daily priorities. Park extra tasks in Lumi\'s Batch List.', 4200);
+        return;
+      }
+      store.items.push({ text: clean, done: false });
+      writeStorage(STORAGE_KEYS.PRIORITIES, store);
+      refreshActiveHomeOrCompanion();
+    }
+
+    function removeTodayPriority(idx) {
+      var store = getPrioritiesForToday();
+      store.items.splice(idx, 1);
+      writeStorage(STORAGE_KEYS.PRIORITIES, store);
+      refreshActiveHomeOrCompanion();
+    }
+
+    function getLocalJarWins() {
+      return readStorage(STORAGE_KEYS.THUMBS_UP_JAR, []);
+    }
+
+    function syncCompanionEntryToSheet(type, entryText, tag, doneBool) {
+      var compForm = state.forms.filter(function(f) { return f.formKey === 'ADD_COMPANION_ENTRY'; })[0];
+      if (!compForm) return;
+      var payload = {
+        Date: getTodayIso(),
+        Type: type || 'Thumbs-Up Win',
+        Entry: String(entryText || '').slice(0, 260),
+        Tag: tag || 'Living Companion',
+        Done: Boolean(doneBool)
+      };
+      var token = Date.now() + '_comp_' + Math.random().toString(36).slice(2);
+      google.script.run
+        .withSuccessHandler(function() { state.screenCache = {}; })
+        .withFailureHandler(function() {})
+        .submitQuickEntry('ADD_COMPANION_ENTRY', payload, token, SESSION_TICKET);
+    }
+
+    function dropJarWin(label, tag) {
+      var clean = String(label || '').trim();
+      if (!clean) return;
+      var list = getLocalJarWins();
+      list.unshift({
+        id: Date.now(),
+        date: getTodayIso(),
+        label: clean,
+        tag: tag || 'Small Win'
+      });
+      writeStorage(STORAGE_KEYS.THUMBS_UP_JAR, list.slice(0, 60));
+      markStreakToday();
+      syncCompanionEntryToSheet('Thumbs-Up Win', clean, tag || 'Small Win', true);
+      celebrateSparkle('👍 Win Dropped in Jar', clean);
+      refreshActiveHomeOrCompanion();
+    }
+
+    function getStreakDays() {
+      return readStorage(STORAGE_KEYS.STREAK_DAYS, {});
+    }
+
+    function markStreakToday(isoOverride) {
+      var days = getStreakDays();
+      var key = isoOverride || getTodayIso();
+      days[key] = true;
+      writeStorage(STORAGE_KEYS.STREAK_DAYS, days);
+    }
+
+    function toggleStreakDay(isoKey) {
+      var days = getStreakDays();
+      days[isoKey] = !days[isoKey];
+      writeStorage(STORAGE_KEYS.STREAK_DAYS, days);
+      if (state.screenCache[state.activeScreen]) {
+        renderActiveScreen(state.screenCache[state.activeScreen], false);
+      }
+    }
+
+    function refreshActiveHomeOrCompanion() {
+      if (state.screenCache[state.activeScreen]) {
+        renderActiveScreen(state.screenCache[state.activeScreen], false);
+      }
+      var compBackdrop = document.getElementById('companion-backdrop');
+      if (compBackdrop && !compBackdrop.classList.contains('hidden')) {
+        renderCompanionTab(state.companionTab);
+      }
+    }
+
+    function renderStreakStrip() {
+      var daysMap = getStreakDays();
+      var labels = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+      var now = new Date();
+      var todayIso = getTodayIso();
+      var jsDay = now.getDay(); // 0=Sun..6=Sat
+      var mondayOffset = jsDay === 0 ? -6 : (1 - jsDay);
+
+      var html = '<div style="font-size:0.7rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:rgba(243,246,252,0.72);margin-bottom:6px;">Gentle Daily Presence · This Week</div>' +
+        '<div class="streak-strip" title="7-Day Consistency Check-in">';
+      for (var i = 0; i < 7; i++) {
+        var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + mondayOffset + i);
+        var iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        var checked = Boolean(daysMap[iso]);
+        var isToday = iso === todayIso;
+        html += '<button type="button" class="streak-day' + (checked ? ' is-checked' : '') + (isToday ? ' is-today' : '') + '" onclick="App.toggleStreakDay(\'' + iso + '\')">' +
+          '<div>' + labels[i] + '</div>' +
+          '<div class="streak-dot">' + (checked ? '✓' : (isToday ? '•' : '')) + '</div>' +
+          '</button>';
+      }
+      html += '</div>';
+      return html;
+    }
+
+    // ========================================================================
+    // Dedicated Feature Visual: Journey Constellation
+    // ========================================================================
+    function selectConstellationNode(nodeId) {
+      state.selectedConstellationId = nodeId;
+      var constellation = state.constellationRegistry;
+      if (!constellation) return;
+      var node = constellation.nodes.filter(function(n) { return n.id === nodeId; })[0];
+      var pill = document.getElementById('constellation-detail-pill');
+      if (!pill || !node) return;
+      pill.innerHTML = '<div><strong>' + escapeHtml(node.label) + '</strong> · <span style="opacity:0.85;">' + escapeHtml(node.detail) + '</span></div>' +
+        '<button type="button" class="quote-refresh-btn" onclick="App.navigate(\'' + escapeHtml(node.screenKey) + '\')">Open ' + escapeHtml(node.screenKey) + ' →</button>';
+    }
+
+    function renderJourneyConstellation(constellation) {
+      if (!constellation || !constellation.nodes) return '';
+      state.constellationRegistry = constellation;
+
+      var toneColors = {
+        gold: '#F5B544',
+        sage: '#34F5C5',
+        coral: '#FB7185',
+        lavender: '#A78BFA'
+      };
+
+      var coordsById = { PULSE: { x: 60, y: 52 } };
+      var placedNodes = constellation.nodes.map(function(n) {
+        var sx = n.x < 50 ? 24 : 96;
+        var sy = n.y < 50 ? 28 : 74;
+        var scaled = Object.assign({}, n, { sx: sx, sy: sy });
+        coordsById[n.id] = { x: sx, y: sy };
+        return scaled;
+      });
+
+      var linesSvg = (constellation.edges || []).map(function(edge) {
+        var a = coordsById[edge[0]];
+        var b = coordsById[edge[1]];
+        if (!a || !b) return '';
+        return '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="rgba(147, 197, 253, 0.36)" stroke-width="0.7" stroke-dasharray="2 1.5"/>';
+      }).join('');
+
+      var nodesSvg = placedNodes.map(function(n) {
+        var c = toneColors[n.tone] || '#F5B544';
+        var labelY = n.sy < 52 ? (n.sy - 10.5) : (n.sy + 11.5);
+        return '<g class="constellation-node" onclick="App.selectConstellationNode(\'' + escapeHtml(n.id) + '\')">' +
+          '<circle class="node-halo latest-dot-pulse" cx="' + n.sx + '" cy="' + n.sy + '" r="8" fill="' + c + '" opacity="0.22"/>' +
+          '<circle cx="' + n.sx + '" cy="' + n.sy + '" r="3.4" fill="' + c + '" stroke="#071226" stroke-width="0.9"/>' +
+          '<text x="' + n.sx + '" y="' + labelY + '" text-anchor="middle" font-size="4.4" font-weight="700" fill="#F3F6FC">' + escapeHtml(n.label) + '</text>' +
+          '<text x="' + n.sx + '" y="' + (labelY + 5.2) + '" text-anchor="middle" font-size="3.6" fill="' + c + '">' + escapeHtml(n.metric) + '</text>' +
+          '</g>';
+      }).join('');
+
+      var center = constellation.center || { label: 'Journey', sub: '' };
+      var activeNode = constellation.nodes.filter(function(n) { return n.id === state.selectedConstellationId; })[0] || constellation.nodes[0];
+
+      return '<div class="constellation-card">' +
+        '<div class="constellation-head">' +
+          '<div><div class="constellation-title">✦ Journey Constellation</div>' +
+          '<div style="font-size:0.72rem;color:rgba(235,243,255,0.72);">Tap any star to explore milestones &amp; possibilities</div></div>' +
+          '<span class="badge" style="background:rgba(245,181,68,0.18);color:#FDE68A;">4 Pillars</span>' +
+        '</div>' +
+        '<div class="constellation-stage">' +
+          '<svg class="constellation-svg" viewBox="0 0 120 112" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Journey Constellation">' +
+            '<circle cx="60" cy="52" r="34" fill="none" stroke="rgba(147,197,253,0.14)" stroke-width="0.5"/>' +
+            linesSvg +
+            '<circle cx="60" cy="52" r="13" fill="rgba(245, 181, 68, 0.16)" stroke="rgba(253, 230, 138, 0.45)" stroke-width="0.6"/>' +
+            '<text x="60" y="51" text-anchor="middle" font-size="4.1" font-weight="700" fill="#FDE68A">' + escapeHtml(center.label) + '</text>' +
+            '<text x="60" y="56.5" text-anchor="middle" font-size="3.0" fill="rgba(243,246,252,0.78)">Home Star</text>' +
+            nodesSvg +
+          '</svg>' +
+        '</div>' +
+        '<div id="constellation-detail-pill" class="constellation-detail-pill">' +
+          '<div><strong>' + escapeHtml(activeNode.label) + '</strong> · <span style="opacity:0.85;">' + escapeHtml(activeNode.detail) + '</span></div>' +
+          '<button type="button" class="quote-refresh-btn" onclick="App.navigate(\'' + escapeHtml(activeNode.screenKey) + '\')">Open ' + escapeHtml(activeNode.screenKey) + ' →</button>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function renderHomePhilosophyStrip(payload) {
+      var priorities = getPrioritiesForToday().items;
+      var localWins = getLocalJarWins();
+      var todayWins = localWins.filter(function(w) { return w.date === getTodayIso(); });
+      var comp = payload.companion || {};
+
+      var priHtml = '<div class="card">' +
+        '<div class="card-title"><span>🎯 Today\'s 2–3 Priorities</span>' +
+          '<button type="button" class="quote-refresh-btn" onclick="App.openCompanion(\'priorities\')">Manage</button></div>' +
+        '<div style="font-size:0.76rem;color:var(--text-muted);margin-bottom:10px;">Fewer priorities, better execution. Finish what you start.</div>';
+
+      if (priorities.length === 0) {
+        priHtml += '<div class="item-sub" style="margin-bottom:10px;">No priorities chosen yet for today. Pick 2–3 tasks that truly matter.</div>';
+      } else {
+        priorities.forEach(function(item, idx) {
+          priHtml += '<div class="priority-row' + (item.done ? ' is-done' : '') + '">' +
+            '<div style="display:flex;align-items:center;gap:9px;min-width:0;">' +
+              '<button type="button" class="priority-check-btn" onclick="App.toggleTodayPriority(' + idx + ')" aria-label="Toggle priority">' + (item.done ? '✓' : '') + '</button>' +
+              '<span class="priority-text" style="font-size:0.86rem;font-weight:600;">' + escapeHtml(item.text) + '</span>' +
+            '</div>' +
+            '<button type="button" class="inline-edit-btn" onclick="App.removeTodayPriority(' + idx + ')" aria-label="Remove">✕</button>' +
+          '</div>';
+        });
+      }
+      if (priorities.length < 3) {
+        priHtml += '<form style="display:flex;gap:6px;margin-top:8px;" onsubmit="event.preventDefault(); var inp=this.querySelector(\'input\'); App.addTodayPriority(inp.value); inp.value=\'\';">' +
+          '<input class="form-control" type="text" placeholder="Add priority (' + (3 - priorities.length) + ' left)..." maxlength="90">' +
+          '<button type="submit" class="inline-edit-btn" style="padding:0 14px;min-height:44px;">Add</button></form>';
+      }
+      priHtml += '</div>';
+
+      var jarHtml = '<div class="card">' +
+        '<div class="card-title"><span>👍 Thumbs-Up Jar &amp; Empty Box</span>' +
+          '<button type="button" class="quote-refresh-btn" onclick="App.openCompanion(\'jar\')">Open Jar (' + localWins.length + ')</button></div>' +
+        '<div style="font-size:0.82rem;margin-bottom:8px;"><strong>Empty Box:</strong> ' + escapeHtml(comp.emptyBoxPrompt || 'Put care, appreciation, and time into your relationships today.') + '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">' +
+          (comp.thumbsUpQuickWins || []).slice(0, 3).map(function(w) {
+            return '<button type="button" class="pill-tab" onclick="App.dropJarWin(\'' + escapeHtml(w.label) + '\', \'' + escapeHtml(w.tag) + '\')">+ ' + escapeHtml(w.label) + '</button>';
+          }).join('') +
+        '</div>' +
+        '<div class="wins-meta">✨ ' + todayWins.length + ' win' + (todayWins.length === 1 ? '' : 's') + ' added today · ' +
+          ((payload.littleWins && payload.littleWins.momentsCaptured) || 0) + ' workbook moments · Progress, not perfection.</div>' +
+      '</div>';
+
+      return '<div class="philosophy-strip">' + priHtml + jarHtml + '</div>';
+    }
+
+    function renderActionQueue(items) {
+      if (!items || items.length === 0) return '';
+      var rowsHtml = items.map(function(item) {
+        var toneCls = item.tone === 'danger' ? ' row-tone-danger' : (item.tone === 'warning' ? ' row-tone-warning' : ' row-tone-info');
+        var btnHtml = item.formKey
+          ? '<button type="button" class="inline-edit-btn" onclick="App.openActionItem(\'' + escapeHtml(item.sourceKey) + '\', ' + Number(item.rowIndex || 0) + ', \'' + escapeHtml(item.formKey) + '\')">Log / Resolve</button>'
+          : '<button type="button" class="inline-edit-btn" onclick="App.navigate(\'' + escapeHtml(item.screenKey) + '\')">Open</button>';
+        return '<div class="item-row' + toneCls + '">' +
+          '<div class="item-top">' +
+            '<div><div class="item-main">' + escapeHtml(item.title) + '</div>' +
+            '<div class="item-sub">' + escapeHtml(item.category) + ' · ' + escapeHtml(item.dueText) + '</div></div>' +
+            '<div class="item-actions-right">' + btnHtml + '</div>' +
+          '</div></div>';
+      }).join('');
+
+      return '<div class="card">' +
+        '<div class="card-title"><span>✅ Finish What You Start · Next Closures</span><span class="badge">' + items.length + '</span></div>' +
+        rowsHtml +
+      '</div>';
+    }
+
+    function openActionItem(sourceKey, rowIndex, formKey) {
+      var formDef = state.forms.filter(function(f) { return f.formKey === formKey; })[0];
+      if (!formDef) return;
+      var section = null;
+      Object.keys(state.screenCache).forEach(function(k) {
+        (state.screenCache[k].sections || []).forEach(function(s) {
+          if (s.sourceKey === sourceKey) section = s;
+        });
+      });
+      if (!section) {
+        google.script.run
+          .withSuccessHandler(function(res) {
+            if (res && res.success && res.data) {
+              state.screenCache[res.data.screen.key] = res.data;
+              openActionItem(sourceKey, rowIndex, formKey);
+            }
+          })
+          .getScreenData(formDef.screenKey || 'CARE', SESSION_TICKET);
+        return;
+      }
+      var targetRow = section.rows.filter(function(r) { return Number(r._rowIndex) === Number(rowIndex); })[0] || null;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      renderFormFields(formDef, targetRow);
+    }
+
+    function renderDashboard(payload) {
+      var child = payload.child || {};
+      var hidePersonal = state.privacyMode || Boolean(child.hidden);
+      var togetherText = hidePersonal ? 'Age & DOB hidden' : (child.togetherText || 'Growing together every day');
+      var stageLabel = hidePersonal ? '🔒 Privacy Mode' : getStageLabel(child.totalMonths);
+      var greeting = getTimeGreeting();
+      var pillIcon = hidePersonal ? '🔒 ' : '💛 ';
+
+      var heroCardHtml = '<div class="hero-card">' +
+        '<div class="hero-top"><div>' +
+          '<h2 class="hero-greeting">' + greeting + '</h2>' +
+          '<div id="live-datetime" class="hero-datetime"></div>' +
+        '</div>' +
+        '<span class="hero-age">' + escapeHtml(stageLabel) + '</span></div>' +
+        '<div class="hero-together-pill">' + pillIcon + escapeHtml(togetherText) + '</div>' +
+        renderStreakStrip() +
+        '<div id="welcome-rotator" class="hero-welcome-rotator" onclick="App.cycleWelcomeMessage()" title="Tap for next thought">' +
+          '<span id="welcome-rotator-text" class="hero-welcome-text"></span>' +
+          '<span style="font-size:0.72rem;opacity:0.75;white-space:nowrap;">Tap ↻</span>' +
+        '</div>' +
+      '</div>';
+
+      var constellationHtml = payload.journeyConstellation
+        ? renderJourneyConstellation(payload.journeyConstellation)
+        : '';
+
+      var html = renderProactiveSpotlight(payload.proactiveAlerts) +
+        '<div class="home-hero-grid">' + heroCardHtml + constellationHtml + '</div>';
+
+      html += renderLivingStoryCard(payload);
+      html += renderFourPillarSpectrum(payload);
+      html += renderHomePhilosophyStrip(payload);
+
+      if (payload.actionQueue && payload.actionQueue.length > 0) {
+        html += renderActionQueue(payload.actionQueue);
+      }
+
+      if (payload.domainInsights && payload.domainInsights.length > 0) {
+        html += renderDomainInsights(payload.domainInsights, true);
+      }
+
+      if (state.dailyQuote && (state.dailyQuote.slok || state.dailyQuote.translation)) {
+        html += '<div class="quote-card">' +
+          '<div class="quote-header"><span class="quote-title">🕉️ Daily Blessing &amp; Wisdom</span>' +
+          '<div class="quote-header-right"><span class="badge">' + escapeHtml(state.dailyQuote.reference || '') + '</span>' +
+          '<button id="btn-next-quote" class="quote-refresh-btn" onclick="App.nextVedicQuote()" title="Load another verse">↻ Next</button></div></div>' +
+          (state.dailyQuote.slok ? '<div class="quote-slok">' + escapeHtml(state.dailyQuote.slok) + '</div>' : '') +
+          (state.dailyQuote.transliteration ? '<div class="quote-translit">' + escapeHtml(state.dailyQuote.transliteration) + '</div>' : '') +
+          (state.dailyQuote.translation ? '<div class="quote-meaning">' + escapeHtml(state.dailyQuote.translation) + '</div>' : '') +
+          '</div>';
+      }
+
+      if (payload.analytics) {
+        html += renderAnalytics(payload.analytics);
+      }
+
+      if (payload.littleWins && payload.littleWins.enabled) {
+        html += renderLittleWins(payload.littleWins);
+      }
+
+      if (payload.highlights && payload.highlights.length > 0) {
+        var hlCollapsed = state.collapsedSections['__HIGHLIGHTS__'] ? ' is-collapsed' : '';
+        html += '<div class="card' + hlCollapsed + '"><div class="card-title is-collapsible" onclick="App.toggleSection(this, \'__HIGHLIGHTS__\')"><span>✦ Journey Snapshot</span><span class="collapse-chevron">▾</span></div><div class="card-body"><div class="card-body-inner">';
+        payload.highlights.forEach(function(h) {
+          var emoji = getEmojiForIcon(h.iconKey, h.screenName);
+          html += '<div class="item-row" style="cursor:pointer;" onclick="App.navigate(\'' + escapeHtml(h.screenKey) + '\')">' +
+            '<div class="item-top"><div class="item-main">' + emoji + ' ' + escapeHtml(h.screenName) + '</div>' +
+            '<span class="badge">' + h.totalRecords + '</span></div>' +
+            '<div class="item-sub">' + escapeHtml(h.sourceTitle) + '</div>' +
+            '</div>';
+        });
+        html += '</div></div></div>';
+      }
+
+      if (payload.sections && payload.sections.length > 0) {
+        html += '<div class="sections-grid">' + renderSections(payload.sections, false) + '</div>';
+      }
+      return html;
+    }
+
+    // ========================================================================
+    // Stage 1 Living Companion & Stage 2 Gemini Story Advisor Drawer
+    // ========================================================================
+    function getContextPromptsForScreen(screenKey) {
+      var k = String(screenKey || 'HOME').toUpperCase();
+      if (k === 'CARE') return ['Prepare for the next vaccine or checkup', 'Interpret latest WHO weight & length growth'];
+      if (k === 'FUTURE') return ['Should we prioritize SSY or Mutual Fund first?', 'How does our Step-Up SIP handle inflation?'];
+      if (k === 'EXPLORE') return ['Suggest a 5-minute joyful sensory play idea today', 'How should we balance language & screen-free habits?'];
+      if (k === 'JOURNAL') return ['Help turn today\'s quiet routine into a meaningful memory', 'Celebrate recent small wins in our family book'];
+      if (k === 'ROADMAP') return ['What matters most between Birth and Year 1?', 'Connect today\'s habits to Age 18 independence'];
+      return ['What 2 things bring the calmest progress today?', 'Remind me of something we have already done well'];
+    }
+
+    function renderFourPillarSpectrum(payload) {
+      var nodes = payload.journeyConstellation && payload.journeyConstellation.nodes;
+      if (!nodes || nodes.length === 0) return '';
+      var toneColors = { gold: 'var(--gold)', sage: 'var(--sage)', coral: 'var(--coral)', lavender: 'var(--lavender)' };
+      var segs = nodes.map(function(n) {
+        var c = toneColors[n.tone] || 'var(--gold)';
+        return '<div style="flex:1;background:' + c + ';opacity:0.85;" title="' + escapeHtml(n.label + ': ' + n.metric) + '"></div>';
+      }).join('');
+      var pills = nodes.map(function(n) {
+        var c = toneColors[n.tone] || 'var(--gold)';
+        return '<div class="dim-pill" onclick="App.navigate(\'' + escapeHtml(n.screenKey) + '\')">' +
+          '<div style="font-size:0.72rem;font-weight:700;color:var(--text-primary);"><span class="dim-dot" style="background:' + c + ';"></span>' + escapeHtml(n.label) + '</div>' +
+          '<div style="font-size:0.74rem;color:var(--text-muted);margin-top:2px;">' + escapeHtml(n.metric) + '</div>' +
+        '</div>';
+      }).join('');
+
+      return '<div class="mindful-dim-card brief-reveal-step">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+          '<span style="font-family:var(--font-display);font-size:0.9rem;font-weight:700;">✦ 4-Pillar Life Balance</span>' +
+          '<span class="badge badge-neutral">Care · Explore · Future · Journal</span>' +
+        '</div>' +
+        '<div class="dim-bar-track">' + segs + '</div>' +
+        '<div class="dim-pill-grid">' + pills + '</div>' +
+      '</div>';
+    }
+
+    function openContextualLumi(prefillQuestion, chartLabel) {
+      if (chartLabel !== undefined) state.activeChartContext = String(chartLabel || '');
+      openCompanion('story');
+      if (prefillQuestion) {
+        setTimeout(function() {
+          var inp = document.getElementById('lumi-question-input');
+          if (inp) {
+            inp.value = prefillQuestion;
+            inp.focus();
+          }
+        }, 40);
+      }
+    }
+
+    function clearChartContext() {
+      state.activeChartContext = '';
+      renderCompanionTab('story');
+    }
+
+    function explainChartWithLumi(safeId) {
+      var chart = state.chartRegistry && state.chartRegistry[safeId];
+      if (!chart) { openContextualLumi(); return; }
+      var q = 'Explain this trend in plain words: ' + chart.title + (chart.storySummary ? ' — ' + chart.storySummary : '');
+      openContextualLumi(q, chart.title);
+    }
+
+    function openCompanion(tabKey) {
+      state.companionTab = tabKey || 'story';
+      document.getElementById('companion-backdrop').classList.remove('hidden');
+      renderCompanionTab(state.companionTab);
+    }
+
+    function closeCompanion() {
+      document.getElementById('companion-backdrop').classList.add('hidden');
+    }
+
+    // ========================================================================
+    // Dynamic App Settings Studio (Live Sync with APP CONFIG, Child Plan & AI)
+    // ========================================================================
+    function openSettings(tabKey) {
+      state.settingsTab = tabKey || 'app';
+      document.getElementById('settings-backdrop').classList.remove('hidden');
+      var body = document.getElementById('settings-body');
+      if (state.settingsPayload) {
+        renderSettingsTab(state.settingsTab);
+        return;
+      }
+      if (body) body.innerHTML = '<div class="card"><div class="item-sub">Loading live sheet configuration...</div></div>';
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success && res.data) {
+            state.settingsPayload = res.data;
+            renderSettingsTab(state.settingsTab);
+          } else {
+            showToast('err', 'Settings Load Failed', (res && res.error) || 'Could not load APP CONFIG.');
+          }
+        })
+        .withFailureHandler(function(err) {
+          showToast('err', 'Settings Error', (err && err.message) || String(err));
+        })
+        .getAppSettingsPayload(SESSION_TICKET);
+    }
+
+    function closeSettings() {
+      document.getElementById('settings-backdrop').classList.add('hidden');
+    }
+
+    function renderSettingsTab(tabKey) {
+      state.settingsTab = tabKey || 'app';
+      var sp = state.settingsPayload || { settings: state.settings || {}, profile: {}, domainInsights: [], aiStatus: state.aiStatus || {} };
+      var tabs = [
+        { key: 'app', label: '🎨 App & Visuals' },
+        { key: 'profile', label: '👶 Child & Plan' },
+        { key: 'domains', label: '✦ Domains & AI' }
+      ];
+      var tabEl = document.getElementById('settings-tabs');
+      if (tabEl) {
+        tabEl.innerHTML = tabs.map(function(t) {
+          return '<button type="button" class="pill-tab' + (t.key === state.settingsTab ? ' active' : '') + '" onclick="App.renderSettingsTab(\'' + t.key + '\')">' + t.label + '</button>';
+        }).join('');
+      }
+      var body = document.getElementById('settings-body');
+      if (!body) return;
+      if (state.settingsTab === 'app') body.innerHTML = renderSettingsAppView(sp);
+      else if (state.settingsTab === 'profile') body.innerHTML = renderSettingsProfileView(sp);
+      else body.innerHTML = renderSettingsDomainsView(sp);
+    }
+
+    function onSelectDomainEdit(domainKey) {
+      state.selectedDomainEdit = domainKey;
+      renderSettingsTab('domains');
+    }
+
+    function renderSettingsAppView(sp) {
+      var s = sp.settings || state.settings || {};
+      var boolOpt = function(val, defBool) {
+        var isTrue = String(val !== undefined ? val : defBool).toUpperCase() === 'TRUE';
+        return '<option value="TRUE"' + (isTrue ? ' selected' : '') + '>Enabled (TRUE)</option>' +
+          '<option value="FALSE"' + (!isTrue ? ' selected' : '') + '>Disabled (FALSE)</option>';
+      };
+      var welcomeLines = String(s.WELCOME_MESSAGES || DEFAULT_WELCOME_MESSAGES.join('|')).split('|').map(function(x) { return x.trim(); }).filter(Boolean).join('\n');
+
+      return '<form onsubmit="event.preventDefault(); App.submitDynamicSettings(\'app\', this);">' +
+        '<div class="analytics-charts-grid" style="margin-bottom:10px;gap:10px;">' +
+          '<div class="form-group"><label class="form-label">App Title</label><input class="form-control" name="APP_NAME" value="' + escapeHtml(s.APP_NAME || 'Growing Together') + '" required></div>' +
+          '<div class="form-group"><label class="form-label">App Subtitle</label><input class="form-control" name="APP_SUBTITLE" value="' + escapeHtml(s.APP_SUBTITLE || '') + '"></div>' +
+          '<div class="form-group"><label class="form-label">Default Theme</label><select class="form-control" name="DEFAULT_THEME">' +
+            '<option value="dark"' + (String(s.DEFAULT_THEME || 'dark').toLowerCase() === 'dark' ? ' selected' : '') + '>Midnight Blue Living Sky (Dark)</option>' +
+            '<option value="light"' + (String(s.DEFAULT_THEME || 'dark').toLowerCase() === 'light' ? ' selected' : '') + '>Frosted Daylight (Light)</option>' +
+          '</select></div>' +
+          '<div class="form-group"><label class="form-label">Cache Duration (Seconds)</label><input class="form-control" type="number" min="60" max="21600" name="CACHE_TTL_SECONDS" value="' + escapeHtml(s.CACHE_TTL_SECONDS || '300') + '"></div>' +
+          '<div class="form-group"><label class="form-label">Living Sky Animation</label><select class="form-control" name="AMBIENT_SKY_ENABLED">' + boolOpt(s.AMBIENT_SKY_ENABLED, true) + '</select></div>' +
+          '<div class="form-group"><label class="form-label">Hide Personal Data Default</label><select class="form-control" name="HIDE_PERSONAL_DATA">' + boolOpt(s.HIDE_PERSONAL_DATA, false) + '</select></div>' +
+          '<div class="form-group"><label class="form-label">Stage 1 Living Companion (Lumi)</label><select class="form-control" name="COMPANION_ENABLED">' + boolOpt(s.COMPANION_ENABLED, true) + '</select></div>' +
+          '<div class="form-group"><label class="form-label">Stage 2 Gemini AI Enabled</label><select class="form-control" name="AI_ENABLED">' + boolOpt(s.AI_ENABLED, true) + '</select></div>' +
+          '<div class="form-group"><label class="form-label">Little Wins Jar Card</label><select class="form-control" name="LITTLE_WINS_ENABLED">' + boolOpt(s.LITTLE_WINS_ENABLED, true) + '</select></div>' +
+          '<div class="form-group"><label class="form-label">Daily Gita Verse Path</label><input class="form-control" name="DAILY_QUOTE_ENDPOINT" value="' + escapeHtml(s.DAILY_QUOTE_ENDPOINT || 'slok') + '"></div>' +
+        '</div>' +
+        '<div class="form-group"><label class="form-label">Rotating Welcome Thoughts (one per line)</label>' +
+          '<textarea class="form-control" rows="4" name="WELCOME_MESSAGES">' + escapeHtml(welcomeLines) + '</textarea></div>' +
+        '<button type="submit" class="btn-primary">💾 Save to APP CONFIG &amp; Apply</button>' +
+      '</form>';
+    }
+
+    function renderSettingsProfileView(sp) {
+      var p = sp.profile || {};
+      var stepNum = parseFloat(String(p.stepUpPctRaw || '10').replace(/[^\d.]/g, ''));
+      if (isNaN(stepNum)) stepNum = 10;
+      else if (stepNum <= 1) stepNum = Math.round(stepNum * 100);
+
+      return '<form onsubmit="event.preventDefault(); App.submitDynamicSettings(\'profile\', this);">' +
+        '<div class="item-sub" style="margin-bottom:10px;">Safely updates non-formula parameters in <strong>SETUP &amp; MASTER DATA</strong> &amp; <strong>FINANCIAL PLANNING</strong> (formula cells remain locked).</div>' +
+        '<div class="analytics-charts-grid" style="margin-bottom:10px;gap:10px;">' +
+          '<div class="form-group"><label class="form-label">Child Display Name</label><input class="form-control" name="childName" value="' + escapeHtml(p.childName || '') + '"></div>' +
+          '<div class="form-group"><label class="form-label">Central Date of Birth</label><input class="form-control" type="date" name="dob" value="' + escapeHtml(normalizeDateForInput(p.dob || '')) + '"></div>' +
+          '<div class="form-group"><label class="form-label">Due Soon Alert Window (Days)</label><input class="form-control" type="number" min="7" max="180" name="dueSoonDays" value="' + escapeHtml(p.dueSoonDays || '30') + '"></div>' +
+          '<div class="form-group"><label class="form-label">Document Renewal Window (Days)</label><input class="form-control" type="number" min="15" max="365" name="docAlertDays" value="' + escapeHtml(p.docAlertDays || '90') + '"></div>' +
+          '<div class="form-group"><label class="form-label">Planned Monthly SSY (₹)</label><input class="form-control" type="number" min="0" step="250" name="plannedSsyMonthly" value="' + escapeHtml(String(p.plannedSsyMonthly || '2500').replace(/[^\d.]/g, '')) + '"></div>' +
+          '<div class="form-group"><label class="form-label">Planned Monthly MF SIP (₹)</label><input class="form-control" type="number" min="0" step="250" name="plannedMfMonthly" value="' + escapeHtml(String(p.plannedMfMonthly || '1000').replace(/[^\d.]/g, '')) + '"></div>' +
+          '<div class="form-group"><label class="form-label">Tentative Investment Start Date</label><input class="form-control" type="date" name="plannedStartDate" value="' + escapeHtml(normalizeDateForInput(p.plannedStartDate || '')) + '"></div>' +
+          '<div class="form-group"><label class="form-label">Comfortable Monthly Push (₹)</label><input class="form-control" type="number" min="500" step="500" name="comfortablePush" value="' + escapeHtml(String(p.comfortablePush || '5000').replace(/[^\d.]/g, '')) + '"></div>' +
+          '<div class="form-group"><label class="form-label">Annual SIP Step-Up (%)</label><input class="form-control" type="number" min="0" max="25" step="1" name="stepUpPctRaw" value="' + stepNum + '"></div>' +
+          '<div class="form-group"><label class="form-label">Schooling Buffer (Ages 3–17 ₹)</label><input class="form-control" type="number" min="0" step="1000" name="schoolingBuffer" value="' + escapeHtml(String(p.schoolingBuffer || '0').replace(/[^\d.]/g, '')) + '"></div>' +
+        '</div>' +
+        '<button type="submit" class="btn-primary">💾 Update Child Profile &amp; Financial Plan</button>' +
+      '</form>';
+    }
+
+    function renderSettingsDomainsView(sp) {
+      var list = sp.domainInsights || [];
+      var selected = list.filter(function(d) { return d.domainKey === state.selectedDomainEdit; })[0] || list[0];
+      var ai = sp.aiStatus || state.aiStatus || {};
+
+      var domainOptions = list.map(function(d) {
+        return '<option value="' + escapeHtml(d.domainKey) + '"' + (selected && d.domainKey === selected.domainKey ? ' selected' : '') + '>' + escapeHtml(d.label) + ' (' + escapeHtml(d.screenKey) + ')</option>';
+      }).join('');
+
+      return '<form onsubmit="event.preventDefault(); App.submitDynamicSettings(\'domains\', this);">' +
+        '<div class="card" style="margin-bottom:12px;">' +
+          '<div class="card-title"><span>✦ Domain Priority &amp; Dynamic Gemini Prompt</span><span class="badge badge-info">APP CONFIG · G</span></div>' +
+          '<div class="form-group"><label class="form-label">Select Life Domain</label>' +
+            '<select class="form-control" name="domainKey" onchange="App.onSelectDomainEdit(this.value)">' + domainOptions + '</select></div>' +
+          (selected
+            ? '<div class="form-group"><label class="form-label">Parent Priority (Your Focus)</label><input class="form-control" name="parentPriority" value="' + escapeHtml(selected.parentPriority || '') + '"></div>' +
+              '<div class="form-group"><label class="form-label">Dynamic Prompt (Gemini reads live)</label><textarea class="form-control" rows="3" name="dynamicPrompt">' + escapeHtml(selected.dynamicPrompt || '') + '</textarea></div>' +
+              '<div class="form-group"><label class="form-label">Stage 1 Offline Mindful Rule</label><input class="form-control" name="offlineRule" value="' + escapeHtml(selected.offlineRule || '') + '"></div>' +
+              '<div class="form-group"><label class="form-label">Domain Active</label><select class="form-control" name="enabled">' +
+                '<option value="true"' + (selected.enabled !== false ? ' selected' : '') + '>Enabled</option>' +
+                '<option value="false"' + (selected.enabled === false ? ' selected' : '') + '>Paused</option>' +
+              '</select></div>'
+            : '<div class="item-sub">No domain insight definitions found.</div>') +
+        '</div>' +
+        '<div class="card" style="margin-bottom:12px;">' +
+          '<div class="card-title"><span>🤖 Stage 2 Gemini Connection</span>' +
+            '<span class="badge badge-' + (ai.configured ? 'success' : 'warning') + '">' + (ai.configured ? 'API Key Configured' : 'Stage 1 Offline Mode') + '</span></div>' +
+          '<div class="analytics-charts-grid" style="margin-bottom:0;gap:10px;">' +
+            '<div class="form-group"><label class="form-label">Gemini Model</label><input class="form-control" name="geminiModel" value="' + escapeHtml(ai.model || 'gemini-2.5-flash') + '" placeholder="gemini-2.5-flash"></div>' +
+            '<div class="form-group"><label class="form-label">Set / Replace GEMINI_API_KEY (Optional, Write-Only)</label><input class="form-control" type="password" name="geminiApiKey" value="" placeholder="Leave blank to keep existing key"></div>' +
+          '</div>' +
+        '</div>' +
+        '<button type="submit" class="btn-primary">💾 Save Domain Prompts &amp; AI Settings</button>' +
+      '</form>';
+    }
+
+    function submitDynamicSettings(sectionKey, formEl) {
+      var btn = formEl.querySelector('button[type="submit"]');
+      if (btn) { btn.disabled = true; btn.textContent = 'Saving to Workbook...'; }
+      var fd = new FormData(formEl);
+      var payload = {};
+
+      if (sectionKey === 'app') {
+        var rawWelcome = String(fd.get('WELCOME_MESSAGES') || '').split(/\r?\n/).map(function(x) { return x.trim(); }).filter(Boolean).join('|');
+        payload.settings = {
+          APP_NAME: String(fd.get('APP_NAME') || 'Growing Together').trim(),
+          APP_SUBTITLE: String(fd.get('APP_SUBTITLE') || '').trim(),
+          DEFAULT_THEME: String(fd.get('DEFAULT_THEME') || 'dark'),
+          CACHE_TTL_SECONDS: String(fd.get('CACHE_TTL_SECONDS') || '300'),
+          AMBIENT_SKY_ENABLED: String(fd.get('AMBIENT_SKY_ENABLED') || 'TRUE'),
+          HIDE_PERSONAL_DATA: String(fd.get('HIDE_PERSONAL_DATA') || 'FALSE'),
+          COMPANION_ENABLED: String(fd.get('COMPANION_ENABLED') || 'TRUE'),
+          AI_ENABLED: String(fd.get('AI_ENABLED') || 'TRUE'),
+          LITTLE_WINS_ENABLED: String(fd.get('LITTLE_WINS_ENABLED') || 'TRUE'),
+          DAILY_QUOTE_ENDPOINT: String(fd.get('DAILY_QUOTE_ENDPOINT') || 'slok').trim(),
+          WELCOME_MESSAGES: rawWelcome || DEFAULT_WELCOME_MESSAGES.join('|')
+        };
+      } else if (sectionKey === 'profile') {
+        payload.profile = {
+          childName: String(fd.get('childName') || ''),
+          dob: String(fd.get('dob') || ''),
+          dueSoonDays: String(fd.get('dueSoonDays') || '30'),
+          docAlertDays: String(fd.get('docAlertDays') || '90'),
+          plannedSsyMonthly: String(fd.get('plannedSsyMonthly') || '2500'),
+          plannedMfMonthly: String(fd.get('plannedMfMonthly') || '1000'),
+          plannedStartDate: String(fd.get('plannedStartDate') || ''),
+          comfortablePush: String(fd.get('comfortablePush') || '5000'),
+          stepUpPctRaw: String(fd.get('stepUpPctRaw') || '10'),
+          schoolingBuffer: String(fd.get('schoolingBuffer') || '0')
+        };
+      } else if (sectionKey === 'domains') {
+        payload.domainInsight = {
+          domainKey: String(fd.get('domainKey') || ''),
+          parentPriority: String(fd.get('parentPriority') || ''),
+          dynamicPrompt: String(fd.get('dynamicPrompt') || ''),
+          offlineRule: String(fd.get('offlineRule') || ''),
+          enabled: String(fd.get('enabled') || 'true') === 'true'
+        };
+        payload.gemini = {
+          model: String(fd.get('geminiModel') || '').trim(),
+          apiKey: String(fd.get('geminiApiKey') || '').trim()
+        };
+      }
+
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success && res.data) {
+            state.settingsPayload = res.data.settingsPayload || null;
+            if (state.settingsPayload && state.settingsPayload.settings) {
+              state.settings = state.settingsPayload.settings;
+              state.theme = String(state.settings.DEFAULT_THEME || state.theme).toLowerCase() === 'light' ? 'light' : 'dark';
+              state.ambientSkyEnabled = String(state.settings.AMBIENT_SKY_ENABLED || '').toUpperCase() !== 'FALSE';
+              state.privacyMode = String(state.settings.HIDE_PERSONAL_DATA || '').toUpperCase() === 'TRUE';
+              applyTheme(state.theme);
+              updatePrivacyButton();
+              updateSkyButton();
+            }
+            if (state.settingsPayload && state.settingsPayload.aiStatus) {
+              state.aiStatus = state.settingsPayload.aiStatus;
+            }
+            state.screenCache = {};
+            closeSettings();
+            celebrateSparkle('⚙️ Dynamic Settings Saved', 'Workbook synced cleanly — reloading live views.');
+            navigate(state.activeScreen || 'HOME');
+            prefetchRemainingScreens(state.activeScreen || 'HOME');
+          } else {
+            if (btn) { btn.disabled = false; btn.textContent = 'Save Settings'; }
+            showToast('err', 'Settings Save Failed', (res && res.error) || 'Could not update sheet settings.');
+          }
+        })
+        .withFailureHandler(function(err) {
+          if (btn) { btn.disabled = false; btn.textContent = 'Save Settings'; }
+          showToast('err', 'Settings Save Error', (err && err.message) || String(err));
+        })
+        .saveDynamicSettings(payload, SESSION_TICKET);
+    }
+
+    function renderCompanionTab(tabKey) {
+      state.companionTab = tabKey || 'story';
+      var homePayload = state.screenCache.HOME || state.screenCache[state.activeScreen] || {};
+      var comp = homePayload.companion || {};
+
+      var tabs = [
+        { key: 'story', label: '✦ Story & Guide' },
+        { key: 'priorities', label: '🎯 2–3 Priorities' },
+        { key: 'jar', label: '👍 Thumbs-Up Jar' },
+        { key: 'emptybox', label: '💛 Empty Box & Rules' },
+        { key: 'reflect', label: '🌙 Reflection' }
+      ];
+
+      document.getElementById('companion-tabs').innerHTML = tabs.map(function(t) {
+        return '<button type="button" class="pill-tab' + (t.key === state.companionTab ? ' active' : '') + '" onclick="App.renderCompanionTab(\'' + t.key + '\')">' + t.label + '</button>';
+      }).join('');
+
+      var body = document.getElementById('companion-body');
+      if (state.companionTab === 'story') {
+        body.innerHTML = renderCompanionStoryView(comp);
+      } else if (state.companionTab === 'priorities') {
+        body.innerHTML = renderCompanionPrioritiesView();
+      } else if (state.companionTab === 'jar') {
+        body.innerHTML = renderCompanionJarView(comp);
+      } else if (state.companionTab === 'emptybox') {
+        body.innerHTML = renderCompanionEmptyBoxView(comp);
+      } else if (state.companionTab === 'reflect') {
+        body.innerHTML = renderCompanionReflectionView(comp);
+      }
+    }
+
+    function renderCompanionStoryView(comp) {
+      var celebrationsHtml = (comp.celebrations || []).map(function(c) {
+        return '<div class="item-row row-tone-success"><div class="item-main">🌟 ' + escapeHtml(c) + '</div></div>';
+      }).join('');
+
+      var remindersHtml = (comp.gentleReminders || []).map(function(r) {
+        return '<div class="item-row row-tone-' + (r.tone === 'coral' ? 'danger' : (r.tone === 'gold' ? 'warning' : 'info')) + '" style="cursor:pointer;" onclick="App.closeCompanion();App.navigate(\'' + escapeHtml(r.screenKey || 'HOME') + '\')">' +
+          '<div class="item-main">' + escapeHtml(r.principle) + '</div>' +
+          '<div class="item-sub">' + escapeHtml(r.text) + '</div></div>';
+      }).join('');
+
+      var aiBadge = state.aiStatus && state.aiStatus.configured
+        ? '<span class="badge badge-success">Stage 2 Gemini Active</span>'
+        : '<span class="badge badge-neutral">Stage 1 Offline Story</span>';
+
+      var briefHtml = state.advisorBrief
+        ? '<div class="quote-meaning" style="margin-bottom:10px;"><strong>' + escapeHtml(state.advisorBrief.headline) + '</strong><br>' + escapeHtml(state.advisorBrief.story) + '</div>'
+        : '<div class="item-sub" style="margin-bottom:10px;">Tap below for a warm, non-technical story weaving together your verified milestones, memories, and personal philosophy.</div>';
+
+      var chatHistoryHtml = state.advisorHistory.map(function(msg) {
+        return '<div class="item-row' + (msg.role === 'user' ? '' : ' row-tone-info') + '">' +
+          '<div class="item-main">' + (msg.role === 'user' ? 'You' : '✦ Lumi Story Guide') + '</div>' +
+          '<div class="item-sub" style="color:var(--text-primary);white-space:pre-line;">' + escapeHtml(msg.text) + '</div></div>';
+      }).join('');
+
+      var contextPrompts = getContextPromptsForScreen(state.activeScreen).map(function(qp) {
+        return '<button type="button" class="pill-tab" onclick="var i=document.getElementById(\'lumi-question-input\');if(i){i.value=\'' + escapeHtml(qp) + '\';i.form.dispatchEvent(new Event(\'submit\', {cancelable:true}));}">✦ ' + escapeHtml(qp) + '</button>';
+      }).join('');
+
+      var chartCtxHtml = state.activeChartContext
+        ? '<div class="chart-ctx-pill"><span>📊 Focus: <strong>' + escapeHtml(state.activeChartContext) + '</strong></span>' +
+            '<button type="button" class="inline-edit-btn" onclick="App.clearChartContext()">✕ Clear</button></div>'
+        : '';
+
+      return '<div class="card" style="margin-bottom:12px;">' +
+        '<div class="card-title"><span>Celebrations of Real Progress</span><span class="badge badge-success">Stage 1</span></div>' +
+        celebrationsHtml +
+        '</div>' +
+        '<div class="card" style="margin-bottom:12px;">' +
+        '<div class="card-title"><span>Gentle Reminders</span></div>' +
+        remindersHtml +
+        '</div>' +
+        '<div class="card" style="margin-bottom:0;">' +
+        '<div class="card-title"><span>Storyteller · Context: ' + escapeHtml(state.activeScreen || 'HOME') + '</span>' + aiBadge + '</div>' +
+        chartCtxHtml +
+        briefHtml +
+        '<button type="button" id="btn-story-brief" class="btn-secondary" style="margin-top:0;margin-bottom:10px;" onclick="App.requestStoryBrief()">Generate Today\'s Family Story</button>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">' + contextPrompts + '</div>' +
+        chatHistoryHtml +
+        '<form style="display:flex;gap:8px;margin-top:8px;" onsubmit="event.preventDefault(); App.submitAdvisorQuestion(this);">' +
+          '<input id="lumi-question-input" class="form-control" name="question" type="text" placeholder="Ask about this page, a milestone, or balance..." required>' +
+          '<button type="submit" id="btn-ask-advisor" class="inline-edit-btn" style="padding:0 16px;min-height:44px;">Ask</button>' +
+        '</form>' +
+        '</div>';
+    }
+
+    function requestStoryBrief() {
+      var btn = document.getElementById('btn-story-brief');
+      if (btn) { btn.disabled = true; btn.textContent = 'Weaving story...'; }
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success && res.data) {
+            state.advisorBrief = res.data;
+          }
+          renderCompanionTab('story');
+        })
+        .withFailureHandler(function(err) {
+          if (btn) { btn.disabled = false; btn.textContent = 'Generate Today\'s Family Story'; }
+          showToast('err', 'Story Unavailable', (err && err.message) || String(err));
+        })
+        .getCompanionStoryBrief(SESSION_TICKET);
+    }
+
+    function submitAdvisorQuestion(formEl) {
+      var inp = formEl.elements.question;
+      var q = String(inp.value || '').trim();
+      if (!q) return;
+      inp.value = '';
+      state.advisorHistory.push({ role: 'user', text: q });
+      renderCompanionTab('story');
+
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success && res.data) {
+            state.advisorHistory.push({ role: 'guide', text: res.data.story });
+          } else {
+            state.advisorHistory.push({ role: 'guide', text: (res && res.error) || 'Unable to reach Story Guide right now.' });
+          }
+          renderCompanionTab('story');
+        })
+        .withFailureHandler(function(err) {
+          state.advisorHistory.push({ role: 'guide', text: err.message || 'Could not complete request.' });
+          renderCompanionTab('story');
+        })
+        .askCompanionAdvisor(q, state.advisorHistory.slice(-4), SESSION_TICKET, state.activeScreen || 'HOME');
+    }
+
+    function renderCompanionPrioritiesView() {
+      var store = getPrioritiesForToday();
+      var batch = readStorage(STORAGE_KEYS.BATCH_TASKS, []);
+
+      var priList = store.items.map(function(item, idx) {
+        return '<div class="priority-row' + (item.done ? ' is-done' : '') + '">' +
+          '<div style="display:flex;align-items:center;gap:9px;">' +
+            '<button type="button" class="priority-check-btn" onclick="App.toggleTodayPriority(' + idx + ')">' + (item.done ? '✓' : '') + '</button>' +
+            '<span class="priority-text">' + escapeHtml(item.text) + '</span>' +
+          '</div>' +
+          '<button type="button" class="inline-edit-btn" onclick="App.removeTodayPriority(' + idx + ')">Remove</button></div>';
+      }).join('') || '<div class="item-sub">Choose 2–3 must-finish priorities for today.</div>';
+
+      var batchList = batch.map(function(b, idx) {
+        return '<div class="priority-row' + (b.done ? ' is-done' : '') + '">' +
+          '<div style="display:flex;align-items:center;gap:9px;">' +
+            '<button type="button" class="priority-check-btn" onclick="App.toggleBatchTask(' + idx + ')">' + (b.done ? '✓' : '') + '</button>' +
+            '<span class="priority-text">' + escapeHtml(b.text) + '</span>' +
+          '</div>' +
+          '<button type="button" class="inline-edit-btn" onclick="App.removeBatchTask(' + idx + ')">Remove</button></div>';
+      }).join('') || '<div class="item-sub">Smaller quick tasks go here so they do not clutter your top 3 priorities.</div>';
+
+      return '<div class="card" style="margin-bottom:12px;">' +
+        '<div class="card-title"><span>🎯 Must-Finish Priorities (Max 3)</span><span class="badge">' + store.items.length + ' / 3</span></div>' +
+        priList +
+        (store.items.length < 3
+          ? '<form style="display:flex;gap:8px;margin-top:10px;" onsubmit="event.preventDefault(); var i=this.querySelector(\'input\'); App.addTodayPriority(i.value); i.value=\'\';">' +
+            '<input class="form-control" type="text" placeholder="Add an important priority..." required>' +
+            '<button type="submit" class="inline-edit-btn" style="padding:0 16px;min-height:44px;">Add</button></form>'
+          : '<div class="item-sub" style="margin-top:8px;">3 priorities active — protect your attention and finish one before adding more.</div>') +
+        '</div>' +
+        '<div class="card" style="margin-bottom:0;">' +
+        '<div class="card-title"><span>🧺 Batch List (Quick Tasks)</span><span class="badge">' + batch.length + '</span></div>' +
+        batchList +
+        '<form style="display:flex;gap:8px;margin-top:10px;" onsubmit="event.preventDefault(); var i=this.querySelector(\'input\'); App.addBatchTask(i.value); i.value=\'\';">' +
+          '<input class="form-control" type="text" placeholder="Park a smaller quick task for later..." required>' +
+          '<button type="submit" class="inline-edit-btn" style="padding:0 16px;min-height:44px;">Park</button></form>' +
+        '</div>';
+    }
+
+    function addBatchTask(text) {
+      var clean = String(text || '').trim();
+      if (!clean) return;
+      var list = readStorage(STORAGE_KEYS.BATCH_TASKS, []);
+      list.push({ text: clean, done: false });
+      writeStorage(STORAGE_KEYS.BATCH_TASKS, list);
+      renderCompanionTab('priorities');
+    }
+
+    function toggleBatchTask(idx) {
+      var list = readStorage(STORAGE_KEYS.BATCH_TASKS, []);
+      if (list[idx]) {
+        list[idx].done = !list[idx].done;
+        writeStorage(STORAGE_KEYS.BATCH_TASKS, list);
+        renderCompanionTab('priorities');
+      }
+    }
+
+    function removeBatchTask(idx) {
+      var list = readStorage(STORAGE_KEYS.BATCH_TASKS, []);
+      list.splice(idx, 1);
+      writeStorage(STORAGE_KEYS.BATCH_TASKS, list);
+      renderCompanionTab('priorities');
+    }
+
+    function renderCompanionJarView(comp) {
+      var wins = getLocalJarWins();
+      var quickBtns = (comp.thumbsUpQuickWins || []).map(function(w) {
+        return '<button type="button" class="pill-tab" onclick="App.dropJarWin(\'' + escapeHtml(w.label) + '\', \'' + escapeHtml(w.tag) + '\')">👍 ' + escapeHtml(w.label) + '</button>';
+      }).join('');
+
+      var listHtml = wins.slice(0, 15).map(function(w) {
+        return '<div class="item-row row-tone-success">' +
+          '<div class="item-top"><div class="item-main">👍 ' + escapeHtml(w.label) + '</div><span class="badge badge-success">' + escapeHtml(w.tag || 'Win') + '</span></div>' +
+          '<div class="item-sub">' + escapeHtml(w.date) + '</div></div>';
+      }).join('') || '<div class="item-sub">Your Thumbs-Up Jar is waiting for its first win today.</div>';
+
+      var sharedHtml = (comp.sharedLog && comp.sharedLog.length > 0)
+        ? '<div class="card" style="margin-bottom:0;margin-top:12px;"><div class="card-title"><span>👨‍👩‍👧 Shared Family Log</span><span class="badge badge-success">Synced</span></div>' +
+          comp.sharedLog.slice(0, 6).map(function(entry) {
+            return '<div class="item-row row-tone-success"><div class="item-top"><div class="item-main">' + escapeHtml(entry.entry) + '</div>' +
+              '<span class="badge badge-neutral">' + escapeHtml(entry.type) + '</span></div>' +
+              '<div class="item-sub">' + escapeHtml(entry.date) + (entry.tag ? ' · ' + escapeHtml(entry.tag) : '') + '</div></div>';
+          }).join('') + '</div>'
+        : '';
+
+      return '<div class="card" style="margin-bottom:12px;">' +
+        '<div class="card-title"><span>👍 Collect Small Wins, Not Failures</span><span class="badge badge-warning">' + wins.length + ' in jar</span></div>' +
+        '<div class="item-sub" style="margin-bottom:10px;">Do not turn a bad morning into a bad day. Restart calmly whenever you notice lost momentum.</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">' + quickBtns + '</div>' +
+        '<form style="display:flex;gap:8px;" onsubmit="event.preventDefault(); var i=this.querySelector(\'input\'); App.dropJarWin(i.value, \'Custom Win\'); i.value=\'\';">' +
+          '<input class="form-control" type="text" placeholder="Write a small win or recovery..." required>' +
+          '<button type="submit" class="inline-edit-btn" style="padding:0 16px;min-height:44px;">Drop Win</button></form>' +
+        '</div>' +
+        '<div class="card" style="margin-bottom:0;">' +
+        '<div class="card-title"><span>Recent Local Jar Victories</span></div>' +
+        listHtml +
+        '<div class="item-sub" style="margin-top:10px;">Note: ' + escapeHtml(comp.mindsetNote || 'Mindset and self-management principle, not a substitute for professional care.') + '</div>' +
+        '</div>' + sharedHtml;
+    }
+
+    function renderCompanionEmptyBoxView(comp) {
+      var notes = readStorage(STORAGE_KEYS.EMPTY_BOX_NOTES, []);
+      var rulesHtml = (comp.allRules || []).map(function(rule, i) {
+        return '<div class="item-row"><div class="item-main">' + (i + 1) + '. ' + escapeHtml(rule) + '</div></div>';
+      }).join('');
+
+      var notesHtml = notes.slice(0, 6).map(function(n) {
+        return '<div class="item-row row-tone-info"><div class="item-main">💛 ' + escapeHtml(n.text) + '</div><div class="item-sub">' + escapeHtml(n.date) + '</div></div>';
+      }).join('');
+
+      return '<div class="card" style="margin-bottom:12px;">' +
+        '<div class="card-title"><span>💛 The Empty Box Philosophy</span><span class="badge">J. Allan Petersen</span></div>' +
+        '<div class="quote-meaning" style="margin-bottom:10px;">Marriage and family are initially an empty box — you must put love, appreciation, service, and time in before taking anything out.</div>' +
+        '<form style="display:flex;gap:8px;margin-bottom:10px;" onsubmit="event.preventDefault(); var i=this.querySelector(\'input\'); App.addEmptyBoxDeposit(i.value); i.value=\'\';">' +
+          '<input class="form-control" type="text" placeholder="What did you put into the box today?" required>' +
+          '<button type="submit" class="inline-edit-btn" style="padding:0 16px;min-height:44px;">Save</button></form>' +
+        notesHtml +
+        '</div>' +
+        '<div class="card" style="margin-bottom:0;">' +
+        '<div class="card-title"><span>📜 Personal Rules to Live By</span></div>' +
+        rulesHtml +
+        '</div>';
+    }
+
+    function addEmptyBoxDeposit(text) {
+      var clean = String(text || '').trim();
+      if (!clean) return;
+      var notes = readStorage(STORAGE_KEYS.EMPTY_BOX_NOTES, []);
+      notes.unshift({ date: getTodayIso(), text: clean });
+      writeStorage(STORAGE_KEYS.EMPTY_BOX_NOTES, notes.slice(0, 30));
+      syncCompanionEntryToSheet('Empty Box', clean, 'Relationship', true);
+      dropJarWin('Put care into the Empty Box', 'Relationship');
+      renderCompanionTab('emptybox');
+    }
+
+    function renderCompanionReflectionView(comp) {
+      var today = getTodayIso();
+      var all = readStorage(STORAGE_KEYS.REFLECTIONS, {});
+      var current = all[today] || {};
+      var prompts = comp.reflectionPrompts || [];
+
+      var fieldsHtml = prompts.map(function(q, idx) {
+        var val = current['q_' + idx] || '';
+        return '<div class="form-group"><label class="form-label">' + (idx + 1) + '. ' + escapeHtml(q) + '</label>' +
+          '<input class="form-control" type="text" name="q_' + idx + '" value="' + escapeHtml(val) + '" placeholder="Brief honest note..."></div>';
+      }).join('');
+
+      return '<div class="card" style="margin-bottom:0;">' +
+        '<div class="card-title"><span>🌙 Daily Evening Reflection</span><span class="badge">' + escapeHtml(today) + '</span></div>' +
+        '<div class="item-sub" style="margin-bottom:12px;">Progress is consistently returning to what matters, recognizing small victories, and investing in the people you love.</div>' +
+        '<form onsubmit="event.preventDefault(); App.saveEveningReflection(this);">' +
+          fieldsHtml +
+          '<button type="submit" class="btn-primary">Save Today\'s Reflection</button>' +
+        '</form></div>';
+    }
+
+    function saveEveningReflection(formEl) {
+      var today = getTodayIso();
+      var all = readStorage(STORAGE_KEYS.REFLECTIONS, {});
+      var entry = {};
+      for (var i = 0; i < 7; i++) {
+        var el = formEl.elements.namedItem('q_' + i);
+        entry['q_' + i] = el ? String(el.value || '').trim() : '';
+      }
+      all[today] = entry;
+      writeStorage(STORAGE_KEYS.REFLECTIONS, all);
+      markStreakToday(today);
+      celebrateSparkle('🌙 Evening Reflection Saved', 'Rest calmly — captured for ' + today + '.');
+      refreshActiveHomeOrCompanion();
+    }
+
+    // ========================================================================
+    // Charts, Sections, Search, Group-By & Quick-Entry Forms
+    // ========================================================================
+    function buildSmoothCurvePath(coords) {
+      if (!coords || coords.length === 0) return '';
+      if (coords.length === 1) return 'M' + coords[0].x.toFixed(1) + ' ' + coords[0].y.toFixed(1);
+      var path = 'M' + coords[0].x.toFixed(1) + ' ' + coords[0].y.toFixed(1);
+      for (var i = 1; i < coords.length; i++) {
+        var prev = coords[i - 1];
+        var curr = coords[i];
+        var cx = ((prev.x + curr.x) / 2).toFixed(1);
+        path += ' C' + cx + ' ' + prev.y.toFixed(1) + ', ' + cx + ' ' + curr.y.toFixed(1) + ', ' + curr.x.toFixed(1) + ' ' + curr.y.toFixed(1);
+      }
+      return path;
+    }
+
+    function selectChartPoint(chartId, idx) {
+      var chart = state.chartRegistry[chartId];
+      if (!chart || !chart.points || !chart.points[idx]) return;
+      var pt = chart.points[idx];
+      var pill = document.getElementById('chart-summary-' + chartId);
+      if (!pill) return;
+
+      var unit = chart.unit ? ' ' + chart.unit : '';
+      var actualValText = pt.formattedActual ? pt.formattedActual : (pt.actual + unit);
+      var actualPart = (pt.actual !== null && pt.actual !== undefined)
+        ? '<strong>' + escapeHtml(String(actualValText)) + '</strong>'
+        : 'Not recorded yet';
+      var idealValText = pt.formattedIdeal ? pt.formattedIdeal : (pt.ideal + unit);
+      var idealPrefix = chart.idealLabel ? chart.idealLabel + ': ' : 'WHO 50th: ';
+      var idealPart = (pt.ideal !== null && pt.ideal !== undefined)
+        ? '<span class="badge badge-success">' + escapeHtml(idealPrefix) + escapeHtml(String(idealValText)) + '</span>'
+        : '';
+      var bandPart = pt.rangeBand
+        ? '<span class="badge badge-neutral">WHO 3rd–97th: ' + escapeHtml(String(pt.rangeBand)) + '</span>'
+        : '';
+
+      pill.innerHTML = '<span>' + escapeHtml(pt.label) + ': ' + actualPart + '</span><div style="display:flex;gap:6px;flex-wrap:wrap;">' + idealPart + bandPart + '</div>';
+    }
+
+    function renderGrowthLineChart(chart) {
+      var pts = chart.points || [];
+      if (pts.length === 0) return '';
+
+      var safeId = String(chart.id || 'metric').replace(/[^a-z0-9]/gi, '');
+      state.chartRegistry[safeId] = chart;
+
+      var accent = chart.accentColor || '#F5B544';
+      var gradId = 'growth-grad-' + safeId;
+      var actualLabel = chart.actualLabel || 'Actual';
+      var idealLabel = chart.idealLabel || 'WHO 50th Ideal';
+      var unit = chart.unit ? ' ' + chart.unit : '';
+      var isCurrency = chart.valueFormat === 'currency';
+      var currencySym = chart.currencySymbol || '₹';
+
+      var w = 340;
+      var h = 174;
+      var padL = isCurrency ? 46 : 34;
+      var padR = isCurrency ? 24 : 14;
+      var padT = 20;
+      var padB = 34;
+      var plotW = w - padL - padR;
+      var plotH = h - padT - padB;
+
+      var allVals = [];
+      pts.forEach(function(p) {
+        if (p.actual !== null && p.actual !== undefined) allVals.push(p.actual);
+        if (p.ideal !== null && p.ideal !== undefined) allVals.push(p.ideal);
+      });
+      var minRaw = Math.min.apply(null, allVals) || 0;
+      var maxRaw = Math.max.apply(null, allVals) || 10;
+      var minVal = Math.max(0, Math.floor(minRaw * 0.85));
+      var maxVal = Math.ceil(maxRaw * 1.1);
+      if (maxVal <= minVal) maxVal = minVal + 1;
+
+      function xPos(idx) {
+        if (pts.length === 1) return padL + plotW / 2;
+        return padL + (idx / (pts.length - 1)) * plotW;
+      }
+      function yPos(val) {
+        return padT + plotH - ((val - minVal) / (maxVal - minVal)) * plotH;
+      }
+
+      var idealCoords = [];
+      var actualCoords = [];
+      pts.forEach(function(p, idx) {
+        var x = xPos(idx);
+        if (p.ideal !== null && p.ideal !== undefined) {
+          idealCoords.push({ idx: idx, x: x, y: yPos(p.ideal), val: p.ideal, formattedVal: p.formattedIdeal || (p.ideal + unit), label: p.label });
+        }
+        if (p.actual !== null && p.actual !== undefined) {
+          actualCoords.push({ idx: idx, x: x, y: yPos(p.actual), val: p.actual, formattedVal: p.formattedActual || String(p.actual), label: p.label });
+        }
+      });
+
+      var gridSvg = '';
+      [0, 0.5, 1].forEach(function(frac) {
+        var gVal = minVal + (maxVal - minVal) * frac;
+        var gy = yPos(gVal);
+        var labelNum = isCurrency
+          ? formatCompactCurrencyAxis(gVal, currencySym)
+          : ((maxVal - minVal) >= 20 ? Math.round(gVal) : gVal.toFixed(1));
+        gridSvg += '<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + gy.toFixed(1) + '" stroke="currentColor" stroke-opacity="0.12" stroke-width="1"/>' +
+          '<text x="' + (padL - 6) + '" y="' + (gy + 3).toFixed(1) + '" text-anchor="end" font-size="8.5" fill="currentColor" opacity="0.65">' + escapeHtml(String(labelNum)) + '</text>';
+      });
+
+      var idealPath = buildSmoothCurvePath(idealCoords);
+      var actualPath = buildSmoothCurvePath(actualCoords);
+      var areaPath = actualCoords.length > 1
+        ? actualPath + ' L' + actualCoords[actualCoords.length - 1].x.toFixed(1) + ' ' + (padT + plotH).toFixed(1) + ' L' + actualCoords[0].x.toFixed(1) + ' ' + (padT + plotH).toFixed(1) + ' Z'
+        : '';
+
+      function formatAxisStageLabel(rawLbl) {
+        var s = String(rawLbl || '').replace(/\s*\(.*?\)/g, '').trim();
+        if (/^birth$/i.test(s)) return 'Birth';
+        var wm = s.match(/^(\d+)\s*weeks?/i);
+        if (wm) return wm[1] + 'w';
+        var mm = s.match(/^(\d+)\s*months?/i);
+        if (mm) return mm[1] + 'm';
+        var ym = s.match(/^age\s*(\d+)/i);
+        if (ym) return 'Age ' + ym[1];
+        return s.slice(0, 7);
+      }
+
+      var xLabelsSvg = '';
+      var step = pts.length > 6 ? 2 : 1;
+      pts.forEach(function(p, idx) {
+        var isLast = idx === pts.length - 1;
+        var tooCloseToLast = !isLast && (pts.length - 1 - idx) < step;
+        if ((idx % step !== 0 && !isLast) || tooCloseToLast) return;
+        var shortLbl = formatAxisStageLabel(p.label);
+        xLabelsSvg += '<text x="' + xPos(idx).toFixed(1) + '" y="' + (h - 10) + '" text-anchor="middle" font-size="8.5" fill="currentColor" opacity="0.72">' + escapeHtml(shortLbl) + '</text>';
+      });
+
+      var idealDotsSvg = idealCoords.map(function(pt) {
+        return '<g class="growth-point-group" onclick="App.selectChartPoint(\'' + safeId + '\', ' + pt.idx + ')">' +
+          '<circle cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) + '" r="10" fill="transparent"/>' +
+          '<circle cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) + '" r="2.7" fill="var(--sage)" opacity="0.88"/></g>';
+      }).join('');
+
+      var actualDotsSvg = actualCoords.map(function(pt, aIdx) {
+        var rowPt = pts[pt.idx] || {};
+        var displayVal = rowPt.formattedActual ? rowPt.formattedActual : String(pt.val);
+        var isLatest = aIdx === actualCoords.length - 1;
+        var pulseHalo = isLatest
+          ? '<circle class="latest-dot-pulse" cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) + '" r="8" fill="' + accent + '" opacity="0.32"/>'
+          : '';
+        return '<g class="growth-point-group" onclick="App.selectChartPoint(\'' + safeId + '\', ' + pt.idx + ')">' +
+          '<circle cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) + '" r="11" fill="transparent"/>' +
+          pulseHalo +
+          '<circle cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) + '" r="4" fill="' + accent + '" stroke="var(--bg-canvas)" stroke-width="1.5"/>' +
+          '<text x="' + pt.x.toFixed(1) + '" y="' + (pt.y - 8).toFixed(1) + '" text-anchor="middle" font-size="8.5" font-weight="700" fill="currentColor">' + escapeHtml(displayVal) + '</text></g>';
+      }).join('');
+
+      var latestActual = actualCoords.length > 0 ? actualCoords[actualCoords.length - 1] : null;
+      var latestRow = latestActual ? pts[latestActual.idx] : pts[0];
+      var summaryHtml = '';
+      if (latestRow) {
+        var summaryPrefix = chart.summaryLabel || 'Latest';
+        var compareTxt = latestRow.ideal ? (idealLabel + ': ' + (latestRow.formattedIdeal || (latestRow.ideal + unit))) : '';
+        var latestValDisplay = latestRow.formattedActual ? latestRow.formattedActual : (latestRow.actual + unit);
+        var valTxt = (latestRow.actual !== null && latestRow.actual !== undefined)
+          ? '<strong>' + escapeHtml(String(latestValDisplay)) + '</strong>'
+          : 'Not recorded yet';
+        var bandChip = latestRow.rangeBand ? '<span class="badge badge-neutral">WHO 3rd–97th: ' + escapeHtml(String(latestRow.rangeBand)) + '</span>' : '';
+        summaryHtml = '<div id="chart-summary-' + safeId + '" class="growth-summary-pill"><span>' + escapeHtml(summaryPrefix) + ' (' + escapeHtml(latestRow.label) + '): ' + valTxt + '</span>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + (compareTxt ? '<span class="badge badge-success">' + escapeHtml(compareTxt) + '</span>' : '') + bandChip + '</div></div>';
+      }
+
+      var idealLegendHtml = idealCoords.length > 0 ? '<span><span class="legend-dash"></span>' + escapeHtml(idealLabel) + '</span>' : '';
+
+      var storyStripHtml = chart.storySummary
+        ? '<div class="chart-story-strip">' +
+            '<span>💡 ' + escapeHtml(chart.storySummary) + '</span>' +
+            '<button type="button" class="quote-refresh-btn" onclick="App.explainChartWithLumi(\'' + safeId + '\')">✦ Explain</button>' +
+          '</div>'
+        : '';
+
+      return '<div class="card"><div class="card-title">' + escapeHtml(chart.title) + '</div>' +
+        '<div class="growth-chart-wrap">' +
+        '<div class="growth-legend"><div class="growth-legend-items"><span><span class="legend-dot" style="background:' + accent + ';"></span>' + escapeHtml(actualLabel) + '</span>' + idealLegendHtml + '</div>' +
+        '<span class="growth-hint">Tap points for details</span></div>' +
+        '<svg class="growth-svg" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + escapeHtml(chart.title) + '">' +
+        '<defs><linearGradient id="' + gradId + '" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0%" stop-color="' + accent + '" stop-opacity="0.34"/>' +
+        '<stop offset="100%" stop-color="' + accent + '" stop-opacity="0.02"/></linearGradient></defs>' +
+        gridSvg +
+        (idealPath ? '<path d="' + idealPath + '" fill="none" stroke="var(--sage)" stroke-width="2" stroke-dasharray="4 3" opacity="0.88"/>' : '') +
+        (areaPath ? '<path d="' + areaPath + '" fill="url(#' + gradId + ')"/>' : '') +
+        (actualPath ? '<path class="chart-svg-line" pathLength="100" d="' + actualPath + '" fill="none" stroke="' + accent + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>' : '') +
+        idealDotsSvg + actualDotsSvg + xLabelsSvg +
+        '</svg>' + summaryHtml + storyStripHtml + '</div></div>';
+    }
+
+    function requestDomainInsight(domainKey) {
+      var btn = document.getElementById('btn-dom-ai-' + domainKey);
+      if (btn) { btn.disabled = true; btn.textContent = 'Thinking...'; }
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success && res.data) {
+            state.domainAiComments[domainKey] = res.data;
+            var commentEl = document.getElementById('dom-comment-' + domainKey);
+            if (commentEl) {
+              commentEl.innerHTML = '<strong>' + (res.data.aiAvailable ? '✦ Gemini: ' : '✦ Note: ') + '</strong>' + escapeHtml(res.data.comment || '');
+            }
+          }
+          if (btn) { btn.disabled = false; btn.textContent = '✦ Suggest'; }
+        })
+        .withFailureHandler(function() {
+          if (btn) { btn.disabled = false; btn.textContent = '✦ Suggest'; }
+        })
+        .getDomainAdvisorInsight(domainKey, SESSION_TICKET);
+    }
+
+    function renderDomainInsights(domains, isCompact) {
+      if (!domains || domains.length === 0) return '';
+      var cardsHtml = domains.map(function(d) {
+        var aiData = state.domainAiComments[d.domainKey];
+        var commentText = aiData ? aiData.comment : d.mindfulSuggestion;
+        var commentPrefix = aiData ? (aiData.aiAvailable ? '✦ Gemini: ' : '✦ Note: ') : '✦ ';
+        var jumpBtn = isCompact
+          ? '<button type="button" class="quote-refresh-btn" onclick="App.navigate(\'' + escapeHtml(d.screenKey) + '\')">Open →</button>'
+          : '';
+        return '<div class="item-row row-tone-info" style="margin-bottom:0;">' +
+          '<div class="item-top">' +
+            '<div class="item-main">' + escapeHtml(d.label) + '</div>' +
+            '<div class="item-actions-right">' +
+              '<button type="button" id="btn-dom-ai-' + escapeHtml(d.domainKey) + '" class="quote-refresh-btn" onclick="App.requestDomainInsight(\'' + escapeHtml(d.domainKey) + '\')">✦ Suggest</button>' +
+              jumpBtn +
+            '</div>' +
+          '</div>' +
+          '<div class="item-sub" style="margin-top:4px;"><strong>Facts:</strong> ' + escapeHtml(d.factSummary) + '</div>' +
+          '<div id="dom-comment-' + escapeHtml(d.domainKey) + '" class="item-sub" style="margin-top:4px;color:var(--text-primary);">' + commentPrefix + escapeHtml(commentText) + '</div>' +
+        '</div>';
+      }).join('');
+
+      if (isCompact) {
+        var compassCollapsed = state.collapsedSections['__DOMAIN_COMPASS__'] ? ' is-collapsed' : '';
+        return '<div class="card' + compassCollapsed + '">' +
+          '<div class="card-title is-collapsible" onclick="App.toggleSection(this, \'__DOMAIN_COMPASS__\')">' +
+            '<span>🧭 8-Pillar Family Compass (Facts &amp; Mindful Guide)</span>' +
+            '<div class="card-title-right"><span class="badge">' + domains.length + '</span><span class="collapse-chevron">▾</span></div>' +
+          '</div>' +
+          '<div class="card-body"><div class="card-body-inner"><div class="domain-grid" style="margin-bottom:0;gap:10px;">' + cardsHtml + '</div></div></div>' +
+        '</div>';
+      }
+
+      return '<div class="card"><div class="card-title"><span>✦ Mindful Guide · Facts &amp; Next Step</span><span class="badge badge-info">Dynamic Sheet Prompt</span></div>' +
+        '<div class="domain-grid" style="margin-bottom:0;gap:10px;">' + cardsHtml + '</div></div>';
+    }
+
+    function formatInrShort(n) {
+      var num = Number(n) || 0;
+      var sym = (state.settings && state.settings.CURRENCY_SYMBOL) || '₹';
+      if (num >= 10000000) return sym + (num / 10000000).toFixed(2) + ' Cr';
+      if (num >= 100000) return sym + (num / 100000).toFixed(2) + ' L';
+      return sym + Math.round(num).toLocaleString('en-IN');
+    }
+
+    function computeStepUpCorpusClient(monthly, stepPct, returnPct, years) {
+      var r = (Number(returnPct) || 12) / 100;
+      var g = (Number(stepPct) || 0) / 100;
+      var n = Math.max(1, Number(years) || 1);
+      if (Math.abs(r - g) < 0.0005) {
+        return Math.round(monthly * 12 * n * Math.pow(1 + r, n - 1));
+      }
+      return Math.round(monthly * 12 * ((Math.pow(1 + r, n) - Math.pow(1 + g, n)) / (r - g)));
+    }
+
+    function updateFinancialSimulator(pushVal, stepVal, startTodayToggle) {
+      if (pushVal !== null && pushVal !== undefined) state.simState.push = Number(pushVal);
+      if (stepVal !== null && stepVal !== undefined) state.simState.stepUp = Number(stepVal);
+      if (typeof startTodayToggle === 'boolean') state.simState.startToday = startTodayToggle;
+
+      var rel = state.simState.baseReality;
+      if (!rel) return;
+      var push = state.simState.push !== null ? state.simState.push : rel.comfortablePush;
+      var stepUp = state.simState.stepUp !== null ? state.simState.stepUp : rel.stepUpPct;
+      var y18 = state.simState.startToday ? Math.max(1, Number((rel.yearsTo18).toFixed(1))) : rel.yearsTo18;
+      var y21 = state.simState.startToday ? Math.max(1, Number((rel.yearsTo21).toFixed(1))) : rel.yearsTo21;
+
+      var c18 = computeStepUpCorpusClient(push, stepUp, rel.baseReturnPct, y18);
+      var c21 = computeStepUpCorpusClient(push, stepUp, rel.baseReturnPct, y21);
+      var cov18 = rel.age18Target > 0 ? Math.min(100, Math.round((c18 / rel.age18Target) * 100)) : 0;
+
+      var lblPush = document.getElementById('sim-push-val');
+      var lblStep = document.getElementById('sim-step-val');
+      var out18 = document.getElementById('sim-out-18');
+      var out21 = document.getElementById('sim-out-21');
+      var outCov = document.getElementById('sim-out-cov');
+      var barEl = document.getElementById('sim-cov-bar');
+      if (lblPush) lblPush.textContent = formatInrShort(push) + '/mo';
+      if (lblStep) lblStep.textContent = stepUp + '% / yr';
+      if (out18) out18.textContent = formatInrShort(c18);
+      if (out21) out21.textContent = formatInrShort(c21);
+      if (outCov) outCov.textContent = cov18 + '% of Age-18 UG+Prof target (' + formatInrShort(rel.age18Target) + ')';
+      if (barEl) barEl.style.width = Math.max(3, cov18) + '%';
+    }
+
+    function markInvestmentStartedToday() {
+      var accForm = state.forms.filter(function(f) { return f.formKey === 'UPDATE_FINANCIAL_ACCOUNT'; })[0];
+      if (accForm) {
+        var payload = state.screenCache.FUTURE;
+        var accSec = payload && payload.sections ? payload.sections.filter(function(s) { return s.sourceKey === 'FINANCIAL_ACCOUNTS'; })[0] : null;
+        var row = accSec && accSec.rows && accSec.rows[0] ? Object.assign({}, accSec.rows[0]) : {};
+        row['Opening Date'] = getTodayIso();
+        document.getElementById('modal-backdrop').classList.remove('hidden');
+        renderFormFields(accForm, row, true);
+      } else {
+        updateFinancialSimulator(null, null, true);
+      }
+    }
+
+    function renderFinancialRealityCard(rel) {
+      if (!rel) return '';
+      state.simState.baseReality = rel;
+      if (state.simState.push === null) state.simState.push = rel.comfortablePush;
+      if (state.simState.stepUp === null) state.simState.stepUp = rel.stepUpPct;
+
+      var push = state.simState.push;
+      var stepUp = state.simState.stepUp;
+      var c18 = computeStepUpCorpusClient(push, stepUp, rel.baseReturnPct, rel.yearsTo18);
+      var c21 = computeStepUpCorpusClient(push, stepUp, rel.baseReturnPct, rel.yearsTo21);
+      var cov18 = rel.age18Target > 0 ? Math.min(100, Math.round((c18 / rel.age18Target) * 100)) : 0;
+      var isNotStarted = String(rel.actualStartDate || '').toLowerCase().indexOf('not started') !== -1;
+
+      return '<div class="card">' +
+        '<div class="card-title">' +
+          '<span>🌱 Realistic Cash-Flow, Start Date &amp; Step-Up Plan</span>' +
+          '<button type="button" class="inline-edit-btn" onclick="App.markInvestmentStartedToday()">' + (isNotStarted ? '🚀 Mark Started Today' : '✓ Started: ' + escapeHtml(rel.actualStartDate)) + '</button>' +
+        '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">' +
+          '<span class="badge badge-neutral">Tentative Start: ' + escapeHtml(rel.tentativeStartDate) + '</span>' +
+          '<span class="badge ' + (isNotStarted ? 'badge-warning' : 'badge-success') + '">Actual Start: ' + escapeHtml(rel.actualStartDate) + '</span>' +
+          '<span class="badge badge-info">Horizon: ' + rel.yearsTo18 + 'Y to Age 18 · ' + rel.yearsTo21 + 'Y to Age 21</span>' +
+        '</div>' +
+        '<div class="analytics-charts-grid" style="margin-bottom:10px;gap:12px;">' +
+          '<div class="item-row" style="margin-bottom:0;">' +
+            '<div class="chart-bar-label"><span>Comfortable Monthly Push</span><strong id="sim-push-val">' + escapeHtml(formatInrShort(push)) + '/mo</strong></div>' +
+            '<input type="range" min="2000" max="25000" step="500" value="' + push + '" style="width:100%;" oninput="App.updateFinancialSimulator(this.value, null)">' +
+            '<div class="item-sub">Start with what fits today\'s household budget comfortably.</div>' +
+          '</div>' +
+          '<div class="item-row" style="margin-bottom:0;">' +
+            '<div class="chart-bar-label"><span>Annual SIP Step-Up %</span><strong id="sim-step-val">' + stepUp + '% / yr</strong></div>' +
+            '<input type="range" min="0" max="15" step="1" value="' + stepUp + '" style="width:100%;" oninput="App.updateFinancialSimulator(null, this.value)">' +
+            '<div class="item-sub">Stepping up 8–10%/yr as income grows multiplies final corpus without today\'s squeeze.</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="kpi-grid kpi-cols-2" style="margin-bottom:10px;">' +
+          '<div class="kpi-tile tone-gold"><div class="kpi-label">Realistic @ Age 18 (UG+Prof)</div><div id="sim-out-18" class="kpi-value">' + escapeHtml(formatInrShort(c18)) + '</div><div class="kpi-sub">Inflation-adjusted need: ' + escapeHtml(formatInrShort(rel.age18Target)) + '</div></div>' +
+          '<div class="kpi-tile tone-sage"><div class="kpi-label">Realistic @ Age 21 (Total Horizon)</div><div id="sim-out-21" class="kpi-value">' + escapeHtml(formatInrShort(c21)) + '</div><div class="kpi-sub">At ' + rel.baseReturnPct + '% illustrative base return</div></div>' +
+        '</div>' +
+        '<div class="chart-bar-track"><div id="sim-cov-bar" class="chart-bar-fill chart-bar-fill-accent" style="width:' + Math.max(3, cov18) + '%"></div></div>' +
+        '<div id="sim-out-cov" class="item-sub" style="margin-top:6px;">' + cov18 + '% of Age-18 UG+Prof target (' + escapeHtml(formatInrShort(rel.age18Target)) + ')</div>' +
+      '</div>';
+    }
+
+    function renderAnalytics(analytics) {
+      var html = '';
+
+      if (analytics.kpis && analytics.kpis.length > 0) {
+        var kpiCount = analytics.kpis.length;
+        var kpiCls = kpiCount === 1 ? ' kpi-cols-1' : (kpiCount === 2 ? ' kpi-cols-2' : (kpiCount === 3 ? ' kpi-cols-3' : ''));
+        html += '<div class="kpi-grid' + kpiCls + '">';
+        analytics.kpis.forEach(function(k) {
+          var clickAttr = k.screenKey ? ' onclick="App.navigate(\'' + escapeHtml(k.screenKey) + '\')"' : '';
+          var toneClass = k.tone ? ' tone-' + escapeHtml(k.tone) : '';
+          var prefix = k.emoji ? k.emoji + ' ' : '';
+          var valStr = String(k.value || '');
+          var compactCls = valStr.length > 16 ? ' kpi-value-compact' : '';
+          html += '<div class="kpi-tile' + toneClass + '"' + clickAttr + '>' +
+            '<div class="kpi-label">' + prefix + escapeHtml(k.label) + '</div>' +
+            '<div class="kpi-value' + compactCls + '">' + escapeHtml(valStr) + '</div>' +
+            (k.sub ? '<div class="kpi-sub">' + escapeHtml(k.sub) + '</div>' : '') +
+            '</div>';
+        });
+        html += '</div>';
+      }
+
+      if (analytics.progress && analytics.progress.length > 0) {
+        var r = 27;
+        var circ = Number((2 * Math.PI * r).toFixed(2));
+        html += '<div class="analytics-charts-grid">';
+        analytics.progress.forEach(function(p) {
+          var pct = p.total > 0 ? Math.round((p.completed / p.total) * 100) : 0;
+          var dashOffset = (circ * (1 - pct / 100)).toFixed(2);
+          var ringColor = p.warn > 0 ? 'var(--coral)' : 'var(--sage)';
+          html += '<div class="card"><div class="card-title"><span>' + escapeHtml(p.title) + '</span>' +
+            '<span class="badge badge-' + (p.warn > 0 ? 'danger' : 'success') + '">' + p.completed + ' / ' + p.total + '</span></div>' +
+            '<div class="safe-ring-card">' +
+              '<div class="ring-wrap">' +
+                '<svg viewBox="0 0 68 68" aria-hidden="true">' +
+                  '<circle class="ring-bg" cx="34" cy="34" r="' + r + '"/>' +
+                  '<circle class="ring-fg" cx="34" cy="34" r="' + r + '" stroke="' + ringColor + '" stroke-dasharray="' + circ + '" stroke-dashoffset="' + dashOffset + '"/>' +
+                '</svg>' +
+                '<div class="ring-center">' + pct + '%</div>' +
+              '</div>' +
+              '<div style="flex:1;min-width:0;">' +
+                '<div class="chart-bar-track" style="margin-bottom:6px;"><div class="chart-bar-fill chart-bar-fill-accent" style="width:' + Math.max(3, pct) + '%"></div></div>' +
+                '<div class="item-sub">' + p.completed + ' of ' + p.total + ' milestones protected' +
+                  (p.warn > 0 ? ' · <strong style="color:var(--coral-text);">' + p.warn + ' overdue</strong>' : ' · moving smoothly') +
+                '</div>' +
+              '</div>' +
+            '</div></div>';
+        });
+        html += '</div>';
+      }
+
+      var chartCards = [];
+      if (analytics.lineCharts && analytics.lineCharts.length > 0) {
+        analytics.lineCharts.forEach(function(lc) {
+          chartCards.push(renderGrowthLineChart(lc));
+        });
+      }
+      if (analytics.bars && analytics.bars.length > 0) {
+        analytics.bars.forEach(function(b) {
+          if (!b.points || b.points.length === 0) return;
+          var maxVal = Math.max.apply(null, b.points.map(function(pt) {
+            return Math.max(pt.value || 0, pt.benchmark || 0);
+          })) || 1;
+          var barsHtml = b.points.slice(0, 8).map(function(pt) {
+            var pct = Math.max(4, Math.round((pt.value / maxVal) * 100));
+            var valLabel = pt.formattedValue ? pt.formattedValue : (pt.value + (pt.unit ? ' ' + pt.unit : ''));
+            return '<div class="chart-bar-row"><div class="chart-bar-label"><span>' + escapeHtml(pt.label) + '</span><strong>' + escapeHtml(String(valLabel)) + '</strong></div>' +
+              '<div class="chart-bar-track"><div class="chart-bar-fill" style="width:' + pct + '%"></div></div></div>';
+          }).join('');
+          chartCards.push('<div class="card"><div class="card-title">' + escapeHtml(b.title) + '</div>' + barsHtml + '</div>');
+        });
+      }
+      if (analytics.clinicalBaseline) {
+        var cb = analytics.clinicalBaseline;
+        html += '<div class="card"><div class="card-title"><span>🧬 Genetic Mid-Parental Height &amp; Clinical Baseline</span><span class="badge badge-success">Baseline</span></div>' +
+          '<div class="kpi-grid" style="margin-bottom:0;">' +
+            '<div class="kpi-tile tone-sage"><div class="kpi-label">Target Height</div><div class="kpi-value">' + escapeHtml(cb.targetHeightCm || '-') + ' cm</div><div class="kpi-sub">' + escapeHtml(cb.targetHeightFt || '') + ' (' + escapeHtml(cb.targetRangeMin || '') + '–' + escapeHtml(cb.targetRangeMax || '') + ' cm)</div></div>' +
+            '<div class="kpi-tile tone-gold"><div class="kpi-label">Latest Weight</div><div class="kpi-value">' + escapeHtml(cb.latestWeight || '-') + ' kg</div><div class="kpi-sub">Gain vs Birth: ' + escapeHtml(cb.totalGain || '-') + '</div></div>' +
+            '<div class="kpi-tile tone-coral"><div class="kpi-label">Birth / Discharge</div><div class="kpi-value kpi-value-compact">' + escapeHtml(cb.birthWeight || '-') + '</div><div class="kpi-sub">Discharge: ' + escapeHtml(cb.dischargeWeight || '-') + '</div></div>' +
+            '<div class="kpi-tile tone-lavender"><div class="kpi-label">Newborn Screens</div><div class="kpi-value kpi-value-compact">' + escapeHtml(cb.hearingScreen || 'PASS') + '</div><div class="kpi-sub">' + escapeHtml(cb.nbsScreen || '') + '</div></div>' +
+          '</div></div>';
+      }
+
+      if (analytics.financialHighlights) {
+        var fh = analytics.financialHighlights;
+        var sfHtml = (fh.shortfallMetrics || []).map(function(m) {
+          return '<div class="item-row"><div class="item-top"><div class="item-main">' + escapeHtml(m.label) + '</div><strong>' + escapeHtml(m.value) + '</strong></div>' +
+            (m.note ? '<div class="item-sub">' + escapeHtml(m.note) + '</div>' : '') + '</div>';
+        }).join('');
+        var ledHtml = (fh.ledgerSummary || []).map(function(m) {
+          return '<div class="item-row"><div class="item-top"><div class="item-main">' + escapeHtml(m.label) + '</div><strong>' + escapeHtml(m.value) + '</strong></div></div>';
+        }).join('');
+        var contribHtml = (fh.contributors || []).length > 0
+          ? '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">' + fh.contributors.map(function(c) {
+              return '<span class="badge badge-neutral">' + escapeHtml(c.label) + ': ' + escapeHtml(c.value) + '</span>';
+            }).join('') + '</div>'
+          : '';
+        html += (fh.reality ? renderFinancialRealityCard(fh.reality) : '') +
+          '<div class="analytics-charts-grid">' +
+          (sfHtml ? '<div class="card"><div class="card-title"><span>🎯 Goal Shortfall &amp; Cash-Flow Timelines</span></div>' + sfHtml + '</div>' : '') +
+          (ledHtml ? '<div class="card"><div class="card-title"><span>📊 Investment Ledger &amp; Contributors</span></div>' + ledHtml + contribHtml + '</div>' : '') +
+        '</div>';
+      }
+
+      if (chartCards.length > 0) {
+        html += '<div class="analytics-charts-grid">' + chartCards.join('') + '</div>';
+      }
+
+      return html;
+    }
+
+    function renderLittleWins(wins) {
+      return '<div class="wins-card">' +
+        '<div class="wins-title">🌟 ' + escapeHtml(wins.title || 'Thumbs-Up Jar · Our Little Wins') + '</div>' +
+        '<div class="wins-affirmation">' + escapeHtml(wins.affirmation) + '</div>' +
+        '<div class="wins-meta">✦ ' + wins.meaningfulWeeks + ' meaningful week' + (wins.meaningfulWeeks === 1 ? '' : 's') +
+        ' · ' + wins.momentsCaptured + ' moments captured</div></div>';
+    }
+
+    function renderToolbar(sections) {
+      var groupOpts = [];
+      sections.forEach(function(s) {
+        (s.groupByOptions || []).forEach(function(g) {
+          if (groupOpts.indexOf(g) === -1) groupOpts.push(g);
+        });
+      });
+
+      var html = '<div class="toolbar">' +
+        '<input class="search-input" type="search" placeholder="🔍 Search records..." value="' + escapeHtml(state.searchQuery) + '" oninput="App.onSearch(this.value)">';
+      if (groupOpts.length > 0) {
+        html += '<select class="select-input" onchange="App.onGroupChange(this.value)"><option value="">All items (ungrouped)</option>';
+        groupOpts.forEach(function(g) {
+          html += '<option value="' + escapeHtml(g) + '"' + (state.groupBy === g ? ' selected' : '') + '>Group by: ' + escapeHtml(formatGroupLabel(g)) + '</option>';
+        });
+        html += '</select>';
+      }
+      html += '</div>';
+      return html;
+    }
+
+    function renderCharts(charts) {
+      return charts.map(function(c) {
+        var maxVal = Math.max.apply(null, c.points.map(function(p) { return p.value; })) || 1;
+        var bars = c.points.map(function(p) {
+          var pct = Math.max(4, Math.round((p.value / maxVal) * 100));
+          return '<div class="chart-bar-row"><div class="chart-bar-label"><span>' + escapeHtml(p.label) + '</span><span>' + p.value + '</span></div>' +
+            '<div class="chart-bar-track"><div class="chart-bar-fill" style="width:' + pct + '%"></div></div></div>';
+        }).join('');
+        return '<div class="card"><div class="card-title">📊 ' + escapeHtml(c.title) + '</div>' + bars + '</div>';
+      }).join('');
+    }
+
+    function findUpdateFormForSection(sec) {
+      if (!sec || !sec.sourceKey || sec.writeMode === 'READ_ONLY') return null;
+      return state.forms.filter(function(f) {
+        return f.sourceKey === sec.sourceKey && String(f.mode || '').toUpperCase().indexOf('UPDATE') !== -1;
+      })[0] || null;
+    }
+
+    function renderSections(sections, defaultCollapsed) {
+      if (sections.length === 0) {
+        return '<div class="card"><div class="item-sub">No data sources mapped to this screen in APP CONFIG.</div></div>';
+      }
+
+      var query = state.searchQuery.toLowerCase();
+      return sections.filter(function(sec) { return !sec.hideGenericCard; }).map(function(sec) {
+        var secEmoji = getEmojiForIcon('', sec.title);
+        if (sec.missing) {
+          return '<div class="card"><div class="card-title">' + secEmoji + ' ' + escapeHtml(sec.title) + '</div>' +
+            '<div class="item-sub">Sheet "' + escapeHtml(sec.title) + '" not found in workbook.</div></div>';
+        }
+
+        if (state.collapsedSections[sec.sourceKey] === undefined) {
+          state.collapsedSections[sec.sourceKey] = Boolean(defaultCollapsed || sec.isReferenceGuide);
+        }
+        var isCollapsed = query ? false : Boolean(state.collapsedSections[sec.sourceKey]);
+        var collapsedClass = isCollapsed ? ' is-collapsed' : '';
+
+        var updateForm = findUpdateFormForSection(sec);
+        var filtered = sec.rows.filter(function(r) {
+          if (!query) return true;
+          return JSON.stringify(r).toLowerCase().indexOf(query) !== -1;
+        });
+
+        var html = '<div class="card' + collapsedClass + '">' +
+          '<div class="card-title is-collapsible" onclick="App.toggleSection(this, \'' + escapeHtml(sec.sourceKey) + '\')">' +
+          '<span>' + secEmoji + ' ' + escapeHtml(sec.title) + '</span>' +
+          '<div class="card-title-right"><span class="badge">' + filtered.length + '</span><span class="collapse-chevron">▾</span></div></div>' +
+          '<div class="card-body"><div class="card-body-inner">';
+
+        if (filtered.length === 0) {
+          html += '<div class="item-sub">No matching records.</div></div></div></div>';
+          return html;
+        }
+
+        if (state.groupBy) {
+          var groups = {};
+          filtered.forEach(function(r) {
+            var key = String(r[state.groupBy] || 'Other');
+            if (!groups[key]) groups[key] = [];
+            groups[key].push(r);
+          });
+          Object.keys(groups).forEach(function(gKey) {
+            html += '<div style="margin:8px 0 6px 0;"><span class="badge badge-green">' + escapeHtml(gKey) + '</span></div>';
+            groups[gKey].slice(0, 20).forEach(function(r) {
+              html += renderRowItem(r, sec, secEmoji, updateForm);
+            });
+          });
+        } else {
+          filtered.slice(0, 30).forEach(function(r) {
+            html += renderRowItem(r, sec, secEmoji, updateForm);
+          });
+        }
+
+        html += '</div></div></div>';
+        return html;
+      }).join('');
+    }
+
+    function isPersonalField(headerName, fieldCfg) {
+      if (fieldCfg && fieldCfg.sensitive) return true;
+      var lower = String(headerName || '').toLowerCase();
+      if (lower === 'name' || lower === 'full name') return true;
+      if (/(^|\s)(child|baby|kid|parent|mother|father|mom|dad|guardian|person|patient|doctor|pediatrician|paediatrician|hospital|clinic|school|teacher|full)\s*name/.test(lower)) {
+        return true;
+      }
+      var patterns = [
+        'dob', 'birth', 'child', 'baby', 'kid', 'parent', 'mother', 'father',
+        'guardian', 'person', 'patient', 'phone', 'mobile', 'email', 'address',
+        'doctor', 'pediatrician', 'paediatrician', 'hospital', 'clinic',
+        'school', 'teacher', 'age', 'aadhaar', 'passport', 'pan', 'account',
+        'folio', 'ifsc', 'bank', 'upi', 'document number', 'policy number'
+      ];
+      return patterns.some(function(p) { return lower.indexOf(p) !== -1; });
+    }
+
+    function getStatusEmoji(tone, statusStr) {
+      var s = String(statusStr || '').toLowerCase();
+      if (tone === 'success' || tone === 'green' || s === 'completed' || s === 'done' || s === 'verified') return '✅';
+      if (tone === 'danger' || s === 'overdue' || s === 'urgent') return '⚠️';
+      if (tone === 'warning' || s === 'due soon' || s === 'pending' || s === 'in progress') return '⏳';
+      if (tone === 'info' || s === 'exploring' || s === 'active') return '🌱';
+      return '';
+    }
+
+    function inferToneFromStatus(statusVal) {
+      var s = String(statusVal || '').toLowerCase();
+      if (!s) return 'neutral';
+      if (s === 'completed' || s === 'done' || s === 'verified' || s === 'active') return 'success';
+      if (s === 'overdue' || s === 'urgent' || s === 'missing') return 'danger';
+      if (s === 'due soon' || s === 'pending' || s === 'in progress' || s === 'upcoming') return 'warning';
+      if (s === 'exploring' || s === 'optional' || s === 'planned') return 'info';
+      return 'neutral';
+    }
+
+    function renderRowItem(row, sec, secEmoji, updateForm) {
+      var primary = row[sec.primaryHeader] || 'Record';
+      if (state.privacyMode && isPersonalField(sec.primaryHeader, null)) {
+        primary = '••••••';
+      }
+
+      var statusVal = sec.statusHeader ? row[sec.statusHeader] : '';
+      var tone = 'neutral';
+      var statusHtml = '';
+      if (statusVal) {
+        var stStyle = (sec.statusStyles && sec.statusStyles[statusVal]) ? sec.statusStyles[statusVal] : null;
+        tone = stStyle ? stStyle.tone : inferToneFromStatus(statusVal);
+        var label = stStyle ? stStyle.label : statusVal;
+        var stEmoji = getStatusEmoji(tone, statusVal);
+        statusHtml = '<span class="badge badge-' + escapeHtml(tone) + '">' + (stEmoji ? stEmoji + ' ' : '') + escapeHtml(String(label)) + '</span>';
+      }
+
+      var editBtnHtml = '';
+      if (updateForm && row._rowIndex) {
+        editBtnHtml = '<button type="button" class="inline-edit-btn" onclick="App.openInlineEdit(\'' +
+          escapeHtml(sec.sourceKey) + '\', ' + Number(row._rowIndex) + ')" aria-label="Edit ' + escapeHtml(String(primary)) + '">✏️ Edit</button>';
+      }
+
+      var rightHtml = (statusHtml || editBtnHtml) ? '<div class="item-actions-right">' + statusHtml + editBtnHtml + '</div>' : '';
+
+      var details = [];
+      sec.fields.slice(0, 4).forEach(function(f) {
+        if (f.headerName === sec.primaryHeader || f.headerName === sec.statusHeader) return;
+        var v = row[f.headerName];
+        if (v !== null && v !== undefined && v !== '') {
+          var displayVal = (state.privacyMode && isPersonalField(f.headerName, f)) ? '••••••' : String(v);
+          details.push(escapeHtml(f.displayLabel) + ': ' + escapeHtml(displayVal));
+        }
+      });
+
+      var rowToneClass = tone !== 'neutral' ? ' row-tone-' + escapeHtml(tone) : '';
+      var prefixEmoji = secEmoji ? secEmoji + ' ' : '';
+
+      return '<div class="item-row' + rowToneClass + '">' +
+        '<div class="item-top"><div class="item-main">' + prefixEmoji + escapeHtml(String(primary)) + '</div>' + rightHtml + '</div>' +
+        (details.length > 0 ? '<div class="item-sub">' + details.join(' · ') + '</div>' : '') +
+        '</div>';
+    }
+
+    function openInlineEdit(sourceKey, rowIndex) {
+      var section = null;
+      var payload = state.screenCache[state.activeScreen];
+      if (payload && payload.sections) {
+        section = payload.sections.filter(function(s) { return s.sourceKey === sourceKey; })[0] || null;
+      }
+      if (!section) return;
+      var updateForm = findUpdateFormForSection(section);
+      if (!updateForm) return;
+      var targetRow = section.rows.filter(function(r) { return Number(r._rowIndex) === Number(rowIndex); })[0] || null;
+      if (!targetRow) return;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      renderFormFields(updateForm, targetRow);
+    }
+
+    function openQuickAdd() {
+      var modal = document.getElementById('modal-backdrop');
+      var body = document.getElementById('modal-body');
+      document.getElementById('modal-title').textContent = '✦ Quick Add';
+
+      var forms = state.forms.filter(function(f) { return f.screenKey === state.activeScreen; });
+      if (forms.length === 0) forms = state.forms;
+
+      if (forms.length === 0) {
+        body.innerHTML = '<p class="item-sub">No quick-entry forms are configured in APP CONFIG.</p>';
+      } else if (forms.length === 1) {
+        renderFormFields(forms[0]);
+      } else {
+        body.innerHTML = forms.map(function(f) {
+          return '<div class="card" style="cursor:pointer;" onclick="App.selectForm(\'' + escapeHtml(f.formKey) + '\')">' +
+            '<div class="item-main">📝 ' + escapeHtml(f.title) + '</div>' +
+            '<div class="item-sub">' + escapeHtml(f.description || '') + '</div></div>';
+        }).join('');
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function selectForm(formKey) {
+      var formDef = state.forms.filter(function(f) { return f.formKey === formKey; })[0];
+      if (formDef) renderFormFields(formDef);
+    }
+
+    function openQuickForm(formKey) {
+      var formDef = state.forms.filter(function(f) { return f.formKey === formKey; })[0];
+      if (!formDef) { openQuickAdd(); return; }
+      var hasSec = false;
+      Object.keys(state.screenCache).forEach(function(k) {
+        (state.screenCache[k].sections || []).forEach(function(s) {
+          if (s.sourceKey === formDef.sourceKey) hasSec = true;
+        });
+      });
+      if (!hasSec && formDef.screenKey) {
+        google.script.run
+          .withSuccessHandler(function(res) {
+            if (res && res.success && res.data) {
+              state.screenCache[res.data.screen.key] = res.data;
+              openQuickForm(formKey);
+            }
+          })
+          .getScreenData(formDef.screenKey, SESSION_TICKET);
+        return;
+      }
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      renderFormFields(formDef);
+    }
+
+    function normalizeDateForInput(val) {
+      if (!val) return '';
+      var str = String(val).trim();
+      var isoMatch = str.match(/^(\d{4}-\d{2}-\d{2})/);
+      if (isoMatch) return isoMatch[1];
+      var parsed = new Date(str);
+      if (!isNaN(parsed.getTime()) && parsed.getFullYear() > 1900) {
+        return parsed.getFullYear() + '-' + String(parsed.getMonth() + 1).padStart(2, '0') + '-' + String(parsed.getDate()).padStart(2, '0');
+      }
+      return '';
+    }
+
+    function renderFormFields(formDef, prefillRow, keepSelector) {
+      var body = document.getElementById('modal-body');
+      var section = null;
+      Object.keys(state.screenCache).forEach(function(k) {
+        (state.screenCache[k].sections || []).forEach(function(s) {
+          if (s.sourceKey === formDef.sourceKey) section = s;
+        });
+      });
+
+      var modalHeading = formDef.title;
+      if (prefillRow && section && prefillRow[section.primaryHeader]) {
+        modalHeading = '✏️ Update ' + prefillRow[section.primaryHeader];
+      }
+      document.getElementById('modal-title').textContent = modalHeading;
+
+      if (!section) {
+        body.innerHTML = '<p class="item-sub">Loading fields for this section... please wait a moment and tap + again.</p>' +
+          '<button class="btn-secondary" onclick="App.closeModal()">Close</button>';
+        return;
+      }
+
+      var isUpdateMode = String(formDef.mode || '').toUpperCase().indexOf('UPDATE') !== -1;
+      var activeRow = prefillRow || (isUpdateMode && section.rows && section.rows[0]) || null;
+      var lockPrimaryToRow = Boolean(prefillRow && !keepSelector);
+      var formFields = section.fields.filter(function(f) {
+        if (lockPrimaryToRow) return f.editable;
+        return f.editable || (isUpdateMode && f.headerName === section.primaryHeader);
+      });
+
+      if (formFields.length === 0) {
+        body.innerHTML = '<p class="item-sub">No editable fields configured for "' + escapeHtml(formDef.sourceKey) + '" in APP CONFIG.</p>' +
+          '<button class="btn-secondary" onclick="App.closeModal()">Close</button>';
+        return;
+      }
+
+      var html = '<form id="quick-entry-form">';
+      formFields.forEach(function(f) {
+        var isPrimarySelector = (!lockPrimaryToRow && isUpdateMode && !f.editable && f.headerName === section.primaryHeader);
+        var currentVal = activeRow ? activeRow[f.headerName] : '';
+        if (currentVal === null || currentVal === undefined) currentVal = '';
+        if (!activeRow && (f.fieldType === 'DATE' || f.headerName.toLowerCase().indexOf('date') !== -1) && f.required) {
+          currentVal = getTodayIso();
+        }
+        var currentTrim = String(currentVal).trim();
+
+        html += '<div class="form-group"><label class="form-label">' + escapeHtml(f.displayLabel) + (f.required ? ' *' : '') + '</label>';
+
+        if (isPrimarySelector) {
+          html += '<select class="form-control" name="' + escapeHtml(f.headerName) + '" data-primary-selector="1" required>';
+          section.rows.forEach(function(r) {
+            var val = r[f.headerName];
+            if (val) {
+              var isSel = activeRow && String(activeRow[f.headerName] || '') === String(val);
+              html += '<option value="' + escapeHtml(String(val)) + '"' + (isSel ? ' selected' : '') + '>' + escapeHtml(String(val)) + '</option>';
+            }
+          });
+          html += '</select>';
+        } else if (f.fieldType === 'BOOLEAN') {
+          var isTrue = currentVal === true || currentTrim.toUpperCase() === 'TRUE' || currentTrim.toLowerCase() === 'yes';
+          html += '<select class="form-control" name="' + escapeHtml(f.headerName) + '"' + (f.required ? ' required' : '') + '>' +
+            '<option value="TRUE"' + (isTrue ? ' selected' : '') + '>Yes / Done</option>' +
+            '<option value="FALSE"' + (!isTrue ? ' selected' : '') + '>No</option></select>';
+        } else if (f.options && f.options.length > 0) {
+          html += '<select class="form-control" name="' + escapeHtml(f.headerName) + '"' + (f.required ? ' required' : '') + '>';
+          var matchedOpt = false;
+          f.options.forEach(function(opt) {
+            var isMatch = currentTrim.toLowerCase() === String(opt).trim().toLowerCase();
+            if (isMatch) matchedOpt = true;
+            html += '<option value="' + escapeHtml(opt) + '"' + (isMatch ? ' selected' : '') + '>' + escapeHtml(opt) + '</option>';
+          });
+          if (currentTrim && !matchedOpt) {
+            html += '<option value="' + escapeHtml(currentTrim) + '" selected>' + escapeHtml(currentTrim) + '</option>';
+          }
+          html += '</select>';
+        } else if (f.fieldType === 'TEXTAREA') {
+          html += '<textarea class="form-control" rows="3" name="' + escapeHtml(f.headerName) + '"' + (f.required ? ' required' : '') + '>' + escapeHtml(String(currentVal)) + '</textarea>';
+        } else {
+          var isDateField = f.fieldType === 'DATE' || f.headerName.toLowerCase().indexOf('date') !== -1;
+          var inputType = isDateField ? 'date' : (f.fieldType === 'NUMBER' || f.fieldType === 'CURRENCY' ? 'number' : 'text');
+          var inputVal = isDateField ? normalizeDateForInput(currentVal) : String(currentVal);
+          var stepAttr = (f.fieldType === 'NUMBER' || f.fieldType === 'CURRENCY') ? ' step="any"' : '';
+          html += '<input class="form-control" type="' + inputType + '"' + stepAttr + ' name="' + escapeHtml(f.headerName) + '" value="' + escapeHtml(inputVal) + '"' + (f.required ? ' required' : '') + '>';
+        }
+        html += '</div>';
+      });
+      html += '<button type="submit" id="btn-submit-entry" class="btn-primary">Save to Workbook</button>' +
+        '<button type="button" class="btn-secondary" onclick="App.closeModal()">Cancel</button></form>';
+
+      body.innerHTML = html;
+      var primarySelEl = body.querySelector('[data-primary-selector="1"]');
+      if (primarySelEl && section && section.rows) {
+        primarySelEl.onchange = function() {
+          var chosen = String(primarySelEl.value || '');
+          var matched = section.rows.filter(function(r) {
+            return String(r[section.primaryHeader] || '') === chosen;
+          })[0];
+          if (matched) renderFormFields(formDef, matched, true);
+        };
+      }
+      document.getElementById('quick-entry-form').onsubmit = function(e) {
+        e.preventDefault();
+        if (formDef.confirmBeforeSave && !window.confirm(formDef.confirmMessage)) return;
+        var btn = document.getElementById('btn-submit-entry');
+        btn.disabled = true;
+        btn.textContent = 'Saving...';
+
+        var payload = {};
+        if (activeRow && activeRow._rowIndex) {
+          payload._rowIndex = activeRow._rowIndex;
+        }
+        formFields.forEach(function(f) {
+          var el = e.target.elements.namedItem(f.headerName);
+          var rawVal = el ? el.value : '';
+          payload[f.headerName] = (f.fieldType === 'BOOLEAN') ? (rawVal === 'TRUE') : rawVal;
+        });
+
+        var token = Date.now() + '_' + Math.random().toString(36).slice(2);
+        google.script.run
+          .withSuccessHandler(function(res) {
+            if (res && res.success) {
+              closeModal();
+              markStreakToday();
+              celebrateSparkle('✓ Saved to Workbook', formDef.title + ' updated cleanly.');
+              state.screenCache = {};
+              navigate(state.activeScreen);
+              prefetchRemainingScreens(state.activeScreen);
+            } else {
+              btn.disabled = false;
+              btn.textContent = 'Save to Workbook';
+              showToast('err', 'Save Failed', (res && res.error) || 'Could not save entry.', 4200);
+            }
+          })
+          .withFailureHandler(function(err) {
+            btn.disabled = false;
+            btn.textContent = 'Save to Workbook';
+            showToast('err', 'Save Error', (err && err.message) || String(err), 4200);
+          })
+          .submitQuickEntry(formDef.formKey, payload, token, SESSION_TICKET);
+      };
+    }
+
+    function closeModal() {
+      document.getElementById('modal-backdrop').classList.add('hidden');
+    }
+
+    function onSearch(val) {
+      state.searchQuery = val;
+      if (state.screenCache[state.activeScreen]) {
+        renderActiveScreen(state.screenCache[state.activeScreen], false);
+      }
+    }
+
+    function onGroupChange(val) {
+      state.groupBy = val;
+      if (state.screenCache[state.activeScreen]) {
+        renderActiveScreen(state.screenCache[state.activeScreen], false);
+      }
+    }
+
+    function refresh() {
+      var refreshBtn = document.getElementById('btn-refresh');
+      if (refreshBtn) refreshBtn.classList.add('is-spinning');
+      state.screenCache = {};
+      setLoading(true);
+      google.script.run
+        .withSuccessHandler(onInitialData)
+        .withFailureHandler(onError)
+        .refreshAppData(SESSION_TICKET);
+    }
+
+    function startLoadingMessages() {
+      stopLoadingMessages();
+      var msgEl = document.getElementById('loading-message');
+      if (!msgEl) return;
+      state.loadingIndex = 0;
+      msgEl.textContent = LOADING_MESSAGES[0];
+      state.loadingTimer = setInterval(function() {
+        var el = document.getElementById('loading-message');
+        if (!el) return;
+        el.classList.add('is-fading');
+        setTimeout(function() {
+          var current = document.getElementById('loading-message');
+          if (!current) return;
+          state.loadingIndex = (state.loadingIndex + 1) % LOADING_MESSAGES.length;
+          current.textContent = LOADING_MESSAGES[state.loadingIndex];
+          current.classList.remove('is-fading');
+        }, 280);
+      }, 2600);
+    }
+
+    function stopLoadingMessages() {
+      if (state.loadingTimer) { clearInterval(state.loadingTimer); state.loadingTimer = null; }
+    }
+
+    function setLoading(isLoading) {
+      document.getElementById('loading-state').classList.toggle('hidden', !isLoading);
+      if (isLoading) {
+        document.getElementById('screen-container').classList.add('hidden');
+        startLoadingMessages();
+      } else {
+        stopLoadingMessages();
+      }
+    }
+
+    function updateRefreshTime(isoStr) {
+      var el = document.getElementById('last-refresh');
+      if (!el || !isoStr) return;
+      var d = new Date(isoStr);
+      var timeStr = d.toLocaleTimeString('en-IN', {
+        timeZone: getTimeZone(),
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+      el.textContent = 'Synced ' + timeStr + ' IST';
+    }
+
+    function onError(err) {
+      var refreshBtn = document.getElementById('btn-refresh');
+      if (refreshBtn) refreshBtn.classList.remove('is-spinning');
+      setLoading(false);
+      document.getElementById('error-msg').textContent = (err && err.message) ? err.message : String(err || 'Unknown error.');
+      document.getElementById('error-state').classList.remove('hidden');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    return {
+      init: init,
+      navigate: navigate,
+      refresh: refresh,
+      nextVedicQuote: nextVedicQuote,
+      toggleSection: toggleSection,
+      selectChartPoint: selectChartPoint,
+      selectConstellationNode: selectConstellationNode,
+      toggleTheme: toggleTheme,
+      toggleAmbientSky: toggleAmbientSky,
+      togglePrivacy: togglePrivacy,
+      cycleWelcomeMessage: cycleWelcomeMessage,
+      toggleTodayPriority: toggleTodayPriority,
+      addTodayPriority: addTodayPriority,
+      removeTodayPriority: removeTodayPriority,
+      dropJarWin: dropJarWin,
+      toggleStreakDay: toggleStreakDay,
+      openCompanion: openCompanion,
+      openContextualLumi: openContextualLumi,
+      focusProactiveAlert: focusProactiveAlert,
+      triggerProactiveAction: triggerProactiveAction,
+      askLumiContextPrompt: askLumiContextPrompt,
+      selectRoadmapEra: selectRoadmapEra,
+      closeCompanion: closeCompanion,
+      renderCompanionTab: renderCompanionTab,
+      requestStoryBrief: requestStoryBrief,
+      submitAdvisorQuestion: submitAdvisorQuestion,
+      addBatchTask: addBatchTask,
+      toggleBatchTask: toggleBatchTask,
+      removeBatchTask: removeBatchTask,
+      addEmptyBoxDeposit: addEmptyBoxDeposit,
+      saveEveningReflection: saveEveningReflection,
+      requestDomainInsight: requestDomainInsight,
+      refreshInlineStory: refreshInlineStory,
+      dropComebackWin: dropComebackWin,
+      openQuickForm: openQuickForm,
+      updateFinancialSimulator: updateFinancialSimulator,
+      markInvestmentStartedToday: markInvestmentStartedToday,
+      openActionItem: openActionItem,
+      openInlineEdit: openInlineEdit,
+      openQuickAdd: openQuickAdd,
+      selectForm: selectForm,
+      closeModal: closeModal,
+      onSearch: onSearch,
+      onGroupChange: onGroupChange,
+      showToast: showToast,
+      clearChartContext: clearChartContext,
+      explainChartWithLumi: explainChartWithLumi,
+      toggleSidebarCollapse: toggleSidebarCollapse,
+      openSettings: openSettings,
+      closeSettings: closeSettings,
+      renderSettingsTab: renderSettingsTab,
+      onSelectDomainEdit: onSelectDomainEdit,
+      submitDynamicSettings: submitDynamicSettings
+    };
+  })();
+
+  document.addEventListener('DOMContentLoaded', App.init);
+</script>

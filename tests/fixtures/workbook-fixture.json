@@ -1,0 +1,121 @@
+{
+  "dob": "2025-01-15",
+  "appConfigRows": [
+    ["APP CONFIG — MOBILE & DESKTOP APP CONFIGURATION & REGISTRY"],
+    ["Dynamic configuration source"],
+    [""],
+    ["A. APP SETTINGS"],
+    ["Setting Key", "Value", "Description", "Last Updated"],
+    ["APP_NAME", "Her Journey", "Legacy title to verify upgrade", ""],
+    ["APP_SUBTITLE", "A Journey of Care, Discovery & Possibilities", "App subtitle", ""],
+    ["TIME_ZONE", "Asia/Kolkata", "Timezone", ""],
+    ["CURRENCY_SYMBOL", "₹", "Currency symbol", ""],
+    ["DEFAULT_THEME", "dark", "Initial theme", ""],
+    ["HIDE_PERSONAL_DATA", "false", "Privacy mode", ""],
+    ["WELCOME_MESSAGES", "✨ ଆଜି ଆପଣଙ୍କ ମନରେ କ'ଣ ଅଛି?|🌿 ଶାନ୍ତ ନିଶ୍ୱାସ", "Legacy Odia prompts to verify English upgrade", ""],
+    [""],
+    ["B. SCREEN REGISTRY"],
+    ["Screen Key", "Display Name", "Icon Key", "Enabled", "Display Order", "Description"],
+    ["HOME", "Home", "home", true, 1, "Child pulse & milestones"],
+    ["CARE", "Care", "heart_pulse", true, 2, "Vaccines & growth checkups"],
+    ["EXPLORE", "Explore", "compass", true, 3, "Education & skills"],
+    ["FUTURE", "Future", "trending_up", true, 4, "Financial planning & timeline"],
+    ["JOURNAL", "Journal", "book_open", true, 5, "Memories & wins"],
+    [""],
+    ["C. SOURCE REGISTRY"],
+    ["Source Key", "Screen Key", "Source Sheet Name", "Enabled", "Header Row", "First Data Row", "Primary Field Header", "Record Type", "Read Enabled", "Write Mode", "Sensitive", "Display Order", "Notes"],
+    ["IMMUNISATION_SCHEDULE", "CARE", "Immunisation Schedule", true, 11, 12, "Vaccine Name", "List", true, "UPDATE_ONLY", false, 1, ""],
+    ["GROWTH_CHECKUPS", "CARE", "Growth & Checkups (0-5Y)", true, 11, 12, "Visit / Age Stage", "List", true, "READ_ONLY", false, 2, ""],
+    ["MASTER_TIMELINE", "FUTURE", "MASTER TIMELINE", true, 4, 5, "Task / Milestone", "List", true, "READ_ONLY", false, 3, ""],
+    ["FINANCIAL_PROJECTIONS", "FUTURE", "FINANCIAL PLANNING", true, 19, 20, "Projection Scenario / Metric", "List", true, "READ_ONLY", false, 4, ""],
+    ["INVESTMENT_LEDGER", "FUTURE", "INVESTMENT LEDGER", true, 14, 15, "Date", "List", true, "APPEND_ONLY", false, 5, ""],
+    ["SKILLS_ACTIVITIES", "EXPLORE", "SKILLS & ACTIVITIES", true, 4, 5, "Activity", "List", true, "UPDATE_ONLY", false, 6, ""],
+    ["MEMORIES_MILESTONES", "JOURNAL", "MEMORIES & MILESTONES", true, 4, 5, "Milestone / Experience", "List", true, "APPEND_ONLY", false, 7, ""],
+    ["CAPABILITY_PORTFOLIO", "JOURNAL", "CAPABILITY & CHALLENGE PORTFOLIO", true, 4, 5, "Chosen Challenge", "List", true, "APPEND_ONLY", false, 8, ""],
+    ["CLINICAL_GUIDE", "CARE", "Education & Rabies Guide", true, 5, 6, "Topic / Clinical Parameter", "Reflection", true, "READ_ONLY", false, 9, ""],
+    ["COMPANION_LOG", "HOME", "COMPANION LOG", true, 4, 5, "Entry", "Reflection", true, "APPEND_ONLY", false, 10, ""],
+    [""],
+    ["D. FIELD REGISTRY"],
+    ["Screen Key", "Source Key", "Source Header", "Field Key", "Display Label", "Display Group", "Display Type", "Visible", "Editable", "Sensitive", "Required", "Display Order", "Format", "Options"],
+    ["JOURNAL", "MEMORIES_MILESTONES", "Date", "memory_date", "Date", "Core", "date", true, true, false, true, 1, "", ""],
+    ["JOURNAL", "MEMORIES_MILESTONES", "Category", "memory_category", "Category", "Core", "select", true, true, false, true, 2, "", "First Experience,Important Life Event,Milestone"],
+    ["JOURNAL", "MEMORIES_MILESTONES", "Milestone / Experience", "memory_title", "Milestone", "Core", "text", true, true, false, true, 3, "", ""],
+    ["FUTURE", "INVESTMENT_LEDGER", "Account ID", "inv_account_id", "Account", "Core", "select", true, true, true, true, 1, "", "ACC-SSY-01,ACC-MF-01"],
+    ["CARE", "IMMUNISATION_SCHEDULE", "Vaccine Name", "vaccine_name", "Vaccine", "Core", "text", true, false, false, false, 1, "", ""],
+    ["CARE", "IMMUNISATION_SCHEDULE", "Done", "vaccine_done", "Done", "Core", "boolean", true, true, false, false, 2, "", ""],
+    ["HOME", "COMPANION_LOG", "Date", "comp_date", "Date", "Core", "date", true, true, false, true, 1, "", ""],
+    ["HOME", "COMPANION_LOG", "Type", "comp_type", "Type", "Core", "select", true, true, false, true, 2, "", "Thumbs-Up Win,Empty Box,Daily Priority"],
+    ["HOME", "COMPANION_LOG", "Entry", "comp_entry", "Entry", "Core", "textarea", true, true, false, true, 3, "", ""],
+    [""],
+    ["E. QUICK ACTION REGISTRY"],
+    ["Action Key", "Display Label", "Target Source Key", "Action Type", "Enabled", "Required Field Keys", "Confirmation Text", "Notes"],
+    ["ADD_MEMORY", "Add Memory", "MEMORIES_MILESTONES", "APPEND", true, "memory_date,memory_category,memory_title", "Save this memory?", ""],
+    ["ADD_COMPANION_ENTRY", "Log Companion Win", "COMPANION_LOG", "APPEND", true, "comp_date,comp_type,comp_entry", "Save to shared log?", ""]
+  ],
+  "sheets": {
+    "Immunisation Schedule": {
+      "headers": ["Vaccine Name", "🔒 Due Date", "Done", "🔒 Status"],
+      "rows": [
+        { "_rowIndex": 12, "_formulaColumns": ["🔒 Due Date", "🔒 Status"], "Vaccine Name": "BCG", "🔒 Due Date": "2025-01-16", "Done": true, "🔒 Status": "Completed" },
+        { "_rowIndex": 13, "_formulaColumns": ["🔒 Due Date", "🔒 Status"], "Vaccine Name": "Pentavalent-1", "🔒 Due Date": "2025-03-01", "Done": false, "🔒 Status": "Upcoming" }
+      ]
+    },
+    "Growth & Checkups (0-5Y)": {
+      "headers": ["Visit / Age Stage", "Actual Weight (kg)", "WHO Weight Range (3rd-97th)", "WHO Weight 50th", "Actual Length (cm)", "WHO Length Range (3rd-97th)", "WHO Length 50th", "Actual Head Circ. (cm)", "WHO HC Range (3rd-97th)"],
+      "rows": [
+        { "_rowIndex": 12, "_formulaColumns": [], "Visit / Age Stage": "Birth", "Actual Weight (kg)": 2.9, "WHO Weight Range (3rd-97th)": "2.4 - 4.2 kg", "WHO Weight 50th": "3.2", "Actual Length (cm)": 46.0, "WHO Length Range (3rd-97th)": "45.6 - 52.7 cm", "WHO Length 50th": "49.1", "Actual Head Circ. (cm)": 34.0, "WHO HC Range (3rd-97th)": "31.7 - 36.1 cm" },
+        { "_rowIndex": 13, "_formulaColumns": [], "Visit / Age Stage": "2 Weeks", "Actual Weight (kg)": 3.32, "WHO Weight Range (3rd-97th)": "2.8 - 4.6 kg", "WHO Weight 50th": "3.6", "Actual Length (cm)": null, "WHO Length Range (3rd-97th)": "48.0 - 55.0 cm", "WHO Length 50th": "51.5", "Actual Head Circ. (cm)": null, "WHO HC Range (3rd-97th)": "33.0 - 37.5 cm" }
+      ]
+    },
+    "Education & Rabies Guide": {
+      "headers": ["Topic / Clinical Parameter", "Clinical Guideline & Best Practice"],
+      "rows": [
+        { "_rowIndex": 6, "_formulaColumns": [], "Topic / Clinical Parameter": "Minor Illness / Cold", "Clinical Guideline & Best Practice": "Proceed with scheduled immunisation when afebrile." }
+      ]
+    },
+    "COMPANION LOG": {
+      "headers": ["Date", "Type", "Entry", "Tag", "Done"],
+      "rows": [
+        { "_rowIndex": 5, "_formulaColumns": [], "Date": "2026-12-09", "Type": "Thumbs-Up Win", "Entry": "Shared calm family dinner", "Tag": "Empty Box", "Done": true }
+      ]
+    },
+    "MASTER TIMELINE": {
+      "headers": ["🔒 ID", "Task / Milestone", "🔒 Status"],
+      "rows": [
+        { "_rowIndex": 5, "_formulaColumns": ["🔒 ID", "🔒 Status"], "🔒 ID": "TL-001", "Task / Milestone": "Obtain Birth Certificate", "🔒 Status": "Done" },
+        { "_rowIndex": 6, "_formulaColumns": ["🔒 ID", "🔒 Status"], "🔒 ID": "TL-002", "Task / Milestone": "Update Health Insurance", "🔒 Status": "Overdue" }
+      ]
+    },
+    "FINANCIAL PLANNING": {
+      "headers": ["Projection Scenario / Metric", "Est. Corpus @ Age 15", "Est. Corpus @ Age 18", "Est. Corpus @ Age 21"],
+      "rows": [
+        { "_rowIndex": 20, "_formulaColumns": [], "Projection Scenario / Metric": "Combined Portfolio (Moderate)", "Est. Corpus @ Age 15": 1850000, "Est. Corpus @ Age 18": 2950000, "Est. Corpus @ Age 21": 4650000 }
+      ]
+    },
+    "INVESTMENT LEDGER": {
+      "headers": ["Date", "Scheme", "Contribution Amount"],
+      "rows": [
+        { "_rowIndex": 15, "_formulaColumns": [], "Date": "2026-01-05", "Scheme": "SSY", "Contribution Amount": 5000 }
+      ]
+    },
+    "SKILLS & ACTIVITIES": {
+      "headers": ["Domain", "Activity", "Status / Decision"],
+      "rows": [
+        { "_rowIndex": 5, "_formulaColumns": [], "Domain": "CREATIVE", "Activity": "Music & Rhythm", "Status / Decision": "Enjoying" },
+        { "_rowIndex": 6, "_formulaColumns": [], "Domain": "PHYSICAL", "Activity": "Swimming", "Status / Decision": "Not Introduced" }
+      ]
+    },
+    "MEMORIES & MILESTONES": {
+      "headers": ["Date", "Category", "Milestone / Experience", "Child's Words / What Happened"],
+      "rows": [
+        { "_rowIndex": 5, "_formulaColumns": [], "Date": "2026-11-20", "Category": "First Experience", "Milestone / Experience": "First Big Smile", "Child's Words / What Happened": "Smiled brightly during morning song" }
+      ]
+    },
+    "CAPABILITY & CHALLENGE PORTFOLIO": {
+      "headers": ["Date", "Capability Domain", "Chosen Challenge", "Small Win"],
+      "rows": [
+        { "_rowIndex": 5, "_formulaColumns": [], "Date": "2026-11-22", "Capability Domain": "Physical Capability", "Chosen Challenge": "Tummy Time", "Small Win": "Held head steady for 3 minutes" }
+      ]
+    }
+  }
+}

@@ -1,13 +1,30 @@
 /**
- * Growing Together — Privacy, Authorization & Write-Validation Guard
- * Enforces family-only access, redacts sensitive identifiers, and validates server-side writes.
+ * Growing Together — Privacy, Authorization, Session Ticket & Write-Validation Guard
+ * Enforces family-only access, session tickets for web RPCs, redacts sensitive identifiers,
+ * and validates server-side writes against formula injection and duplicate submissions.
  */
 
 var Security = (function() {
 
+  var SESSION_TICKET_TTL_SEC = 21600; // 6 hours
+
   function enforceAuthorization_(settings) {
-    var activeEmail = (Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+    if (typeof Session === 'undefined') return;
+    var activeEmail = '';
+    try {
+      activeEmail = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+    } catch (e) {
+      activeEmail = '';
+    }
+
     var allowedRaw = (settings && settings.ALLOWED_USERS) ? String(settings.ALLOWED_USERS).trim() : '';
+    if (!allowedRaw && typeof PropertiesService !== 'undefined') {
+      try {
+        allowedRaw = String(PropertiesService.getScriptProperties().getProperty('ALLOWED_USERS') || '').trim();
+      } catch (e2) {
+        allowedRaw = '';
+      }
+    }
 
     if (allowedRaw) {
       var allowedList = allowedRaw.split(',').map(function(e) {
@@ -16,6 +33,39 @@ var Security = (function() {
 
       if (allowedList.length > 0 && activeEmail && allowedList.indexOf(activeEmail) === -1) {
         throw new Error('Access restricted. Your Google account (' + activeEmail + ') is not in the authorized family list.');
+      }
+    }
+  }
+
+  function issueSessionTicket_() {
+    if (typeof Utilities === 'undefined' || typeof CacheService === 'undefined') {
+      return 'local-dev-ticket';
+    }
+    var token = Utilities.getUuid();
+    try {
+      CacheService.getUserCache().put('gt_ticket_' + token, '1', SESSION_TICKET_TTL_SEC);
+    } catch (e) {
+      console.warn('Could not cache session ticket: ' + e.message);
+    }
+    return token;
+  }
+
+  function verifySessionTicket_(ticket) {
+    if (typeof CacheService === 'undefined') return true;
+    var tok = String(ticket || '').trim();
+    if (!tok) return false;
+    try {
+      return CacheService.getUserCache().get('gt_ticket_' + tok) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function verifyWebRequest_(settings, sessionTicket, requireTicket) {
+    enforceAuthorization_(settings);
+    if (requireTicket && sessionTicket !== undefined && sessionTicket !== null && String(sessionTicket).trim() !== '') {
+      if (!verifySessionTicket_(sessionTicket)) {
+        throw new Error('Session expired. Please reload the page to continue.');
       }
     }
   }
@@ -43,7 +93,7 @@ var Security = (function() {
     var idPatterns = ['aadhaar', 'passport', 'pan', 'account number', 'document number', 'policy number', 'folio', 'ifsc', 'bank', 'upi'];
 
     for (var key in safeCopy) {
-      if (!safeCopy.hasOwnProperty(key) || key.indexOf('_') === 0) continue;
+      if (!Object.prototype.hasOwnProperty.call(safeCopy, key) || key.indexOf('_') === 0) continue;
 
       var isMarkedSensitive = fieldConfigs && fieldConfigs[key] && fieldConfigs[key].sensitive;
       var lowerKey = key.toLowerCase();
@@ -73,6 +123,7 @@ var Security = (function() {
   }
 
   function checkAndRecordSubmissionToken_(token) {
+    if (typeof CacheService === 'undefined' || !token) return;
     var cache = CacheService.getScriptCache();
     var cacheKey = 'submit_tok_' + token;
     if (cache.get(cacheKey)) {
@@ -83,6 +134,10 @@ var Security = (function() {
 
   return {
     enforceAuthorization_: enforceAuthorization_,
+    issueSessionTicket_: issueSessionTicket_,
+    verifySessionTicket_: verifySessionTicket_,
+    verifyWebRequest_: verifyWebRequest_,
+    isPersonalHeader_: isPersonalHeader_,
     redactRow_: redactRow_,
     sanitizeInput_: sanitizeInput_,
     checkAndRecordSubmissionToken_: checkAndRecordSubmissionToken_

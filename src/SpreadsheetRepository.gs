@@ -57,6 +57,29 @@ var SpreadsheetRepository = (function() {
     };
   }
 
+  function resolveSheet_(ss, sheetName) {
+    if (!ss || !sheetName) return null;
+    var exact = ss.getSheetByName(sheetName);
+    if (exact) return exact;
+    if (sheetName.length > 31) {
+      return ss.getSheetByName(sheetName.slice(0, 31));
+    }
+    return null;
+  }
+
+  function readRangeGrid_(sheetName, a1Notation) {
+    var cacheKey = 'RANGE|' + sheetName + '|' + a1Notation;
+    if (_executionSheetCache[cacheKey]) {
+      return _executionSheetCache[cacheKey];
+    }
+    var ss = getSpreadsheet_();
+    var sheet = resolveSheet_(ss, sheetName);
+    if (!sheet) return [];
+    var vals = sheet.getRange(a1Notation).getDisplayValues();
+    _executionSheetCache[cacheKey] = vals;
+    return vals;
+  }
+
   /**
    * Fetches all non-empty rows from a sheet using header-based mapping,
    * buffered in memory for the current execution so multi-screen batch loads only read each sheet once.
@@ -68,7 +91,7 @@ var SpreadsheetRepository = (function() {
     }
 
     var ss = getSpreadsheet_();
-    var sheet = ss.getSheetByName(sheetName);
+    var sheet = resolveSheet_(ss, sheetName);
     if (!sheet) {
       var missingRes = { missing: true, headers: [], rows: [] };
       _executionSheetCache[cacheKey] = missingRes;
@@ -160,7 +183,7 @@ var SpreadsheetRepository = (function() {
    */
   function findRowIndexByHeaderValue_(sheetName, headerRowIdx, firstDataRowIdx, matchHeader, matchValue) {
     var ss = getSpreadsheet_();
-    var sheet = ss.getSheetByName(sheetName);
+    var sheet = resolveSheet_(ss, sheetName);
     if (!sheet) return -1;
 
     var lastRow = sheet.getLastRow();
@@ -190,7 +213,7 @@ var SpreadsheetRepository = (function() {
     lock.waitLock(10000);
     try {
       var ss = getSpreadsheet_();
-      var sheet = ss.getSheetByName(sheetName);
+      var sheet = resolveSheet_(ss, sheetName);
       if (!sheet) {
         throw new Error('Target sheet "' + sheetName + '" not found.');
       }
@@ -207,7 +230,7 @@ var SpreadsheetRepository = (function() {
       }
 
       for (var h in valuesByHeader) {
-        if (!valuesByHeader.hasOwnProperty(h)) continue;
+        if (!Object.prototype.hasOwnProperty.call(valuesByHeader, h)) continue;
         if (editableHeaders.indexOf(h) === -1) {
           throw new Error('Field "' + h + '" is not approved for editing in APP CONFIG.');
         }
@@ -246,7 +269,7 @@ var SpreadsheetRepository = (function() {
       }
 
       var ss = getSpreadsheet_();
-      var sheet = ss.getSheetByName(sheetName);
+      var sheet = resolveSheet_(ss, sheetName);
       if (!sheet) {
         throw new Error('Target sheet "' + sheetName + '" not found.');
       }
@@ -257,7 +280,7 @@ var SpreadsheetRepository = (function() {
       var existingFormulas = sheet.getRange(rowIndex, 1, 1, lastCol).getFormulas()[0];
 
       for (var h in valuesByHeader) {
-        if (!valuesByHeader.hasOwnProperty(h)) continue;
+        if (!Object.prototype.hasOwnProperty.call(valuesByHeader, h)) continue;
         if (editableHeaders.indexOf(h) === -1) {
           throw new Error('Field "' + h + '" is not approved for editing.');
         }
@@ -290,7 +313,7 @@ var SpreadsheetRepository = (function() {
       }
 
       var ss = getSpreadsheet_();
-      var sheet = ss.getSheetByName(sheetName);
+      var sheet = resolveSheet_(ss, sheetName);
       if (!sheet) {
         throw new Error('Target sheet "' + sheetName + '" not found.');
       }
@@ -308,15 +331,15 @@ var SpreadsheetRepository = (function() {
   }
 
   function getCentralDob_(settings) {
-    var cache = CacheService.getScriptCache();
-    var cached = cache.get('dob_val');
+    var cache = typeof CacheService !== 'undefined' ? CacheService.getScriptCache() : null;
+    var cached = cache ? cache.get('dob_val') : null;
     if (cached) return cached;
 
     var dobSheetName = (settings && settings.DOB_SHEET) || 'SETUP & MASTER DATA';
     var dobCell = (settings && settings.DOB_CELL) || 'B6';
 
     var ss = getSpreadsheet_();
-    var sheet = ss.getSheetByName(dobSheetName);
+    var sheet = resolveSheet_(ss, dobSheetName);
     if (!sheet) return null;
 
     var val = sheet.getRange(dobCell).getValue();
@@ -330,7 +353,7 @@ var SpreadsheetRepository = (function() {
       }
     }
 
-    if (isoStr) {
+    if (isoStr && cache) {
       cache.put('dob_val', isoStr, 3600);
     }
     return isoStr;
@@ -338,16 +361,172 @@ var SpreadsheetRepository = (function() {
 
   function clearAllCaches_() {
     _executionSheetCache = {};
-    CacheService.getScriptCache().removeAll(['app_config_v3', 'dob_val', 'vedic_daily_quote_v1']);
+    if (typeof CacheService !== 'undefined') {
+      CacheService.getScriptCache().removeAll(['app_config_v5', 'app_config_v4', 'app_config_v3', 'dob_val', 'vedic_daily_quote_v1']);
+    }
+  }
+
+  var ALLOWED_PROFILE_CELLS = {
+    'SETUP & MASTER DATA|B5': true,
+    'SETUP & MASTER DATA|B6': true,
+    'SETUP & MASTER DATA|B11': true,
+    'SETUP & MASTER DATA|B12': true,
+    'SETUP & MASTER DATA|B21': true,
+    'SETUP & MASTER DATA|B22': true,
+    'SETUP & MASTER DATA|B24': true,
+    'FINANCIAL PLANNING|B43': true,
+    'FINANCIAL PLANNING|B44': true,
+    'FINANCIAL PLANNING|B45': true,
+    'FINANCIAL PLANNING|B53': true
+  };
+
+  function updateAppSettings_(updatesMap) {
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      var ss = getSpreadsheet_();
+      var sheet = resolveSheet_(ss, 'APP CONFIG');
+      if (!sheet) throw new Error('APP CONFIG sheet not found.');
+
+      var lastRow = sheet.getLastRow();
+      var vals = sheet.getRange(1, 1, lastRow, 4).getValues();
+      var rowByKey = {};
+      var inSettings = false;
+      var insertBeforeRow = -1;
+
+      for (var r = 0; r < vals.length; r++) {
+        var colA = String(vals[r][0] || '').trim();
+        var upperA = colA.toUpperCase();
+        if (upperA.indexOf('A. APP SETTINGS') === 0 || upperA.indexOf('BLOCK: SETTINGS') === 0) {
+          inSettings = true;
+          continue;
+        }
+        if (inSettings && (/^[B-H]\.\s+/.test(upperA) || upperA.indexOf('BLOCK:') === 0 || upperA.indexOf('---') === 0)) {
+          insertBeforeRow = r + 1;
+          break;
+        }
+        if (inSettings && colA && colA !== 'Setting Key' && colA !== 'Key') {
+          rowByKey[colA] = r + 1;
+        }
+      }
+
+      var todayIso = AppUtils.formatIsoDate_(new Date());
+      var updated = [];
+      for (var k in updatesMap) {
+        if (!Object.prototype.hasOwnProperty.call(updatesMap, k)) continue;
+        var cleanVal = Security.sanitizeInput_(updatesMap[k]);
+        var targetRow = rowByKey[k];
+        if (targetRow) {
+          if (sheet.getRange(targetRow, 2).getFormula()) {
+            throw new Error('Setting "' + k + '" is formula-protected.');
+          }
+          sheet.getRange(targetRow, 2).setValue(cleanVal);
+          sheet.getRange(targetRow, 4).setValue(todayIso);
+          updated.push(k);
+        } else if (insertBeforeRow > 1) {
+          sheet.insertRowBefore(insertBeforeRow);
+          sheet.getRange(insertBeforeRow, 1, 1, 4).setValues([[k, cleanVal, 'Updated via Settings UI', todayIso]]);
+          insertBeforeRow++;
+          updated.push(k);
+        }
+      }
+      _executionSheetCache = {};
+      return updated;
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
+  function updateDomainInsightConfig_(domainKey, updates) {
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      var ss = getSpreadsheet_();
+      var sheet = resolveSheet_(ss, 'APP CONFIG');
+      if (!sheet) throw new Error('APP CONFIG sheet not found.');
+
+      var lastRow = sheet.getLastRow();
+      var vals = sheet.getRange(1, 1, lastRow, 8).getValues();
+      var inDomain = false;
+      var matchRow = -1;
+
+      for (var r = 0; r < vals.length; r++) {
+        var colA = String(vals[r][0] || '').trim();
+        var upperA = colA.toUpperCase();
+        if (upperA.indexOf('G. DOMAIN INSIGHT') === 0 || upperA.indexOf('DOMAIN_INSIGHT') !== -1) {
+          inDomain = true;
+          continue;
+        }
+        if (inDomain && colA === domainKey) {
+          matchRow = r + 1;
+          break;
+        }
+      }
+
+      if (matchRow === -1) {
+        throw new Error('Domain "' + domainKey + '" was not found in APP CONFIG.');
+      }
+
+      if (updates.parentPriority !== undefined) {
+        sheet.getRange(matchRow, 5).setValue(Security.sanitizeInput_(updates.parentPriority));
+      }
+      if (updates.dynamicPrompt !== undefined) {
+        sheet.getRange(matchRow, 6).setValue(Security.sanitizeInput_(updates.dynamicPrompt));
+      }
+      if (updates.offlineRule !== undefined) {
+        sheet.getRange(matchRow, 7).setValue(Security.sanitizeInput_(updates.offlineRule));
+      }
+      if (updates.enabled !== undefined) {
+        sheet.getRange(matchRow, 8).setValue(Boolean(updates.enabled) ? 'TRUE' : 'FALSE');
+      }
+      _executionSheetCache = {};
+      return { domainKey: domainKey, rowIndex: matchRow };
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
+  function updateAllowedCells_(cellUpdates) {
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      var ss = getSpreadsheet_();
+      var saved = [];
+      (cellUpdates || []).forEach(function(item) {
+        var id = String(item.sheetName || '') + '|' + String(item.cellA1 || '').toUpperCase();
+        if (!ALLOWED_PROFILE_CELLS[id]) {
+          throw new Error('Cell "' + id + '" is not in the editable settings allowlist.');
+        }
+        var sheet = resolveSheet_(ss, item.sheetName);
+        if (!sheet) throw new Error('Sheet "' + item.sheetName + '" not found.');
+        var rng = sheet.getRange(item.cellA1);
+        if (rng.getFormula()) {
+          throw new Error('Protected formula cell "' + id + '" cannot be overwritten.');
+        }
+        var val = item.value;
+        if (typeof val === 'string') val = Security.sanitizeInput_(val);
+        rng.setValue(val);
+        saved.push(id);
+      });
+      _executionSheetCache = {};
+      return saved;
+    } finally {
+      lock.releaseLock();
+    }
   }
 
   return {
     getSpreadsheet_: getSpreadsheet_,
+    resolveSheet_: resolveSheet_,
+    readRangeGrid_: readRangeGrid_,
     detectHeaderRow_: detectHeaderRow_,
     fetchSheetRows_: fetchSheetRows_,
     findRowIndexByHeaderValue_: findRowIndexByHeaderValue_,
     appendRecord_: appendRecord_,
     updateRecord_: updateRecord_,
+    updateAppSettings_: updateAppSettings_,
+    updateDomainInsightConfig_: updateDomainInsightConfig_,
+    updateAllowedCells_: updateAllowedCells_,
     deleteRow_: deleteRow_,
     getCentralDob_: getCentralDob_,
     clearAllCaches_: clearAllCaches_

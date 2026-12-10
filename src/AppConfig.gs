@@ -6,11 +6,23 @@
 
 var AppConfig = (function() {
 
-  var CACHE_KEY = 'app_config_v3';
+  var CACHE_KEY = 'app_config_v5';
+
+  var DEFAULT_WELCOME_MESSAGES = [
+    'Finish what you start today — closure creates quiet momentum.',
+    'Choose two or three meaningful priorities; let the rest wait calmly.',
+    'Collect small wins in the jar — a small recovery beats prolonged guilt.',
+    'Put something thoughtful into the Empty Box today for the people you love.',
+    'Measure progress, not perfection. Show up gently and steadily.'
+  ].join('|');
+
+  function containsLegacyOdia_(text) {
+    return /[\u0B00-\u0B7F]/.test(String(text || ''));
+  }
 
   function loadConfiguration_() {
-    var cache = CacheService.getScriptCache();
-    var cached = cache.get(CACHE_KEY);
+    var cache = typeof CacheService !== 'undefined' ? CacheService.getScriptCache() : null;
+    var cached = cache ? cache.get(CACHE_KEY) : null;
     if (cached) {
       try { return JSON.parse(cached); } catch (e) {
         console.warn('Failed to parse cached APP CONFIG: ' + e.message);
@@ -29,7 +41,8 @@ var AppConfig = (function() {
       forms: [],
       charts: [],
       statusStylesBySource: {},
-      appreciationMessages: []
+      appreciationMessages: [],
+      domainInsights: []
     };
 
     if (configSheet && configSheet.getLastRow() > 0) {
@@ -38,7 +51,10 @@ var AppConfig = (function() {
       console.warn('APP CONFIG sheet not found or empty; using discovered sources and default settings.');
     }
 
-    var scriptHidePersonal = PropertiesService.getScriptProperties().getProperty('HIDE_PERSONAL_DATA');
+    var scriptHidePersonal = null;
+    if (typeof PropertiesService !== 'undefined') {
+      scriptHidePersonal = PropertiesService.getScriptProperties().getProperty('HIDE_PERSONAL_DATA');
+    }
     if ((parsed.settings.HIDE_PERSONAL_DATA === undefined || parsed.settings.HIDE_PERSONAL_DATA === '') && scriptHidePersonal !== null && scriptHidePersonal !== '') {
       parsed.settings.HIDE_PERSONAL_DATA = String(scriptHidePersonal).trim();
     }
@@ -55,16 +71,21 @@ var AppConfig = (function() {
       DEFAULT_THEME: 'dark',
       HIDE_PERSONAL_DATA: 'false',
       DAILY_QUOTE_ENDPOINT: 'slok',
-      WELCOME_MESSAGES: "✨ ଆଜି ଆପଣଙ୍କ ମନରେ କ'ଣ ଅଛି?|🌿 ଟିକିଏ ଶାନ୍ତ ନିଶ୍ୱାସ ନିଅନ୍ତୁ — ପ୍ରତିଟି ଛୋଟ ମୁହୂର୍ତ୍ତ ମୂଲ୍ୟବାନ।|💛 ଆଜି ଆପଣ ଦୁହିଁଙ୍କୁ କେଉଁ କଥା ହସାଇଲା?|🕊️ ଆପଣଙ୍କ ଘର ଶାନ୍ତି ଏବଂ କୃତଜ୍ଞତାରେ ପୂର୍ଣ୍ଣ ହେଉ।|📸 ଦିନଟି ବିତିଯିବା ପୂର୍ବରୁ ଏକ ଛୋଟିଆ ସ୍ମୃତିକୁ ସାଇତି ରଖନ୍ତୁ।",
-      THEME_PRIMARY: '#4F5D95',
-      THEME_ACCENT: '#3D7A5A',
-      THEME_BG: '#FAF8F5',
+      WELCOME_MESSAGES: DEFAULT_WELCOME_MESSAGES,
       LITTLE_WINS_ENABLED: 'true',
-      LITTLE_WINS_TITLE: 'Our Little Wins'
+      LITTLE_WINS_TITLE: 'Thumbs-Up Jar · Our Little Wins',
+      COMPANION_ENABLED: 'true',
+      AI_ENABLED: 'true',
+      AMBIENT_SKY_ENABLED: 'true'
     }, parsed.settings);
 
     if (String(parsed.settings.APP_NAME || '').trim().toLowerCase() === 'her journey') {
       parsed.settings.APP_NAME = 'Growing Together';
+    }
+
+    // Upgrade legacy non-English welcome prompts cleanly to English-only philosophical prompts
+    if (!parsed.settings.WELCOME_MESSAGES || containsLegacyOdia_(parsed.settings.WELCOME_MESSAGES)) {
+      parsed.settings.WELCOME_MESSAGES = DEFAULT_WELCOME_MESSAGES;
     }
 
     if (parsed.screens.length === 0) {
@@ -79,7 +100,6 @@ var AppConfig = (function() {
       parsed.sources.sort(function(a, b) { return (a.displayOrder || 99) - (b.displayOrder || 99); });
     }
 
-    // Link form screenKey from its target sourceKey when not explicitly set on the form row
     var sourceScreenMap = {};
     parsed.sources.forEach(function(src) {
       sourceScreenMap[src.sourceKey] = src.screenKey;
@@ -92,30 +112,36 @@ var AppConfig = (function() {
 
     if (parsed.appreciationMessages.length === 0) {
       parsed.appreciationMessages = [
-        'You made time for something meaningful.',
-        'Another beautiful week of growing together.',
+        'You put a small win into the jar today.',
+        'Consistency over perfection — another steady week together.',
+        'A small recovery is always better than prolonged guilt.',
         'Small moments, lasting memories.',
-        'You showed up again.',
-        'Every little step counts.'
+        'You showed up again for what matters most.'
       ];
     }
 
+    if (parsed.domainInsights.length === 0) {
+      parsed.domainInsights = buildDefaultDomainInsights_();
+    }
+
     var ttl = Number(parsed.settings.CACHE_TTL_SECONDS) || 300;
-    try {
-      cache.put(CACHE_KEY, JSON.stringify(parsed), Math.min(ttl, 21600));
-    } catch (e) {
-      console.warn('Failed to cache APP CONFIG: ' + e.message);
+    if (cache) {
+      try {
+        cache.put(CACHE_KEY, JSON.stringify(parsed), Math.min(ttl, 21600));
+      } catch (e) {
+        console.warn('Failed to cache APP CONFIG: ' + e.message);
+      }
     }
 
     return parsed;
   }
 
   function detectBlockName_(firstCell) {
-    var upper = firstCell.toUpperCase();
+    var upper = String(firstCell || '').toUpperCase();
     if (upper.indexOf('---') === 0 || upper.indexOf('BLOCK:') === 0) {
       return upper.replace(/---/g, '').replace('BLOCK:', '').trim();
     }
-    if (/^[A-F]\.\s+/.test(upper)) {
+    if (/^[A-H]\.\s+/.test(upper)) {
       if (upper.indexOf('SETTING') !== -1) return 'SETTINGS';
       if (upper.indexOf('SCREEN') !== -1) return 'SCREENS';
       if (upper.indexOf('SOURCE') !== -1) return 'SOURCES';
@@ -124,12 +150,17 @@ var AppConfig = (function() {
       if (upper.indexOf('STATUS') !== -1) return 'STATUS';
       if (upper.indexOf('CHART') !== -1) return 'CHARTS';
       if (upper.indexOf('APPRECIATION') !== -1) return 'APPRECIATION';
+      if (upper.indexOf('DOMAIN') !== -1) return 'DOMAIN_INSIGHTS';
     }
     return null;
   }
 
   function parseConfigSheet_(sheet, out) {
     var data = sheet.getDataRange().getValues();
+    parseConfigGrid_(data, out);
+  }
+
+  function parseConfigGrid_(data, out) {
     var currentBlock = null;
     var headers = [];
 
@@ -141,7 +172,7 @@ var AppConfig = (function() {
       if (detectedBlock) {
         currentBlock = detectedBlock;
         headers = (data[r + 1] || []).map(function(h) { return String(h || '').trim(); });
-        r++; // Skip header row
+        r++;
         continue;
       }
 
@@ -210,7 +241,7 @@ var AppConfig = (function() {
           fieldType: String(rowObj['Display Type'] || rowObj.FieldType || 'TEXT').trim().toUpperCase(),
           editable: AppUtils.parseBoolean_(rowObj.Editable, false),
           required: AppUtils.parseBoolean_(rowObj.Required, false),
-          options: String(rowObj.Options || '').split(',').map(function(o) { return o.trim(); }).filter(Boolean),
+          options: String(rowObj.Options !== undefined ? rowObj.Options : (row[13] || '')).split(',').map(function(o) { return o.trim(); }).filter(Boolean),
           sensitive: AppUtils.parseBoolean_(rowObj.Sensitive, false),
           format: String(rowObj.Format || '').trim()
         };
@@ -261,6 +292,22 @@ var AppConfig = (function() {
           var msg = String(rowObj.Message || row[1] || firstCell).trim();
           if (msg) out.appreciationMessages.push(msg);
         }
+      } else if (currentBlock.indexOf('DOMAIN') !== -1) {
+        if (AppUtils.parseBoolean_(rowObj.Enabled, true)) {
+          var dKey = String(rowObj['Domain Key'] || rowObj.DomainKey || firstCell).trim();
+          if (dKey) {
+            out.domainInsights.push({
+              domainKey: dKey,
+              label: String(rowObj.Label || dKey).trim(),
+              screenKey: String(rowObj['Screen Key'] || rowObj.ScreenKey || 'HOME').trim().toUpperCase(),
+              sourceKeys: String(rowObj['Source Keys'] || rowObj.SourceKeys || '').split(',').map(function(s) { return s.trim(); }).filter(Boolean),
+              parentPriority: String(rowObj['Parent Priority'] || rowObj.ParentPriority || '').trim(),
+              dynamicPrompt: String(rowObj['Dynamic Prompt'] || rowObj.DynamicPrompt || '').trim(),
+              offlineRule: String(rowObj['Offline Rule'] || rowObj.OfflineRule || '').trim(),
+              enabled: true
+            });
+          }
+        }
       }
     }
   }
@@ -275,12 +322,25 @@ var AppConfig = (function() {
     return obj;
   }
 
+  function buildDefaultDomainInsights_() {
+    return [
+      { domainKey: 'HEALTH', label: 'Health & Growth', screenKey: 'CARE', sourceKeys: ['IMMUNISATION_SCHEDULE', 'GROWTH_CHECKUPS', 'HEALTH_HISTORY'], parentPriority: 'Timely vaccines and calm WHO percentile growth tracking', dynamicPrompt: 'Inspect completed vs upcoming vaccines, next 30-day checkup, and growth trend. Give 1 calm fact and 1 practical preparation tip.', offlineRule: 'Steady care beats perfection; celebrate every checkup milestone.', enabled: true },
+      { domainKey: 'IDENTITY_LEGAL', label: 'Identity & Legal', screenKey: 'FUTURE', sourceKeys: ['MASTER_TIMELINE', 'DOCUMENTS_IDENTITY'], parentPriority: 'Complete mandatory legal/ID records on time without backlog', dynamicPrompt: 'Check open Identity/Legal timeline tasks and pending documents. Suggest 1 small task to finish next for clean closure.', offlineRule: 'Finish what you start — close one document or milestone cleanly.', enabled: true },
+      { domainKey: 'FINANCIAL', label: "Child's Future & Cash Flow", screenKey: 'FUTURE', sourceKeys: ['FINANCIAL_GOALS', 'FINANCIAL_ACCOUNTS', 'FINANCIAL_PROJECTIONS', 'INVESTMENT_LEDGER'], parentPriority: "Balance today's household reality with inflation-adjusted Age 18 & 21 needs", dynamicPrompt: 'Compare Tentative vs Actual Start Date, Planned vs Actual monthly contributions, Comfortable Push, and Step-Up %. Suggest a realistic next step.', offlineRule: 'Consistent small step-ups beat stressful unattainable targets.', enabled: true },
+      { domainKey: 'EDUCATION', label: 'Education & Languages', screenKey: 'EXPLORE', sourceKeys: ['EDUCATION_LEARNING'], parentPriority: 'Nurture curiosity and optional home languages naturally', dynamicPrompt: 'Look at current age stage and learning areas. Suggest 1 playful, zero-pressure everyday activity suited to this age.', offlineRule: 'Prioritise joyful bonding and curiosity over rote academics.', enabled: true },
+      { domainKey: 'SKILLS_ACTIVITIES', label: 'Skills & Activities', screenKey: 'EXPLORE', sourceKeys: ['SKILLS_ACTIVITIES'], parentPriority: 'Let the child explore physical and creative interests at their pace', dynamicPrompt: 'Review active explorations and suggest 1 gentle sensory or movement invitation suited to the current age.', offlineRule: 'Never turn optional opportunities into compulsory targets.', enabled: true },
+      { domainKey: 'LIFE_SKILLS', label: 'Life Skills & Safety', screenKey: 'EXPLORE', sourceKeys: ['LIFE_SKILLS'], parentPriority: 'Build age-appropriate autonomy, safety, and kindness step by step', dynamicPrompt: 'Check life skills suited to the current age stage and suggest 1 simple daily habit parents can model naturally.', offlineRule: 'Model calm boundaries and practical autonomy gently.', enabled: true },
+      { domainKey: 'DIGITAL_AI', label: 'Digital & AI Readiness', screenKey: 'EXPLORE', sourceKeys: ['DIGITAL_AI'], parentPriority: 'Build human curiosity, storytelling, and critical thinking before screens', dynamicPrompt: 'Based on age and readiness items, suggest 1 screen-free habit that builds pattern recognition or curiosity.', offlineRule: 'Build human curiosity and creation before passive consumption.', enabled: true },
+      { domainKey: 'MINDFUL_LIVING', label: 'Mindful Living', screenKey: 'EXPLORE', sourceKeys: ['MINDFUL_LIVING', 'COMPANION_LOG'], parentPriority: 'Keep home peaceful, grateful, and focused on 2-3 daily priorities', dynamicPrompt: 'Look at mindful practices and shared Companion wins. Offer 1 brief encouragement on consistency, Small Wins, or relationship care.', offlineRule: 'Progress over perfection; put care into the Empty Box daily.', enabled: true }
+    ];
+  }
+
   function buildFallbackScreens_() {
     return [
       { key: 'HOME', displayName: 'Home', iconKey: 'home', enabled: true, displayOrder: 1, description: 'Our Journey', layoutType: 'DASHBOARD' },
       { key: 'CARE', displayName: 'Care', iconKey: 'heart_pulse', enabled: true, displayOrder: 2, description: 'Care & Wellbeing', layoutType: 'CARDS' },
       { key: 'EXPLORE', displayName: 'Explore', iconKey: 'compass', enabled: true, displayOrder: 3, description: 'Explore & Discover', layoutType: 'CARDS' },
-      { key: 'FUTURE', displayName: 'Future', iconKey: 'trending_up', enabled: true, displayOrder: 4, description: 'Future & Finances', layoutType: 'CARDS' },
+      { key: 'FUTURE', displayName: 'Future', iconKey: 'trending_up', enabled: true, displayOrder: 4, description: 'Future & Possibilities', layoutType: 'CARDS' },
       { key: 'JOURNAL', displayName: 'Journal', iconKey: 'book_open', enabled: true, displayOrder: 5, description: 'Memories & Reflection', layoutType: 'CARDS' }
     ];
   }
@@ -332,11 +392,6 @@ var AppConfig = (function() {
     };
   }
 
-  /**
-   * Appends any missing A. APP SETTINGS keys to an existing APP CONFIG sheet
-   * and updates legacy APP_NAME values ("Her Journey") to "Growing Together"
-   * without overwriting other existing settings or shifting subsequent tables destructively.
-   */
   function syncMissingAppSettings_() {
     var ss = SpreadsheetRepository.getSpreadsheet_();
     var sheet = ss.getSheetByName('APP CONFIG');
@@ -347,6 +402,7 @@ var AppConfig = (function() {
     var recommendedSettings = [
       ['APP_NAME', 'Growing Together', 'Application title', ''],
       ['APP_SUBTITLE', 'A Journey of Care, Discovery & Possibilities', 'App subtitle', ''],
+      ['APP_VERSION', '2.0.0', 'Configuration schema version', ''],
       ['DOB_SHEET', 'SETUP & MASTER DATA', 'Sheet containing central Date of Birth', ''],
       ['DOB_CELL', 'B6', 'Cell address for central Date of Birth', ''],
       ['TIME_ZONE', 'Asia/Kolkata', 'Primary family timezone', ''],
@@ -356,17 +412,20 @@ var AppConfig = (function() {
       ['DEFAULT_THEME', 'dark', 'Initial UI theme (dark or light)', ''],
       ['HIDE_PERSONAL_DATA', 'false', 'Mask DOB, names, and sensitive personal fields', ''],
       ['DAILY_QUOTE_ENDPOINT', 'slok', 'Daily quote path (slok for daily mindful rotation, or slok/ch/verse/)', ''],
-      ['WELCOME_MESSAGES', "✨ ଆଜି ଆପଣଙ୍କ ମନରେ କ'ଣ ଅଛି?|🌿 ଟିକିଏ ଶାନ୍ତ ନିଶ୍ୱାସ ନିଅନ୍ତୁ — ପ୍ରତିଟି ଛୋଟ ମୁହୂର୍ତ୍ତ ମୂଲ୍ୟବାନ।|💛 ଆଜି ଆପଣ ଦୁହିଁଙ୍କୁ କେଉଁ କଥା ହସାଇଲା?|🕊️ ଆପଣଙ୍କ ଘର ଶାନ୍ତି ଏବଂ କୃତଜ୍ଞତାରେ ପୂର୍ଣ୍ଣ ହେଉ।|📸 ଦିନଟି ବିତିଯିବା ପୂର୍ବରୁ ଏକ ଛୋଟିଆ ସ୍ମୃତିକୁ ସାଇତି ରଖନ୍ତୁ।", 'Pipe-separated (|) rotating welcoming prompts on Home', ''],
+      ['WELCOME_MESSAGES', DEFAULT_WELCOME_MESSAGES, 'Pipe-separated (|) rotating English welcome prompts on Home', ''],
       ['ALLOWED_USERS', '', 'Comma-separated authorized Google emails (blank = anyone with Sheet access)', ''],
-      ['LITTLE_WINS_ENABLED', 'true', 'Enable Our Little Wins card', ''],
-      ['LITTLE_WINS_TITLE', 'Our Little Wins', 'Heading for parent appreciation card', '']
+      ['LITTLE_WINS_ENABLED', 'true', 'Enable Thumbs-Up Jar / Our Little Wins card', ''],
+      ['LITTLE_WINS_TITLE', 'Thumbs-Up Jar · Our Little Wins', 'Heading for parent appreciation card', ''],
+      ['COMPANION_ENABLED', 'true', 'Enable Stage 1 Living Companion', ''],
+      ['AI_ENABLED', 'true', 'Enable Stage 2 Gemini Story Advisor when GEMINI_API_KEY is configured', ''],
+      ['AMBIENT_SKY_ENABLED', 'true', 'Enable adaptive Midnight Blue Living Sky canvas in dark mode', '']
     ];
 
     var data = sheet.getDataRange().getValues();
     var inSettings = false;
     var existingKeys = {};
     var lastSettingsRow1Based = 0;
-    var updatedAppName = false;
+    var updatedKeys = [];
 
     for (var r = 0; r < data.length; r++) {
       var firstCell = String(data[r][0] || '').trim();
@@ -374,8 +433,8 @@ var AppConfig = (function() {
 
       if (block === 'SETTINGS') {
         inSettings = true;
-        lastSettingsRow1Based = r + 2; // Header row immediately follows block title
-        r++; // Skip header row
+        lastSettingsRow1Based = r + 2;
+        r++;
         continue;
       }
 
@@ -388,7 +447,13 @@ var AppConfig = (function() {
           var currentAppName = String(data[r][1] || '').trim();
           if (!currentAppName || currentAppName.toLowerCase() === 'her journey') {
             sheet.getRange(r + 1, 2).setValue('Growing Together');
-            updatedAppName = true;
+            updatedKeys.push('APP_NAME');
+          }
+        } else if (firstCell === 'WELCOME_MESSAGES') {
+          var currentWelcome = String(data[r][1] || '').trim();
+          if (!currentWelcome || containsLegacyOdia_(currentWelcome)) {
+            sheet.getRange(r + 1, 2).setValue(DEFAULT_WELCOME_MESSAGES);
+            updatedKeys.push('WELCOME_MESSAGES');
           }
         }
         lastSettingsRow1Based = r + 1;
@@ -396,7 +461,6 @@ var AppConfig = (function() {
     }
 
     if (!inSettings || lastSettingsRow1Based < 1) {
-      console.warn('A. APP SETTINGS block not found in APP CONFIG.');
       return { updated: false, addedKeys: [], updatedKeys: [], message: 'A. APP SETTINGS block not found in APP CONFIG.' };
     }
 
@@ -410,9 +474,6 @@ var AppConfig = (function() {
     }
 
     var addedKeys = missingRows.map(function(row) { return row[0]; });
-    var updatedKeys = updatedAppName ? ['APP_NAME'] : [];
-    console.log('syncMissingAppSettings complete. Added: ' + addedKeys.join(', ') + '; Updated: ' + updatedKeys.join(', '));
-
     return {
       updated: addedKeys.length > 0 || updatedKeys.length > 0,
       addedKeys: addedKeys,
@@ -421,10 +482,6 @@ var AppConfig = (function() {
     };
   }
 
-  /**
-   * Creates or initializes APP CONFIG with A..E registry tables (including Field & Quick Action registries)
-   * if APP CONFIG is missing or nearly empty. Never alters existing data sheets.
-   */
   function initializeAppConfigSheet_() {
     var ss = SpreadsheetRepository.getSpreadsheet_();
     var sheet = ss.getSheetByName('APP CONFIG');
@@ -436,13 +493,14 @@ var AppConfig = (function() {
     }
 
     var rows = [
-      ['APP CONFIG — MOBILE APP CONFIGURATION & REGISTRY'],
-      ['Dynamic configuration source for Google Apps Script mobile application.'],
+      ['APP CONFIG — MOBILE & DESKTOP APP CONFIGURATION & REGISTRY'],
+      ['Dynamic configuration source for Google Apps Script Growing Together application.'],
       [''],
       ['A. APP SETTINGS'],
       ['Setting Key', 'Value', 'Description', 'Last Updated'],
       ['APP_NAME', 'Growing Together', 'Application title', ''],
       ['APP_SUBTITLE', 'A Journey of Care, Discovery & Possibilities', 'App subtitle', ''],
+      ['APP_VERSION', '2.0.0', 'Configuration schema version', ''],
       ['TIME_ZONE', 'Asia/Kolkata', 'Primary family timezone', ''],
       ['DATE_FORMAT', 'DD-MMM-YYYY', 'Standard display date format', ''],
       ['CURRENCY_SYMBOL', '₹', 'Currency symbol', ''],
@@ -450,16 +508,18 @@ var AppConfig = (function() {
       ['DEFAULT_THEME', 'dark', 'Initial UI theme (dark or light)', ''],
       ['HIDE_PERSONAL_DATA', 'false', 'Mask DOB, names, and sensitive personal fields', ''],
       ['DAILY_QUOTE_ENDPOINT', 'slok', 'Daily quote path (slok for daily mindful rotation, or slok/ch/verse/)', ''],
-      ['WELCOME_MESSAGES', "✨ ଆଜି ଆପଣଙ୍କ ମନରେ କ'ଣ ଅଛି?|🌿 ଟିକିଏ ଶାନ୍ତ ନିଶ୍ୱାସ ନିଅନ୍ତୁ — ପ୍ରତିଟି ଛୋଟ ମୁହୂର୍ତ୍ତ ମୂଲ୍ୟବାନ।|💛 ଆଜି ଆପଣ ଦୁହିଁଙ୍କୁ କେଉଁ କଥା ହସାଇଲା?|🕊️ ଆପଣଙ୍କ ଘର ଶାନ୍ତି ଏବଂ କୃତଜ୍ଞତାରେ ପୂର୍ଣ୍ଣ ହେଉ।|📸 ଦିନଟି ବିତିଯିବା ପୂର୍ବରୁ ଏକ ଛୋଟିଆ ସ୍ମୃତିକୁ ସାଇତି ରଖନ୍ତୁ।", 'Pipe-separated (|) rotating welcoming prompts on Home', ''],
-      ['LITTLE_WINS_ENABLED', 'true', 'Enable Our Little Wins card', ''],
+      ['WELCOME_MESSAGES', DEFAULT_WELCOME_MESSAGES, 'Pipe-separated (|) rotating English welcome prompts on Home', ''],
+      ['LITTLE_WINS_ENABLED', 'true', 'Enable Thumbs-Up Jar / Our Little Wins card', ''],
+      ['COMPANION_ENABLED', 'true', 'Enable Stage 1 Living Companion', ''],
+      ['AI_ENABLED', 'true', 'Enable Stage 2 Gemini Story Advisor', ''],
       [''],
       ['B. SCREEN REGISTRY'],
       ['Screen Key', 'Display Name', 'Icon Key', 'Enabled', 'Display Order', 'Description'],
-      ['HOME', 'Home', 'home', true, 1, 'Child pulse, alerts, snapshots & upcoming milestones'],
+      ['HOME', 'Home', 'home', true, 1, 'Child pulse, journey constellation, milestones & daily reflection'],
       ['CARE', 'Care', 'heart_pulse', true, 2, 'Vaccines, growth checkups, health history & clinical reference'],
-      ['EXPLORE', 'Explore', 'compass', true, 3, 'Education, skills, world/culture, life skills, digital/AI & mindful living'],
+      ['EXPLORE', 'Explore', 'compass', true, 3, 'Education, skills, life skills, digital/AI & mindful living'],
       ['FUTURE', 'Future', 'trending_up', true, 4, 'Financial planning, investment ledger, timeline & documents'],
-      ['JOURNAL', 'Journal', 'book_open', true, 5, 'Memories, milestones, capabilities, challenges & small wins'],
+      ['JOURNAL', 'Journal', 'book_open', true, 5, 'Memories, milestones, capabilities, challenges & thumbs-up jar'],
       [''],
       ['C. SOURCE REGISTRY'],
       ['Source Key', 'Screen Key', 'Source Sheet Name', 'Enabled', 'Header Row', 'First Data Row', 'Primary Field Header', 'Record Type', 'Read Enabled', 'Write Mode', 'Sensitive', 'Display Order', 'Notes']
@@ -540,7 +600,9 @@ var AppConfig = (function() {
   }
 
   return {
+    DEFAULT_WELCOME_MESSAGES: DEFAULT_WELCOME_MESSAGES,
     loadConfiguration_: loadConfiguration_,
+    parseConfigGrid_: parseConfigGrid_,
     validateConfiguration_: validateConfiguration_,
     syncMissingAppSettings_: syncMissingAppSettings_,
     initializeAppConfigSheet_: initializeAppConfigSheet_

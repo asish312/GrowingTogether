@@ -1,36 +1,46 @@
 /**
- * Growing Together — Configuration Dry-Run & Quick-Entry Test Utilities
- * Run these functions manually from the Apps Script editor.
+ * Growing Together — Configuration Dry-Run, Living Companion & Quick-Entry Test Utilities
+ * Run these functions manually from the Apps Script editor before deploying.
  */
 
 var TEST_STORAGE_KEY = 'LAST_TEST_INSERTS';
 
 /**
- * Unified test runner that executes configuration dry-run checks, inserts a test
- * record via quick-entry, verifies the inserted row in the sheet, cleans up the
- * test entry, and logs the full diagnostic report to Logger.log.
- * @param {string=} formKey Optional APPEND quick-entry form key from APP CONFIG.
- * @returns {Object} Full diagnostic and test execution report.
+ * Unified test runner: executes dry-run checks, inserts a test record via quick-entry,
+ * verifies the row, cleans up the test row, and logs a diagnostic report.
  */
 function runAllTests(formKey) {
   var report = {
     startedAt: new Date().toISOString(),
     ok: false,
     dryRun: null,
+    advisorCheck: null,
     insert: { executed: false, verified: false, details: null, error: null },
     cleanup: null,
     finishedAt: null
   };
 
   try {
-    // 1. Dry-run all configurations
     report.dryRun = dryRunAllConfigurations();
 
-    // 2. Insert a test record using configured quick-entry forms
-    var config = AppConfig.loadConfiguration_();
+    // Verify Stage 1 / Stage 2 companion & story advisor behave safely
+    var cfg = AppConfig.loadConfiguration_();
+    var homePayload = DataService.fetchScreenPayload_('HOME', cfg);
+    var brief = AIAdvisor.generateStoryBrief_(cfg);
+    var reality = DataService.buildFinancialReality_(cfg, []);
+    var finInsight = AIAdvisor.askDomainInsight_('FINANCIAL', cfg);
+    report.advisorCheck = {
+      hasJourneyConstellation: Boolean(homePayload.journeyConstellation && homePayload.journeyConstellation.nodes.length === 4),
+      hasCompanionContext: Boolean(homePayload.companion && homePayload.companion.allRules.length === 10),
+      hasDomainInsights: Boolean(cfg.domainInsights && cfg.domainInsights.length === 8),
+      hasFinancialReality: Boolean(reality && reality.yearsTo18 > 0),
+      briefMode: brief.mode,
+      domainInsightMode: finInsight.mode
+    };
+
     var targetForm = formKey
-      ? config.forms.filter(function(f) { return f.formKey === formKey; })[0]
-      : config.forms.filter(function(f) { return f.mode !== 'UPDATE'; })[0];
+      ? cfg.forms.filter(function(f) { return f.formKey === formKey; })[0]
+      : cfg.forms.filter(function(f) { return f.mode !== 'UPDATE'; })[0];
 
     if (!targetForm) {
       report.insert.error = 'No APPEND quick-entry form found in APP CONFIG' + (formKey ? ' matching "' + formKey + '"' : '') + '.';
@@ -39,8 +49,7 @@ function runAllTests(formKey) {
       report.insert.executed = true;
       report.insert.details = insertResult;
 
-      // 3. Verify the inserted row exists in the target sheet
-      var sourceDef = config.sources.filter(function(s) { return s.sourceKey === targetForm.sourceKey; })[0];
+      var sourceDef = cfg.sources.filter(function(s) { return s.sourceKey === targetForm.sourceKey; })[0];
       if (sourceDef) {
         var fetched = SpreadsheetRepository.fetchSheetRows_(sourceDef.sheetName, sourceDef.headerRow, sourceDef.firstDataRow);
         var matchedRow = fetched.rows.filter(function(r) {
@@ -52,12 +61,14 @@ function runAllTests(formKey) {
   } catch (err) {
     report.insert.error = err.message || String(err);
   } finally {
-    // 4. Automatically clean up any inserted test rows
     report.cleanup = deleteTestResults();
     report.finishedAt = new Date().toISOString();
     report.ok = Boolean(
       report.dryRun &&
       report.dryRun.ok &&
+      report.advisorCheck &&
+      report.advisorCheck.hasJourneyConstellation &&
+      report.advisorCheck.hasCompanionContext &&
       report.insert.executed &&
       report.insert.verified &&
       !report.insert.error &&
@@ -72,9 +83,8 @@ function runAllTests(formKey) {
 }
 
 /**
- * Dry-run check that validates APP CONFIG, central DOB, screens, source sheets,
+ * Dry-run check validating APP CONFIG, central DOB, screens, source sheets,
  * field headers, and quick-entry form permissions without modifying the workbook.
- * @returns {Object} Structured dry-run report.
  */
 function dryRunAllConfigurations() {
   SpreadsheetRepository.clearAllCaches_();
@@ -83,9 +93,6 @@ function dryRunAllConfigurations() {
   var issues = validation.issues.slice();
   var screenResults = [];
 
-  console.log('Starting configuration dry run...');
-
-  // 1. Verify each configured screen loads cleanly
   config.screens.forEach(function(scr) {
     try {
       var payload = DataService.fetchScreenPayload_(scr.key, config);
@@ -93,60 +100,45 @@ function dryRunAllConfigurations() {
         return sum + (sec.rows ? sec.rows.length : 0);
       }, 0);
       screenResults.push({ screen: scr.key, ok: true, sections: (payload.sections || []).length, rows: rowTotal });
-      console.log('Screen "' + scr.key + '" OK: ' + (payload.sections || []).length + ' sections, ' + rowTotal + ' rows.');
     } catch (err) {
-      var msg = 'Screen "' + scr.key + '" failed: ' + err.message;
-      issues.push(msg);
+      issues.push('Screen "' + scr.key + '" failed: ' + err.message);
       screenResults.push({ screen: scr.key, ok: false, error: err.message });
-      console.error(msg);
     }
   });
 
-  // 2. Verify each configured source sheet and its mapped field headers exist
   config.sources.forEach(function(src) {
     var fetched = SpreadsheetRepository.fetchSheetRows_(src.sheetName, src.headerRow, src.firstDataRow, 1);
     if (fetched.missing) {
-      var missingMsg = 'Source "' + src.sourceKey + '" sheet "' + src.sheetName + '" not found.';
-      issues.push(missingMsg);
-      console.error(missingMsg);
+      issues.push('Source "' + src.sourceKey + '" sheet "' + src.sheetName + '" not found.');
       return;
     }
 
     var fieldMap = config.fieldsBySource[src.sourceKey] || {};
     Object.keys(fieldMap).forEach(function(headerName) {
       if (fetched.headers.indexOf(headerName) === -1) {
-        var hdrMsg = 'Source "' + src.sourceKey + '" missing configured header "' + headerName + '" in "' + src.sheetName + '".';
-        issues.push(hdrMsg);
-        console.warn(hdrMsg);
+        issues.push('Source "' + src.sourceKey + '" missing configured header "' + headerName + '" in "' + src.sheetName + '".');
       }
     });
   });
 
-  // 3. Verify each quick-entry form points to a writable source with editable fields
   config.forms.forEach(function(form) {
     var src = config.sources.filter(function(s) { return s.sourceKey === form.sourceKey; })[0];
     if (!src) {
-      var noSrcMsg = 'Form "' + form.formKey + '" references missing source "' + form.sourceKey + '".';
-      issues.push(noSrcMsg);
-      console.error(noSrcMsg);
+      issues.push('Form "' + form.formKey + '" references missing source "' + form.sourceKey + '".');
       return;
     }
     if (src.writeMode === 'READ_ONLY') {
-      var roMsg = 'Form "' + form.formKey + '" targets READ_ONLY source "' + src.sourceKey + '".';
-      issues.push(roMsg);
-      console.warn(roMsg);
+      issues.push('Form "' + form.formKey + '" targets READ_ONLY source "' + src.sourceKey + '".');
     }
 
     var fMap = config.fieldsBySource[src.sourceKey] || {};
     var editableCount = Object.keys(fMap).filter(function(h) { return fMap[h].editable; }).length;
     if (editableCount === 0) {
-      var noEditMsg = 'Form "' + form.formKey + '" has no editable fields in APP CONFIG for "' + src.sourceKey + '".';
-      issues.push(noEditMsg);
-      console.warn(noEditMsg);
+      issues.push('Form "' + form.formKey + '" has no editable fields in APP CONFIG for "' + src.sourceKey + '".');
     }
   });
 
-  var summary = {
+  return {
     ok: issues.length === 0,
     issueCount: issues.length,
     issues: issues,
@@ -154,15 +146,10 @@ function dryRunAllConfigurations() {
     sourcesChecked: config.sources.length,
     formsChecked: config.forms.length
   };
-  console.log('Dry run complete. Issues found: ' + issues.length);
-  return summary;
 }
 
 /**
- * Inserts a single [TEST] record through DataService.saveQuickEntry_() using
- * APP CONFIG field definitions, and records its row index for cleanup.
- * @param {string=} formKey Optional quick-entry form key from APP CONFIG.
- * @returns {Object} Inserted row metadata.
+ * Inserts a single [TEST] record through DataService.saveQuickEntry_() and tracks it for cleanup.
  */
 function testQuickEntryInsert(formKey) {
   SpreadsheetRepository.clearAllCaches_();
@@ -205,7 +192,6 @@ function testQuickEntryInsert(formKey) {
     }
   });
 
-  console.log('Inserting test record via form "' + targetForm.formKey + '"...');
   var result = DataService.saveQuickEntry_(targetForm.formKey, testValues, config);
   SpreadsheetRepository.clearAllCaches_();
 
@@ -224,19 +210,16 @@ function testQuickEntryInsert(formKey) {
   });
   props.setProperty(TEST_STORAGE_KEY, JSON.stringify(tracked));
 
-  console.log('Test row inserted into "' + result.sheetName + '" at row ' + result.rowIndex + '. Run deleteTestResults() to remove it.');
   return result;
 }
 
 /**
  * Deletes all test rows previously inserted by testQuickEntryInsert().
- * @returns {Object} Deletion summary.
  */
 function deleteTestResults() {
   var props = PropertiesService.getScriptProperties();
   var raw = props.getProperty(TEST_STORAGE_KEY);
   if (!raw) {
-    console.log('No recorded test rows to delete.');
     return { deletedCount: 0, details: [] };
   }
 
@@ -244,11 +227,9 @@ function deleteTestResults() {
   try { tracked = JSON.parse(raw) || []; } catch (e) { tracked = []; }
   if (tracked.length === 0) {
     props.deleteProperty(TEST_STORAGE_KEY);
-    console.log('No recorded test rows to delete.');
     return { deletedCount: 0, details: [] };
   }
 
-  // Delete bottom-up so earlier row numbers do not shift
   tracked.sort(function(a, b) {
     return (b.rowIndex || 0) - (a.rowIndex || 0);
   });
@@ -261,14 +242,10 @@ function deleteTestResults() {
     details.push(res);
     if (res.deleted) {
       deletedCount++;
-      console.log('Deleted test row ' + item.rowIndex + ' from "' + item.sheetName + '".');
-    } else {
-      console.warn('Skipped row ' + item.rowIndex + ' in "' + item.sheetName + '": ' + res.message);
     }
   });
 
   props.deleteProperty(TEST_STORAGE_KEY);
   SpreadsheetRepository.clearAllCaches_();
-  console.log('Test cleanup complete. Deleted ' + deletedCount + ' row(s).');
   return { deletedCount: deletedCount, details: details };
 }
