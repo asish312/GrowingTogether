@@ -1818,5 +1818,15 @@
     #content-container { padding: 15px 20px 88px !important; }
     .fab, .floating-lumi-dock { bottom: 20px; }
   }
+  /* Story and Memory Sky */
+  .family-chapter-label { font-size:.7rem; letter-spacing:.14em; font-weight:800; color:var(--gold-text); margin:14px 0 8px; }
+  .memory-sky { background:radial-gradient(ellipse at 50% 0%,var(--lavender-soft),transparent 70%),var(--surface); }
+  .memory-star-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr)); gap:8px; margin-top:12px; }
+  .memory-star { min-width:0; border:1px solid var(--border-color); border-radius:12px; background:var(--surface-soft); }
+  .memory-star summary { display:flex; align-items:center; gap:8px; padding:10px; min-height:48px; cursor:pointer; list-style:none; overflow-wrap:anywhere; }
+  .memory-star summary::-webkit-details-marker { display:none; }
+  .memory-star-icon { color:var(--gold-text); font-size:1.25rem; flex-shrink:0; text-shadow:0 0 10px var(--gold); }
+  .memory-star[open] { border-color:var(--gold-border); }
+  .memory-star-detail { padding:0 10px 10px; font-size:.8rem; color:var(--text-muted); overflow-wrap:anywhere; }
   .hidden { display: none !important; }
 </style>

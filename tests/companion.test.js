@@ -395,6 +395,9 @@ function testFrontendContracts() {
   assert.ok(jsHtml.includes('syncCompanionDock'), 'Lumi dock must honor companion configuration');
   assert.ok(jsHtml.includes('aria-current'), 'Active navigation must expose current page');
 
+  assert.ok(jsHtml.includes('renderMemorySky') && jsHtml.includes("e.kind === 'Memory'"), 'Memory Sky uses recorded journal memories');
+  assert.ok(jsHtml.includes('renderFamilyGuide'), 'Self-service Family Guide is available');
+  assert.ok(!codeGs.slice(codeGs.indexOf('function getInitialAppData('),codeGs.indexOf('function getNextVedicQuote(')).includes('fetchAllScreensPayload_'), 'Initial data must not wait for all screens');
   console.log('[PASS] Frontend Midnight Blue Living Sky, responsive layout, and philosophy UI contracts');
 }
 

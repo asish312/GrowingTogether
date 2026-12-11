@@ -57,7 +57,6 @@ function getInitialAppData(sessionTicket) {
 
     var firstScreenKey = (config.screens && config.screens.length > 0) ? config.screens[0].key : 'HOME';
     var initialScreen = DataService.fetchScreenPayload_(firstScreenKey, config);
-    var allScreens = DataService.fetchAllScreensPayload_(config, firstScreenKey);
     var dailyQuote = DataService.fetchDailyVedicQuote_(config);
     var aiStatus = typeof AIAdvisor !== 'undefined'
       ? AIAdvisor.getGeminiConfig_(config.settings)
@@ -71,7 +70,6 @@ function getInitialAppData(sessionTicket) {
       validation: validation,
       initialScreenKey: firstScreenKey,
       initialScreen: initialScreen,
-      allScreens: allScreens,
       dailyQuote: dailyQuote,
       aiStatus: { configured: aiStatus.configured, enabled: aiStatus.enabled }
     });

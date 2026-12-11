@@ -719,9 +719,7 @@
         dockLabel.textContent = 'Ask Lumi · ' + (screen.displayName || 'Guide');
       }
       var hdrTitle = document.getElementById('app-title');
-      if (hdrTitle && window.innerWidth >= 900) {
-        hdrTitle.textContent = getEmojiForIcon(screen.iconKey, screen.displayName) + ' ' + (screen.displayName || 'Growing Together');
-      }
+      if (hdrTitle) hdrTitle.textContent = state.settings.APP_NAME || 'Growing Together';
 
       if (screen.layoutType === 'DASHBOARD' || screenKeyUpper === 'HOME') {
         html += renderDashboard(payload);
@@ -1116,8 +1114,23 @@
       '</div>';
     }
 
+    // Uses the existing, bounded chronicle payload; never invents future milestones.
+    function renderMemorySky(chronicle) {
+      if (state.privacyMode || !chronicle) return '';
+      var entries = Array.isArray(chronicle.entries) ? chronicle.entries.filter(function(e) {
+        return e && e.kind === 'Memory' && String(e.title || '').trim();
+      }).slice(0, 12) : [];
+      if (!entries.length) return '<section class="card memory-sky"><div class="card-title">✦ Memory Sky</div><p class="item-sub">Your first saved memory will light a star here.</p></section>';
+      var stars = entries.map(function(e, index) {
+        return '<details class="memory-star"><summary><span class="memory-star-icon" aria-hidden="true">✦</span><span>' + escapeHtml(e.title) + '</span></summary>' +
+          '<div class="memory-star-detail">' + escapeHtml(e.date || 'Date not recorded') + (e.note ? ' · ' + escapeHtml(e.note) : '') + '</div></details>';
+      }).join('');
+      return '<section class="card memory-sky"><div class="card-title">✦ Memory Sky</div><p class="item-sub">Every star is a saved memory from your recent journal. Open one to revisit it.</p><div class="memory-star-grid">' + stars + '</div></section>';
+    }
+
     function renderJournalStoryTimeline(chronicle) {
       if (!chronicle) return '';
+      if (state.privacyMode) return '<div class="card"><div class="card-title">Memory Sky</div><p class="item-sub">Personal moments hidden in privacy mode.</p></div>';
       var itemsHtml = (chronicle.entries && chronicle.entries.length > 0)
         ? chronicle.entries.map(function(e) {
             return '<div class="item-row row-tone-' + (e.tone === 'sage' ? 'success' : 'info') + '">' +
@@ -1130,7 +1143,7 @@
           }).join('')
         : '<div class="item-sub">Your family storybook is ready for its first line. Capture one funny smile, sound, or proud win today.</div>';
 
-      return '<div class="card living-story-card">' +
+      return renderMemorySky(chronicle) + '<div class="card living-story-card">' +
         '<div class="card-title">' +
           '<span>📖 Our Growing Book · ' + escapeHtml(chronicle.chapterLabel || '') + '</span>' +
           '<div class="item-actions-right">' +
@@ -1495,7 +1508,6 @@
         '</div>' +
         '<span class="hero-age">' + escapeHtml(stageLabel) + '</span></div>' +
         '<div class="hero-together-pill">' + pillIcon + escapeHtml(togetherText) + '</div>' +
-        renderStreakStrip() +
         '<div id="welcome-rotator" class="hero-welcome-rotator" onclick="App.cycleWelcomeMessage()" title="Tap for next thought">' +
           '<span id="welcome-rotator-text" class="hero-welcome-text"></span>' +
           '<span style="font-size:0.72rem;opacity:0.75;white-space:nowrap;">Tap ↻</span>' +
@@ -1506,12 +1518,15 @@
         ? renderJourneyConstellation(payload.journeyConstellation)
         : '';
 
-      var html = '<div class="home-hero-grid">' + heroCardHtml + constellationHtml + '</div>' +
-        renderProactiveSpotlight(payload.proactiveAlerts);
-
-      html += renderLivingStoryCard(payload);
+      var html = '<div class="family-chapter-label">✦ TODAY, TOGETHER</div>' + heroCardHtml + renderProactiveSpotlight(payload.proactiveAlerts);
       if (payload.actionQueue && payload.actionQueue.length > 0) {
         html += renderActionQueue(payload.actionQueue);
+      }
+      html += renderLivingStoryCard(payload);
+      html += '<div class="family-chapter-label">✦ OUR GROWING WORLD</div>' + constellationHtml;
+      html += renderFourPillarSpectrum(payload);
+      if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() !== 'false') {
+        html += renderHomePhilosophyStrip(payload);
       }
 
       if (payload.domainInsights && payload.domainInsights.length > 0) {
@@ -1562,8 +1577,8 @@
     // ========================================================================
     function getContextPromptsForScreen(screenKey) {
       var k = String(screenKey || 'HOME').toUpperCase();
-      if (k === 'CARE') return ['Prepare for the next vaccine or checkup', 'Interpret latest WHO weight & length growth'];
-      if (k === 'FUTURE') return ['Should we prioritize SSY or Mutual Fund first?', 'How does our Step-Up SIP handle inflation?'];
+      if (k === 'CARE') return ['List recorded upcoming care appointments', 'Help me prepare questions for the pediatrician'];
+      if (k === 'FUTURE') return ['Summarize recorded contributions and planned amounts', 'Explain the assumptions in our education forecast'];
       if (k === 'EXPLORE') return ['Suggest a 5-minute joyful sensory play idea today', 'How should we balance language & screen-free habits?'];
       if (k === 'JOURNAL') return ['Help turn today\'s quiet routine into a meaningful memory', 'Celebrate recent small wins in our family book'];
       if (k === 'ROADMAP') return ['What matters most between Birth and Year 1?', 'Connect today\'s habits to Age 18 independence'];
@@ -1670,7 +1685,8 @@
       var tabs = [
         { key: 'app', label: '🎨 App & Visuals' },
         { key: 'profile', label: '👶 Child & Plan' },
-        { key: 'domains', label: '✦ Domains & AI' }
+        { key: 'domains', label: '✦ Domains & AI' },
+        { key: 'guide', label: '✦ Family Guide' }
       ];
       var tabEl = document.getElementById('settings-tabs');
       if (tabEl) {
@@ -1682,7 +1698,21 @@
       if (!body) return;
       if (state.settingsTab === 'app') body.innerHTML = renderSettingsAppView(sp);
       else if (state.settingsTab === 'profile') body.innerHTML = renderSettingsProfileView(sp);
+      else if (state.settingsTab === 'guide') body.innerHTML = renderFamilyGuide();
       else body.innerHTML = renderSettingsDomainsView(sp);
+    }
+
+    function renderFamilyGuide() {
+      var descriptions = { HOME: 'See what matters today and the next recorded actions.', CARE: 'Review care records and prepare for appointments.', EXPLORE: 'Discover gentle, age-appropriate activities.', FUTURE: 'Review plans and actual contributions.', JOURNAL: 'Revisit saved memories and family reflections.', ROADMAP: 'Explore flexible chapters, not deadlines.' };
+      var cards = state.screens.map(function(screen) {
+        return '<div class="item-row"><div class="item-main">' + escapeHtml(screen.displayName) + '</div><div class="item-sub">' + escapeHtml(descriptions[String(screen.key).toUpperCase()] || 'Open this configured family view.') + '</div></div>';
+      }).join('');
+      var prompts = getContextPromptsForScreen(state.activeScreen).map(function(q) {
+        return '<div class="item-row"><div class="item-sub">' + escapeHtml(q) + '</div></div>';
+      }).join('');
+      return '<div class="card"><div class="card-title">A little guide to your world</div><p class="item-sub">Record what matters, revisit it with love, and prepare without pressure. Use the + button for configured entry forms.</p>' + cards + '</div>' +
+        '<div class="card"><div class="card-title">Things to ask Lumi</div><p class="item-sub">Try these from the current screen. AI is optional; never use it for diagnosis or to rank a child.</p>' + prompts +
+        '<button type="button" class="btn-secondary" onclick="App.closeSettings();App.openContextualLumi()">Open Lumi</button></div>';
     }
 
     function onSelectDomainEdit(domainKey) {
@@ -1799,7 +1829,7 @@
           AMBIENT_SKY_ENABLED: String(fd.get('AMBIENT_SKY_ENABLED') || 'TRUE'),
           HIDE_PERSONAL_DATA: String(fd.get('HIDE_PERSONAL_DATA') || 'FALSE'),
           COMPANION_ENABLED: String(fd.get('COMPANION_ENABLED') || 'TRUE'),
-          AI_ENABLED: String(fd.get('AI_ENABLED') || 'TRUE'),
+          AI_ENABLED: String(fd.get('AI_ENABLED') || 'FALSE'),
           LITTLE_WINS_ENABLED: String(fd.get('LITTLE_WINS_ENABLED') || 'TRUE'),
           DAILY_QUOTE_ENDPOINT: String(fd.get('DAILY_QUOTE_ENDPOINT') || 'slok').trim(),
           WELCOME_MESSAGES: rawWelcome || DEFAULT_WELCOME_MESSAGES.join('|')
