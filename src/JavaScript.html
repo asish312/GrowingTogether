@@ -174,6 +174,18 @@
       });
     }
 
+    function resetDeviceAppearance() {
+      [STORAGE_KEYS.THEME, STORAGE_KEYS.SKY_MOTION, STORAGE_KEYS.GALAXY_PROFILE, STORAGE_KEYS.GALAXY_POINTER, STORAGE_KEYS.GALAXY_METEORS].forEach(function(k) {
+        try { window.localStorage.removeItem(k); } catch(e) {}
+      });
+      state.theme = String(state.settings.DEFAULT_THEME || 'dark').toLowerCase() === 'light' ? 'light' : 'dark';
+      state.ambientSkyEnabled = String(state.settings.AMBIENT_SKY_ENABLED || 'true').toLowerCase() !== 'false';
+      state.galaxyProfile = 'balanced'; state.galaxyPointer = true; state.galaxyMeteors = true;
+      applyTheme(state.theme); updateSkyButton();
+      if (SKY_CONTROLLER) SKY_CONTROLLER.sync();
+      renderSettingsTab('app');
+    }
+
     function setGalaxyPreference(key, value) {
       if (key === 'profile') {
         state.galaxyProfile = GTGalaxy.normalizeProfile(value);
@@ -238,6 +250,9 @@
         state.theme = configuredTheme === 'light' ? 'light' : 'dark';
       }
       state.privacyMode = String(state.settings.HIDE_PERSONAL_DATA || '').toLowerCase() === 'true';
+      if (typeof readStorage(STORAGE_KEYS.SKY_MOTION, null) !== 'boolean') {
+        state.ambientSkyEnabled = String(state.settings.AMBIENT_SKY_ENABLED || 'true').toLowerCase() !== 'false';
+      }
 
       applyTheme(state.theme);
       updatePrivacyButton();
@@ -407,6 +422,10 @@
       writeStorage(STORAGE_KEYS.SKY_MOTION, state.ambientSkyEnabled);
       updateSkyButton();
       if (SKY_CONTROLLER) SKY_CONTROLLER.sync();
+      if (!document.getElementById('settings-backdrop').classList.contains('hidden') && state.settingsTab === 'app') {
+        var motionBtn = document.getElementById('device-motion-btn');
+        if (motionBtn) { motionBtn.textContent = state.ambientSkyEnabled ? 'Pause live motion' : 'Resume live motion'; motionBtn.setAttribute('aria-pressed', String(state.ambientSkyEnabled)); }
+      }
     }
 
     function updatePrivacyButton() {
@@ -1457,7 +1476,7 @@
     function openContextualLumi(prefillQuestion, chartLabel) {
       if (chartLabel !== undefined) state.activeChartContext = String(chartLabel || '');
       openCompanion('story');
-      if (prefillQuestion) {
+      if (prefillQuestion && !document.getElementById('companion-backdrop').classList.contains('hidden')) {
         setTimeout(function() {
           var inp = document.getElementById('lumi-question-input');
           if (inp) {
@@ -1573,11 +1592,11 @@
       var welcomeLines = String(s.WELCOME_MESSAGES || DEFAULT_WELCOME_MESSAGES.join('|')).split('|').map(function(x) { return x.trim(); }).filter(Boolean).join('\n');
 
       return '<div class="card"><div class="card-title">This device</div><div class="item-sub">Use these controls without changing shared workbook defaults.</div>' +
-        '<div class="toolbar" style="margin-top:10px;margin-bottom:0;"><button type="button" class="inline-edit-btn" onclick="App.toggleTheme()">Switch light / dark</button><button type="button" class="inline-edit-btn" onclick="App.toggleAmbientSky()">Toggle live motion</button></div>' +
+        '<div class="toolbar" style="margin-top:10px;margin-bottom:0;"><button type="button" class="inline-edit-btn" onclick="App.toggleTheme()">Switch light / dark</button><button id="device-motion-btn" type="button" class="inline-edit-btn" aria-pressed="' + String(state.ambientSkyEnabled) + '" onclick="App.toggleAmbientSky()">' + (state.ambientSkyEnabled ? 'Pause live motion' : 'Resume live motion') + '</button></div>' +
         '<div class="form-group"><label class="form-label" for="galaxy-profile">Galaxy atmosphere</label><select id="galaxy-profile" class="form-control" onchange="App.setGalaxyPreference(\'profile\',this.value)">' +
           ['quiet','balanced','immersive'].map(function(p) { return '<option value="' + p + '"' + (state.galaxyProfile === p ? ' selected' : '') + '>' + p.charAt(0).toUpperCase() + p.slice(1) + '</option>'; }).join('') + '</select></div>' +
         '<label class="galaxy-setting"><input type="checkbox"' + (state.galaxyPointer ? ' checked' : '') + ' onchange="App.setGalaxyPreference(\'pointer\',this.checked)"> Mouse-responsive depth</label>' +
-        '<label class="galaxy-setting"><input type="checkbox"' + (state.galaxyMeteors ? ' checked' : '') + ' onchange="App.setGalaxyPreference(\'meteors\',this.checked)"> Shooting stars</label></div>' +
+        '<label class="galaxy-setting"><input type="checkbox"' + (state.galaxyMeteors ? ' checked' : '') + ' onchange="App.setGalaxyPreference(\'meteors\',this.checked)"> Shooting stars</label><button type="button" class="btn-secondary" onclick="App.resetDeviceAppearance()">Reset device appearance to defaults</button></div>' +
         '<form onsubmit="event.preventDefault(); App.submitDynamicSettings(\'app\', this);">' +
         '<div class="analytics-charts-grid" style="margin-bottom:10px;gap:10px;">' +
           '<div class="form-group"><label class="form-label">App Title</label><input class="form-control" name="APP_NAME" value="' + escapeHtml(s.APP_NAME || 'Growing Together') + '" required></div>' +
@@ -1714,8 +1733,10 @@
             state.settingsPayload = res.data.settingsPayload || null;
             if (state.settingsPayload && state.settingsPayload.settings) {
               state.settings = state.settingsPayload.settings;
-              state.theme = String(state.settings.DEFAULT_THEME || state.theme).toLowerCase() === 'light' ? 'light' : 'dark';
-              state.ambientSkyEnabled = String(state.settings.AMBIENT_SKY_ENABLED || '').toUpperCase() !== 'FALSE';
+              var localTheme = readStorage(STORAGE_KEYS.THEME, null);
+              state.theme = localTheme === 'dark' || localTheme === 'light' ? localTheme : (String(state.settings.DEFAULT_THEME || 'dark').toLowerCase() === 'light' ? 'light' : 'dark');
+              var localMotion = readStorage(STORAGE_KEYS.SKY_MOTION, null);
+              state.ambientSkyEnabled = typeof localMotion === 'boolean' ? localMotion : String(state.settings.AMBIENT_SKY_ENABLED || 'true').toLowerCase() !== 'false';
               state.privacyMode = String(state.settings.HIDE_PERSONAL_DATA || '').toUpperCase() === 'TRUE';
               applyTheme(state.theme);
               updatePrivacyButton();
@@ -1784,8 +1805,8 @@
           '<div class="item-sub">' + escapeHtml(r.text) + '</div></div>';
       }).join('');
 
-      var aiBadge = state.aiStatus && state.aiStatus.configured
-        ? '<span class="badge badge-success">Stage 2 Gemini Active</span>'
+      var aiBadge = state.aiStatus && state.aiStatus.configured && state.aiStatus.enabled
+        ? '<span class="badge badge-success">AI configured and enabled</span>'
         : '<span class="badge badge-neutral">Stage 1 Offline Story</span>';
 
       var briefHtml = state.advisorBrief
@@ -3022,6 +3043,7 @@
       toggleTheme: toggleTheme,
       toggleAmbientSky: toggleAmbientSky,
       setGalaxyPreference: setGalaxyPreference,
+      resetDeviceAppearance: resetDeviceAppearance,
       togglePrivacy: togglePrivacy,
       cycleWelcomeMessage: cycleWelcomeMessage,
       toggleTodayPriority: toggleTodayPriority,

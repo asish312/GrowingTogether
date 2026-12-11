@@ -6,28 +6,40 @@ A Journey of Care, Discovery & Possibilities.
 
 - FINORA supplies responsive geometry and interaction conventions, not financial styling or business logic.
 - The child's journey is the narrative; care actions and verified records come before decoration.
-- Keep the current workbook schema, dynamic screen registry, formula protection, access checks and opt-in AI intact.
+- Keep the workbook schema, screen registry, formula protection, access checks and opt-in AI intact.
 - No child rankings, medical interpretation by AI, invented memories, or guilt-inducing streaks.
 - Motion must be optional and must not delay meaningful content.
 
-## Phase 1 — Responsive foundation (this change)
+## Phase 1 — Responsive foundation (implemented)
 
-1024px desktop breakpoint, 236px/74px desktop sidebar, safe-area mobile navigation that accommodates dynamic screen counts, shared Quick Add / Lumi dock, theme-aware layout, modal scroll containment, active navigation semantics, stale-response protection, and home greeting / action priority. Existing settings and sheet contracts are preserved.
+1024px desktop breakpoint, 236px/74px desktop sidebar, safe-area mobile navigation, shared Quick Add / Lumi dock, compact theme-aware layout, modal scroll containment, active navigation semantics and stale-response protection.
 
-Release gate: npm test, npm run validate; actual portrait widths 320, 360, 390, 430; tablet 768/1023; desktop 1024/1440. Verify long configured labels, both themes, motion off, no Quick Add forms, companion off, keyboard, touch, rapid navigation, cold fetch, refresh, save and dialogs on deployed Apps Script. No production deployment is implied by a Git commit.
+## Phase 2 — Story-first family universe (implemented)
 
-## Phase 2 — Story-first family universe (proposed)
+Home prioritizes greeting, recorded care alerts, actions, living story, constellation and supporting views. Journal Memory Sky uses only the bounded recent chronicle records of kind Memory, and is hidden in privacy mode. The Family Guide lives in Settings and describes the configured views, forms and contextual Lumi prompts. Initial screen is returned without waiting for all screen payloads; remaining screens are prefetched. No new workbook columns or formulas.
 
-Home in this order: Today together (age-aware greeting without private data exposure), needs attention, next meaningful actions, a recorded memory, the living constellation, then supporting analytics. Care: upcoming appointments and logged growth, no medical diagnosis. Explore: age-appropriate invitations, never achievement pressure. Future: distinguish planned and actual contributions and clearly label forecasts. Journal: a chronological memory book, not a performance score. Roadmap: flexible chapters, not deadlines. Use existing configured sources and explicit empty/unknown states.
+## Phase 3 — Living Galaxy (implemented)
 
-## Phase 3 — Magic with purpose (proposed)
+A dedicated Galaxy.html module renders a cached spiral nebula, depth-based moving particles, light trails, sparse shooting stars and a small mouse gravity ripple. All effects are decorative and independent of private data. It has one animation loop, passive mouse-only pointer input, limited device-pixel ratio and a 2.4M canvas pixel budget, capped particle counts, cached low-resolution texture, adaptive quality and visibility/reduced-motion gates. Light mode uses a static sky. Memory stars and Lumi use CSS micro-motion, not additional canvas loops. No third-party graphics dependency.
 
-One little guiding star, Lumi, next to Quick Add. Slow ambient movement; constellation lights only for real recorded moments; a brief save acknowledgment; static equivalent when motion disabled. No artificial loading delay. Quiet night mode and warm daylight. Keep canvas paused for background tabs and reduced motion. Respect current data provenance, privacy and offline AI fallback.
+### Device settings
 
-## Phase 4 — Configurable practical guidance (proposed)
+Settings → App & Visuals → This device:
+- Quiet / Balanced / Immersive: 22/26/30 target FPS and adaptive quality; lower mobile particle counts.
+- Mouse-responsive depth and shooting stars independently toggleable.
+- Master live motion pauses the galaxy and suppresses cosmetic CSS animation.
+- Reset device appearance removes local overrides, not workbook settings.
 
-Consolidate appearance, motion, companion, privacy, AI consent/provider, family profile and domain settings in the existing settings studio. Add a self-service guide with age/context-aware example prompts and clear limits. Make new presentation controls backwards-compatible and validated; no new spreadsheet columns unless explicitly necessary and documented. No child records sent externally without existing explicit consent and allowlists.
+Shared defaults remain in APP CONFIG (DEFAULT_THEME, AMBIENT_SKY_ENABLED, COMPANION_ENABLED, AI settings); local appearance overrides are browser-specific. AI remains optional and external processing must pass existing backend consent gates.
 
-## Acceptance
+## Phase 4 — Release verification
 
-A parent holding a child can log a configured care event or memory with one hand, reach essential information in seconds, switch screens without stale content, and disable all nonessential motion. A family can use the product with AI disabled. No silent data migrations, changed formulas, or newly collected personal information.
+Static and lifecycle tests cover syntax, responsive contracts, memory data, progressive loading and renderer lifecycle. The browser smoke suite exercises the mocked HtmlService shell at 320/390/768/1024/1440px, both themes and the motion setting; it cannot validate actual Google Apps Script data, device GPU/battery or deployment permissions.
+
+Required manual release checks: real iOS Safari and desktop browser; portrait and landscape, long configured labels, keyboard/touch, no quick forms, companion off, rapid navigation, refresh/save and actual workbook privacy/AI behavior. A Git commit does not deploy Apps Script. Deploy a test version and inspect on actual devices before promoting.
+
+## Follow-up improvements
+
+- Add full-history Memory Sky filtering and archival only when a validated data contract supports it; no fabricated records.
+- Improve keyboard modal focus management and test app navigation with screen readers.
+- Measure first-content latency, frame pacing, and battery on actual devices before tuning defaults.

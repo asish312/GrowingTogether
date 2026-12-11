@@ -12,6 +12,10 @@ The shell follows FINORA's desktop/mobile geometry (1024px breakpoint, 236px/74p
 
 See [Family Universe experience roadmap](docs/FAMILY_UNIVERSE_EXPERIENCE.md) for the design direction and release gates.
 
+## The Living Galaxy
+
+A reusable Canvas 2D engine creates a moving spiral galaxy, depth particles, light trails, shooting stars, and mouse-responsive depth. Choose Quiet, Balanced or Immersive in Settings → App & Visuals. Mouse effects, meteors and master motion can be switched off. The renderer pauses when hidden or reduced motion is requested. Journal's Memory Sky uses actual recent saved moments, not simulated milestones. Read the [Family Universe experience roadmap](docs/FAMILY_UNIVERSE_EXPERIENCE.md) for configuration and acceptance gates.
+
 ## Key Capabilities
 
 - **Midnight Blue Living Sky & Frosted Daylight**: Dark mode uses adaptive twinkling stars, subtle aurora and frosted cards; light mode uses a warm ivory, sage and gold aesthetic. Motion pauses for hidden tabs, light mode, or reduced-motion preferences.

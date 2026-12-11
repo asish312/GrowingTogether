@@ -1845,5 +1845,8 @@
   .galaxy-setting { display:flex; align-items:center; gap:10px; min-height:44px; font-size:.85rem; cursor:pointer; }
   .galaxy-setting input { width:18px; height:18px; accent-color:var(--gold); }
   #livingSkyCanvas { width:100%; height:100%; }
+  /* Keep the cosmic canvas decorative; content retains contrast and touch geometry. */
+  [data-theme="dark"] .hero-card { background:linear-gradient(140deg,rgba(12,28,60,.80),rgba(19,41,82,.65)); }
+  .memory-star summary:focus-visible { outline:2px solid var(--gold); outline-offset:-2px; border-radius:12px; }
   .hidden { display: none !important; }
 </style>
