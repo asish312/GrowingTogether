@@ -735,10 +735,7 @@
         if (screenKeyUpper === 'EXPLORE' && payload.ageFocusStream) {
           html += renderExploreAgeFocus(payload.ageFocusStream);
         }
-        html += renderFourPillarSpectrum(payload);
-      html += renderHomePhilosophyStrip(payload);
-
-      if (payload.domainInsights && payload.domainInsights.length > 0) {
+        if (payload.domainInsights && payload.domainInsights.length > 0) {
           html += renderDomainInsights(payload.domainInsights, false);
         }
         if (payload.analytics) {
@@ -1035,6 +1032,9 @@
           '</div>' +
         '</div>' +
       '</div>';
+
+      html += renderFourPillarSpectrum(payload);
+      html += renderHomePhilosophyStrip(payload);
 
       if (payload.domainInsights && payload.domainInsights.length > 0) {
         html += renderDomainInsights(payload.domainInsights, true);
@@ -1623,7 +1623,7 @@
     }
 
     function openCompanion(tabKey) {
-      if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() === 'false') return;
+      if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() === 'false') { showToast('info', 'Lumi is off', 'Enable the companion in Settings to use it.'); return; }
       state.companionTab = tabKey || 'story';
       document.getElementById('companion-backdrop').classList.remove('hidden');
       renderCompanionTab(state.companionTab);
@@ -1699,7 +1699,9 @@
       };
       var welcomeLines = String(s.WELCOME_MESSAGES || DEFAULT_WELCOME_MESSAGES.join('|')).split('|').map(function(x) { return x.trim(); }).filter(Boolean).join('\n');
 
-      return '<form onsubmit="event.preventDefault(); App.submitDynamicSettings(\'app\', this);">' +
+      return '<div class="card"><div class="card-title">This device</div><div class="item-sub">Use these controls without changing shared workbook defaults.</div>' +
+        '<div class="toolbar" style="margin-top:10px;margin-bottom:0;"><button type="button" class="inline-edit-btn" onclick="App.toggleTheme()">Switch light / dark</button><button type="button" class="inline-edit-btn" onclick="App.toggleAmbientSky()">Toggle live motion</button></div></div>' +
+        '<form onsubmit="event.preventDefault(); App.submitDynamicSettings(\'app\', this);">' +
         '<div class="analytics-charts-grid" style="margin-bottom:10px;gap:10px;">' +
           '<div class="form-group"><label class="form-label">App Title</label><input class="form-control" name="APP_NAME" value="' + escapeHtml(s.APP_NAME || 'Growing Together') + '" required></div>' +
           '<div class="form-group"><label class="form-label">App Subtitle</label><input class="form-control" name="APP_SUBTITLE" value="' + escapeHtml(s.APP_SUBTITLE || '') + '"></div>' +
@@ -1711,7 +1713,7 @@
           '<div class="form-group"><label class="form-label">Living Sky Animation</label><select class="form-control" name="AMBIENT_SKY_ENABLED">' + boolOpt(s.AMBIENT_SKY_ENABLED, true) + '</select></div>' +
           '<div class="form-group"><label class="form-label">Hide Personal Data Default</label><select class="form-control" name="HIDE_PERSONAL_DATA">' + boolOpt(s.HIDE_PERSONAL_DATA, false) + '</select></div>' +
           '<div class="form-group"><label class="form-label">Stage 1 Living Companion (Lumi)</label><select class="form-control" name="COMPANION_ENABLED">' + boolOpt(s.COMPANION_ENABLED, true) + '</select></div>' +
-          '<div class="form-group"><label class="form-label">Stage 2 Gemini AI Enabled</label><select class="form-control" name="AI_ENABLED">' + boolOpt(s.AI_ENABLED, true) + '</select></div>' +
+          '<div class="form-group"><label class="form-label">Stage 2 Gemini AI Enabled</label><select class="form-control" name="AI_ENABLED">' + boolOpt(s.AI_ENABLED, false) + '</select></div>' +
           '<div class="form-group"><label class="form-label">Little Wins Jar Card</label><select class="form-control" name="LITTLE_WINS_ENABLED">' + boolOpt(s.LITTLE_WINS_ENABLED, true) + '</select></div>' +
           '<div class="form-group"><label class="form-label">Daily Gita Verse Path</label><input class="form-control" name="DAILY_QUOTE_ENDPOINT" value="' + escapeHtml(s.DAILY_QUOTE_ENDPOINT || 'slok') + '"></div>' +
         '</div>' +
