@@ -9,6 +9,9 @@
     var STORAGE_KEYS = {
       THEME: 'gt_theme_v2',
       SKY_MOTION: 'gt_sky_motion_v2',
+      GALAXY_PROFILE: 'gt_galaxy_profile_v1',
+      GALAXY_POINTER: 'gt_galaxy_pointer_v1',
+      GALAXY_METEORS: 'gt_galaxy_meteors_v1',
       PRIORITIES: 'gt_daily_priorities_v2',
       BATCH_TASKS: 'gt_batch_tasks_v2',
       THUMBS_UP_JAR: 'gt_thumbs_up_jar_v2',
@@ -38,6 +41,7 @@
       groupBy: '',
       theme: (bootCfg.defaultTheme === 'light' ? 'light' : 'dark'),
       ambientSkyEnabled: bootCfg.ambientSkyEnabled !== false,
+      galaxyProfile: 'balanced', galaxyPointer: true, galaxyMeteors: true,
       privacyMode: false,
       clockTimer: null,
       welcomeTimer: null,
@@ -162,190 +166,26 @@
     // ========================================================================
     var SKY_CONTROLLER = null;
     function initLivingSkyCanvas() {
-      if (SKY_CONTROLLER) {
-        SKY_CONTROLLER.sync();
-        return;
-      }
-      var canvas = document.getElementById('livingSkyCanvas');
-      if (!canvas || !canvas.getContext) return;
-      var ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      var COLORS = ['#FDE68A', '#6EE7B7', '#93C5FD', '#C4B5FD', '#F3F6FC'];
-      var w = window.innerWidth;
-      var h = window.innerHeight;
-      var dpr = 1;
-      var stars = [];
-      var auroras = [];
-      var rafId = null;
-      var lastDraw = 0;
-      var targetIntervalMs = 38; // ~26 FPS baseline
-      var slowFrames = 0;
-
-      function seedScene() {
-        var isMobile = window.innerWidth < 768;
-        var count = isMobile ? 18 : 34;
-        stars = [];
-        for (var i = 0; i < count; i++) {
-          stars.push({
-            x: Math.random() * w,
-            y: Math.random() * h,
-            vx: (Math.random() - 0.5) * 0.10,
-            vy: -0.03 - Math.random() * 0.08,
-            r: 0.75 + Math.random() * 1.45,
-            isDiamond: i % 6 === 0,
-            phase: Math.random() * Math.PI * 2,
-            twinkle: 0.55 + Math.random() * 0.9,
-            color: COLORS[i % COLORS.length]
-          });
-        }
-        auroras = [
-          { xRatio: 0.25, yRatio: 0.22, rRatio: 0.36, speed: 0.14, phase: 0.4, color: 'rgba(42, 108, 212, 0.14)' },
-          { xRatio: 0.72, yRatio: 0.30, rRatio: 0.42, speed: 0.11, phase: 2.1, color: 'rgba(104, 82, 198, 0.12)' },
-          { xRatio: 0.50, yRatio: 0.78, rRatio: 0.38, speed: 0.13, phase: 4.0, color: 'rgba(44, 196, 174, 0.08)' }
-        ];
-      }
-
-      function resize() {
-        w = window.innerWidth;
-        h = window.innerHeight;
-        dpr = Math.min(window.innerWidth < 768 ? 1.25 : 1.5, window.devicePixelRatio || 1);
-        canvas.width = Math.max(1, Math.round(w * dpr));
-        canvas.height = Math.max(1, Math.round(h * dpr));
-        if (!stars.length) seedScene();
-      }
-
-      function canRun() {
-        return state.theme === 'dark' &&
-          state.ambientSkyEnabled &&
-          !prefersReducedMotion() &&
-          document.visibilityState !== 'hidden';
-      }
-
-      function drawDiamondStar(x, y, size) {
-        ctx.beginPath();
-        ctx.moveTo(x, y - size * 2.2);
-        ctx.lineTo(x + size * 0.55, y - size * 0.55);
-        ctx.lineTo(x + size * 2.2, y);
-        ctx.lineTo(x + size * 0.55, y + size * 0.55);
-        ctx.lineTo(x, y + size * 2.2);
-        ctx.lineTo(x - size * 0.55, y + size * 0.55);
-        ctx.lineTo(x - size * 2.2, y);
-        ctx.lineTo(x - size * 0.55, y - size * 0.55);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      function drawFrame(ts) {
-        rafId = null;
-        if (!canRun()) {
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          return;
-        }
-        if (lastDraw && (ts - lastDraw) < targetIntervalMs) {
-          rafId = requestAnimationFrame(drawFrame);
-          return;
-        }
-        var frameStart = performance.now ? performance.now() : ts;
-        lastDraw = ts;
-
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, w, h);
-
-        var tSec = ts * 0.001;
-
-        // Soft radial cosmic nebulae (no rectangular seams)
-        for (var a = 0; a < auroras.length; a++) {
-          var au = auroras[a];
-          var gx = w * au.xRatio + Math.sin(tSec * au.speed + au.phase) * 32;
-          var gy = h * au.yRatio + Math.cos(tSec * au.speed * 0.8 + au.phase) * 18;
-          var rad = Math.max(w, h) * au.rRatio;
-          var grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, rad);
-          grad.addColorStop(0, au.color);
-          grad.addColorStop(0.55, au.color.replace(/[\d.]+\)$/, '0.03)'));
-          grad.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(gx, gy, rad, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // Occasional delicate constellation links (max 6 lines)
-        var linesDrawn = 0;
-        var maxDist = window.innerWidth < 768 ? 105 : 135;
-        ctx.lineWidth = 0.7;
-        for (var i = 0; i < stars.length && linesDrawn < 6; i += 2) {
-          for (var j = i + 1; j < stars.length && linesDrawn < 6; j += 3) {
-            var dx = stars[i].x - stars[j].x;
-            var dy = stars[i].y - stars[j].y;
-            var dist = Math.sqrt(dx * dx + dy * dy);
-            if (dist < maxDist) {
-              ctx.strokeStyle = 'rgba(147, 197, 253, ' + ((1 - dist / maxDist) * 0.14).toFixed(3) + ')';
-              ctx.beginPath();
-              ctx.moveTo(stars[i].x, stars[i].y);
-              ctx.lineTo(stars[j].x, stars[j].y);
-              ctx.stroke();
-              linesDrawn++;
-            }
-          }
-        }
-
-        // Sparse twinkling stars
-        for (var k = 0; k < stars.length; k++) {
-          var s = stars[k];
-          s.x += s.vx;
-          s.y += s.vy;
-          if (s.y < -10) { s.y = h + 10; s.x = Math.random() * w; }
-          if (s.x < -10) s.x = w + 10;
-          if (s.x > w + 10) s.x = -10;
-
-          var alpha = 0.18 + (0.5 + 0.5 * Math.sin(tSec * s.twinkle + s.phase)) * 0.42;
-          ctx.fillStyle = s.color;
-          ctx.globalAlpha = alpha * 0.24;
-          ctx.beginPath();
-          ctx.arc(s.x, s.y, s.r * 2.6, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.globalAlpha = alpha;
-          if (s.isDiamond) {
-            drawDiamondStar(s.x, s.y, s.r * 1.15);
-          } else {
-            ctx.beginPath();
-            ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-        ctx.globalAlpha = 1;
-
-        var elapsed = (performance.now ? performance.now() : ts) - frameStart;
-        if (elapsed > 14) {
-          slowFrames++;
-          if (slowFrames >= 3) targetIntervalMs = 46; // Adaptive step-down to ~22 FPS on slower devices
-        }
-
-        rafId = requestAnimationFrame(drawFrame);
-      }
-
-      function sync() {
-        resize();
-        if (canRun()) {
-          if (!rafId) rafId = requestAnimationFrame(drawFrame);
-        } else if (rafId) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-        }
-      }
-
-      document.addEventListener('visibilitychange', sync);
-      var rTimer = null;
-      window.addEventListener('resize', function() {
-        clearTimeout(rTimer);
-        rTimer = setTimeout(function() { resize(); seedScene(); }, 220);
+      if (SKY_CONTROLLER) { SKY_CONTROLLER.sync(); return; }
+      if (typeof GTGalaxy === 'undefined') return;
+      SKY_CONTROLLER = GTGalaxy.create(document.getElementById('livingSkyCanvas'), function() {
+        return { theme: state.theme, enabled: state.ambientSkyEnabled,
+          profile: state.galaxyProfile, pointer: state.galaxyPointer, meteors: state.galaxyMeteors };
       });
+    }
 
-      SKY_CONTROLLER = { sync: sync };
-      sync();
+    function setGalaxyPreference(key, value) {
+      if (key === 'profile') {
+        state.galaxyProfile = GTGalaxy.normalizeProfile(value);
+        writeStorage(STORAGE_KEYS.GALAXY_PROFILE, state.galaxyProfile);
+      } else if (key === 'pointer') {
+        state.galaxyPointer = value === true;
+        writeStorage(STORAGE_KEYS.GALAXY_POINTER, state.galaxyPointer);
+      } else if (key === 'meteors') {
+        state.galaxyMeteors = value === true;
+        writeStorage(STORAGE_KEYS.GALAXY_METEORS, state.galaxyMeteors);
+      }
+      if (SKY_CONTROLLER) SKY_CONTROLLER.sync();
     }
 
     function init() {
@@ -353,6 +193,9 @@
       if (savedTheme === 'light' || savedTheme === 'dark') {
         state.theme = savedTheme;
       }
+      state.galaxyProfile = GTGalaxy.normalizeProfile(readStorage(STORAGE_KEYS.GALAXY_PROFILE, 'balanced'));
+      state.galaxyPointer = readStorage(STORAGE_KEYS.GALAXY_POINTER, true) !== false;
+      state.galaxyMeteors = readStorage(STORAGE_KEYS.GALAXY_METEORS, true) !== false;
       var savedSky = readStorage(STORAGE_KEYS.SKY_MOTION, null);
       if (typeof savedSky === 'boolean') {
         state.ambientSkyEnabled = savedSky;
@@ -1181,7 +1024,7 @@
 
     function celebrateSparkle(title, msg) {
       showToast('ok', title || '👍 Added to Thumbs-Up Jar', msg || 'Small consistent wins build quiet confidence.', 3400);
-      if (prefersReducedMotion()) return;
+      if (prefersReducedMotion() || !state.ambientSkyEnabled) return;
       var icons = ['✦', '🌟', '💛', '✨'];
       for (var i = 0; i < 6; i++) {
         var sp = document.createElement('span');
@@ -1730,7 +1573,11 @@
       var welcomeLines = String(s.WELCOME_MESSAGES || DEFAULT_WELCOME_MESSAGES.join('|')).split('|').map(function(x) { return x.trim(); }).filter(Boolean).join('\n');
 
       return '<div class="card"><div class="card-title">This device</div><div class="item-sub">Use these controls without changing shared workbook defaults.</div>' +
-        '<div class="toolbar" style="margin-top:10px;margin-bottom:0;"><button type="button" class="inline-edit-btn" onclick="App.toggleTheme()">Switch light / dark</button><button type="button" class="inline-edit-btn" onclick="App.toggleAmbientSky()">Toggle live motion</button></div></div>' +
+        '<div class="toolbar" style="margin-top:10px;margin-bottom:0;"><button type="button" class="inline-edit-btn" onclick="App.toggleTheme()">Switch light / dark</button><button type="button" class="inline-edit-btn" onclick="App.toggleAmbientSky()">Toggle live motion</button></div>' +
+        '<div class="form-group"><label class="form-label" for="galaxy-profile">Galaxy atmosphere</label><select id="galaxy-profile" class="form-control" onchange="App.setGalaxyPreference(\'profile\',this.value)">' +
+          ['quiet','balanced','immersive'].map(function(p) { return '<option value="' + p + '"' + (state.galaxyProfile === p ? ' selected' : '') + '>' + p.charAt(0).toUpperCase() + p.slice(1) + '</option>'; }).join('') + '</select></div>' +
+        '<label class="galaxy-setting"><input type="checkbox"' + (state.galaxyPointer ? ' checked' : '') + ' onchange="App.setGalaxyPreference(\'pointer\',this.checked)"> Mouse-responsive depth</label>' +
+        '<label class="galaxy-setting"><input type="checkbox"' + (state.galaxyMeteors ? ' checked' : '') + ' onchange="App.setGalaxyPreference(\'meteors\',this.checked)"> Shooting stars</label></div>' +
         '<form onsubmit="event.preventDefault(); App.submitDynamicSettings(\'app\', this);">' +
         '<div class="analytics-charts-grid" style="margin-bottom:10px;gap:10px;">' +
           '<div class="form-group"><label class="form-label">App Title</label><input class="form-control" name="APP_NAME" value="' + escapeHtml(s.APP_NAME || 'Growing Together') + '" required></div>' +
@@ -3174,6 +3021,7 @@
       selectConstellationNode: selectConstellationNode,
       toggleTheme: toggleTheme,
       toggleAmbientSky: toggleAmbientSky,
+      setGalaxyPreference: setGalaxyPreference,
       togglePrivacy: togglePrivacy,
       cycleWelcomeMessage: cycleWelcomeMessage,
       toggleTodayPriority: toggleTodayPriority,

@@ -44,13 +44,15 @@ function testSyntaxAndScriptlets() {
   const indexHtml = read('src/Index.html');
   const scriptletRe = /<\?(!?=)?([\s\S]*?)\?>/g;
   const matchedTags = [...indexHtml.matchAll(scriptletRe)];
-  assert.strictEqual(matchedTags.length, 4, 'Expected exactly 4 Apps Script template scriptlets in src/Index.html');
+  assert.strictEqual(matchedTags.length, 5, 'Expected exactly 5 Apps Script template scriptlets in src/Index.html');
   for (const m of matchedTags) {
     new vm.Script('(' + m[2].trim().replace(/;+$/, '') + ')', { filename: 'src/Index.html#scriptlet' });
   }
   const stripped = indexHtml.replace(scriptletRe, '');
   assert.ok(!stripped.includes('<?') && !stripped.includes('?>'), 'Stray <? / ?> template token in src/Index.html');
 
+  const galaxyHtml = read('src/Galaxy.html');
+  new vm.Script(extractInlineScript(galaxyHtml), { filename: 'src/Galaxy.html' });
   const jsHtml = read('src/JavaScript.html');
   const jsBody = extractInlineScript(jsHtml);
   assert.ok(jsBody.length > 5000, 'Expected main client script inside src/JavaScript.html');
@@ -339,8 +341,9 @@ function testFrontendContracts() {
   assert.ok(indexHtml.includes('id="livingSkyCanvas"'), 'Index.html must include livingSkyCanvas');
   assert.ok(stylesHtml.includes('[data-theme="light"] #livingSkyCanvas'), 'Light mode must disable livingSkyCanvas');
   assert.ok(stylesHtml.includes('prefers-reduced-motion: reduce'), 'CSS must honor prefers-reduced-motion');
-  assert.ok(jsHtml.includes('targetIntervalMs = 38'), 'Ambient sky must target adaptive 24-30 FPS (~38ms)');
-  assert.ok(!/addEventListener\s*\(\s*['"]touchmove['"]|ontouchmove\s*=/.test(jsHtml), 'Ambient sky must never attach touchmove listeners');
+  const galaxyHtml = read('src/Galaxy.html');
+  assert.ok(galaxyHtml.includes('quality=Math.max(.55') && galaxyHtml.includes('fps: 30'), 'Galaxy has bounded adaptive frame budget');
+  assert.ok(!/addEventListener\s*\(\s*['"]touchmove['"]|ontouchmove\s*=/.test(jsHtml + galaxyHtml), 'Ambient sky must never attach touchmove listeners');
 
   // Responsive desktop sidebar + mobile bottom nav
   assert.ok(stylesHtml.includes('@media (min-width: 1024px)'), 'Responsive desktop breakpoint required');
@@ -401,7 +404,41 @@ function testFrontendContracts() {
   console.log('[PASS] Frontend Midnight Blue Living Sky, responsive layout, and philosophy UI contracts');
 }
 
+function testGalaxyLifecycle() {
+  const sandbox = {};
+  vm.createContext(sandbox);
+  vm.runInContext(extractInlineScript(read('src/Galaxy.html')), sandbox);
+  const galaxy = sandbox.GTGalaxy;
+  assert.equal(galaxy.normalizeProfile('constructor'), 'balanced');
+  assert.equal(galaxy.normalizeProfile('immersive'), 'immersive');
+  const gradient = {addColorStop(){}};
+  const ctx = new Proxy({}, {get: (o,k) => k === 'createRadialGradient' ? () => gradient : o[k] || (()=>{}),set:(o,k,v)=>(o[k]=v,true)});
+  const canvas = {width:1,height:1,getContext:()=>ctx};
+  const events = new Map(), docEvents = new Map(), frames = new Map();
+  let seq=0;
+  const media={matches:false,addEventListener(){},removeEventListener(){}};
+  const doc={visibilityState:'visible',createElement:()=>({getContext:()=>ctx}),addEventListener:(k,v)=>docEvents.set(k,v),removeEventListener:k=>docEvents.delete(k)};
+  const env={document:doc,innerWidth:390,innerHeight:844,devicePixelRatio:3,matchMedia:()=>media,performance:{now:()=>0},requestAnimationFrame:cb=>(frames.set(++seq,cb),seq),cancelAnimationFrame:id=>frames.delete(id),addEventListener:(k,v)=>events.set(k,v),removeEventListener:k=>events.delete(k)};
+  const opts={enabled:true,theme:'dark',profile:'immersive',pointer:true,meteors:true};
+  const engine=galaxy.create(canvas,()=>opts,env);
+  assert.equal(frames.size,1);
+  assert.ok(canvas.width<=488);
+  engine.sync();assert.equal(frames.size,1);
+  const runFrame=ts=>{const [id,cb]=frames.entries().next().value;frames.delete(id);cb(ts);};
+  runFrame(40);assert.equal(frames.size,1);
+  events.get('pointermove')({pointerType:'mouse',clientX:200,clientY:300});
+  runFrame(90);
+  doc.visibilityState='hidden';docEvents.get('visibilitychange')();assert.equal(frames.size,0);
+  doc.visibilityState='visible';docEvents.get('visibilitychange')();assert.equal(frames.size,1);
+  opts.enabled=false;engine.sync();assert.equal(frames.size,0);
+  opts.enabled=true;media.matches=true;engine.sync();assert.equal(frames.size,0);
+  media.matches=false;engine.sync();assert.equal(frames.size,1);
+  engine.destroy();assert.equal(frames.size,0);assert.equal(events.size,0);assert.equal(docEvents.size,0);
+  console.log('[PASS] Galaxy lifecycle, frame budget, pointer and motion gates');
+}
+
 testSyntaxAndScriptlets();
+testGalaxyLifecycle();
 testBackendContracts();
 testFrontendContracts();
 console.log('\nAll Growing Together v2.0 verification checks passed.');

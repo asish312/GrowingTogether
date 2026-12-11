@@ -1828,5 +1828,22 @@
   .memory-star-icon { color:var(--gold-text); font-size:1.25rem; flex-shrink:0; text-shadow:0 0 10px var(--gold); }
   .memory-star[open] { border-color:var(--gold-border); }
   .memory-star-detail { padding:0 10px 10px; font-size:.8rem; color:var(--text-muted); overflow-wrap:anywhere; }
+  /* Cosmic finish: all motion obeys the existing master switch / OS preference. */
+  .hero-card { isolation:isolate; }
+  [data-theme="dark"] .hero-card::before {
+    content:""; position:absolute; inset:-30%; z-index:-1; pointer-events:none;
+    background:radial-gradient(ellipse at 70% 30%,rgba(130,110,211,.19),transparent 42%),radial-gradient(ellipse at 18% 66%,rgba(88,187,206,.12),transparent 38%);
+    animation:gt-nebula-drift 22s ease-in-out infinite alternate;
+  }
+  @keyframes gt-nebula-drift { from{transform:translate(-2%,1%) rotate(-4deg)} to{transform:translate(3%,-2%) rotate(5deg)} }
+  .memory-star-icon { animation:gt-memory-glow 5s ease-in-out infinite alternate; }
+  .memory-star:nth-child(3n) .memory-star-icon { animation-delay:-2s; }
+  @keyframes gt-memory-glow { from{opacity:.8;text-shadow:0 0 5px var(--gold)} to{opacity:1;text-shadow:0 0 15px var(--gold)} }
+  .floating-lumi-dock .lumi-orb-dot { position:relative; background:radial-gradient(circle at 35% 28%,#fff8dd,#f7cf7d 38%,#b68348 78%,#59436c); box-shadow:0 0 16px rgba(245,181,68,.28); }
+  .floating-lumi-dock .lumi-orb-dot::after { content:""; position:absolute; inset:-4px; border:1px solid var(--gold-border); border-radius:50%; transform:rotate(-28deg) scaleY(.58); }
+  .floating-lumi-dock:hover .lumi-orb-dot, .floating-lumi-dock:focus-visible .lumi-orb-dot { box-shadow:0 0 22px var(--gold-border); }
+  .galaxy-setting { display:flex; align-items:center; gap:10px; min-height:44px; font-size:.85rem; cursor:pointer; }
+  .galaxy-setting input { width:18px; height:18px; accent-color:var(--gold); }
+  #livingSkyCanvas { width:100%; height:100%; }
   .hidden { display: none !important; }
 </style>
