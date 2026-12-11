@@ -15,7 +15,7 @@
     <canvas id="livingSkyCanvas" aria-hidden="true"></canvas>
 
     <div id="app-frame" class="app-frame">
-      <!-- Desktop Persistent Sidebar (>= 900px) -->
+      <!-- Desktop Persistent Sidebar (>= 1024px) -->
       <aside class="desktop-sidebar" aria-label="Primary Navigation">
         <div>
           <div class="sidebar-brand">
@@ -40,7 +40,7 @@
             </div>
           </div>
           <button id="sidebar-quick-add" class="btn-primary hidden" onclick="App.openQuickAdd()"><span>+</span><span class="sidebar-footer-text"> Quick Add</span></button>
-          <button type="button" class="sidebar-nav-btn" onclick="App.openSettings('app')" title="App &amp; Dynamic Settings" style="margin-top:2px;">
+          <button type="button" class="sidebar-nav-btn" aria-label="Settings" onclick="App.openSettings('app')" title="App &amp; Dynamic Settings" style="margin-top:2px;">
             <span style="font-size:1.05rem;">⚙️</span>
             <span class="sidebar-nav-lbl">Settings</span>
           </button>
@@ -56,11 +56,12 @@
               <h1 id="app-title">Growing Together</h1>
               <p>
                 <span id="app-subtitle">A Journey of Care, Discovery &amp; Possibilities</span>
-                <span id="last-refresh" class="refresh-meta">Syncing...</span>
+                
               </p>
             </div>
           </div>
           <div class="header-actions">
+            <span id="last-refresh" class="refresh-meta" role="status">Syncing...</span>
             <button id="header-alert-pill" class="alert-beacon-btn hidden" onclick="App.focusProactiveAlert()" aria-label="Proactive Attention Alerts" title="Needs gentle attention">
               <span class="alert-beacon-dot" aria-hidden="true"></span>
               <span id="header-alert-text">Attention</span>
@@ -132,11 +133,11 @@
       </div>
     </div>
 
-    <!-- Mobile Quick Add & Bottom Navigation (< 900px) -->
+    <!-- Shared Quick Add & Mobile Bottom Navigation (< 1024px) -->
     <button id="fab-quick-add" class="fab hidden" onclick="App.openQuickAdd()" aria-label="Quick Add">+</button>
     <nav id="bottom-nav" class="bottom-nav" aria-label="Mobile Navigation"></nav>
 
-    <!-- Everywhere Contextual Lumi Dock (Desktop >= 900px) -->
+    <!-- Shared Contextual Lumi Dock -->
     <button id="floating-lumi-dock" class="floating-lumi-dock" onclick="App.openContextualLumi()" aria-label="Ask Lumi about this page">
       <span class="lumi-orb-dot" aria-hidden="true">✦</span>
       <span id="floating-lumi-label">Ask Lumi</span>

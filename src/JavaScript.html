@@ -32,6 +32,8 @@
       constellationRegistry: null,
       selectedConstellationId: 'CARE',
       prefetchInFlight: false,
+      cacheEpoch: 0,
+      navigationRequest: 0,
       searchQuery: '',
       groupBy: '',
       theme: (bootCfg.defaultTheme === 'light' ? 'light' : 'dark'),
@@ -397,6 +399,7 @@
       applyTheme(state.theme);
       updatePrivacyButton();
       updateSkyButton();
+      syncCompanionDock();
       detectComebackDays();
 
       var title = state.settings.APP_NAME || 'Growing Together';
@@ -448,11 +451,20 @@
       }
     }
 
+    function invalidateScreenCache() {
+      state.cacheEpoch += 1;
+      state.navigationRequest += 1;
+      state.screenCache = {};
+      state.prefetchInFlight = false;
+    }
+
     function prefetchRemainingScreens(loadedKey) {
       if (state.prefetchInFlight) return;
       state.prefetchInFlight = true;
+      var epoch = state.cacheEpoch;
       google.script.run
         .withSuccessHandler(function(res) {
+          if (epoch !== state.cacheEpoch) return;
           state.prefetchInFlight = false;
           if (res && res.success && res.data && res.data.screens) {
             var map = res.data.screens;
@@ -463,7 +475,7 @@
             });
           }
         })
-        .withFailureHandler(function() { state.prefetchInFlight = false; })
+        .withFailureHandler(function() { if (epoch === state.cacheEpoch) state.prefetchInFlight = false; })
         .getRemainingScreensData(loadedKey, SESSION_TICKET);
     }
 
@@ -534,7 +546,13 @@
       applyTheme(state.theme);
     }
 
+    function syncCompanionDock() {
+      var dock = document.getElementById('floating-lumi-dock');
+      if (dock) dock.classList.toggle('hidden', String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() === 'false');
+    }
+
     function updateSkyButton() {
+      document.documentElement.setAttribute('data-gt-motion', state.ambientSkyEnabled && !prefersReducedMotion() ? 'on' : 'off');
       var btn = document.getElementById('btn-sky-motion');
       if (!btn) return;
       btn.classList.toggle('active', state.ambientSkyEnabled && state.theme === 'dark');
@@ -628,15 +646,25 @@
     }
 
     function navigate(screenKey) {
+      var request = ++state.navigationRequest;
+      var epoch = state.cacheEpoch;
       state.activeScreen = screenKey;
       state.searchQuery = '';
       state.groupBy = '';
 
       document.querySelectorAll('.nav-item, .sidebar-nav-btn').forEach(function(btn) {
-        btn.classList.toggle('active', btn.getAttribute('data-screen') === screenKey);
+        var active = btn.getAttribute('data-screen') === screenKey;
+        btn.classList.toggle('active', active);
+        if (active) btn.setAttribute('aria-current', 'page');
+        else btn.removeAttribute('aria-current');
+        if (active && btn.classList.contains('nav-item')) {
+          var nav = btn.parentElement, br = btn.getBoundingClientRect(), nr = nav.getBoundingClientRect();
+          if (br.left < nr.left) nav.scrollLeft -= nr.left - br.left;
+          else if (br.right > nr.right) nav.scrollLeft += br.right - nr.right;
+        }
       });
 
-      if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' });
 
       if (state.screenCache[screenKey]) {
         state.groupBy = pickDefaultGroupBy(screenKey, state.screenCache[screenKey]);
@@ -648,9 +676,11 @@
       setLoading(true);
       google.script.run
         .withSuccessHandler(function(res) {
+          if (epoch !== state.cacheEpoch) return;
+          if (res && res.success && res.data) state.screenCache[screenKey] = res.data;
+          if (request !== state.navigationRequest || state.activeScreen !== screenKey) return;
           setLoading(false);
-          if (res && res.success) {
-            state.screenCache[screenKey] = res.data;
+          if (res && res.success && res.data) {
             state.groupBy = pickDefaultGroupBy(screenKey, res.data);
             updateRefreshTime(res.timestamp);
       updateHeaderAlertPill();
@@ -659,7 +689,9 @@
             onError(res ? res.error : 'Failed loading screen.');
           }
         })
-        .withFailureHandler(onError)
+        .withFailureHandler(function(err) {
+          if (epoch === state.cacheEpoch && request === state.navigationRequest) onError(err);
+        })
         .getScreenData(screenKey, SESSION_TICKET);
     }
 
@@ -703,7 +735,10 @@
         if (screenKeyUpper === 'EXPLORE' && payload.ageFocusStream) {
           html += renderExploreAgeFocus(payload.ageFocusStream);
         }
-        if (payload.domainInsights && payload.domainInsights.length > 0) {
+        html += renderFourPillarSpectrum(payload);
+      html += renderHomePhilosophyStrip(payload);
+
+      if (payload.domainInsights && payload.domainInsights.length > 0) {
           html += renderDomainInsights(payload.domainInsights, false);
         }
         if (payload.analytics) {
@@ -1471,13 +1506,10 @@
         ? renderJourneyConstellation(payload.journeyConstellation)
         : '';
 
-      var html = renderProactiveSpotlight(payload.proactiveAlerts) +
-        '<div class="home-hero-grid">' + heroCardHtml + constellationHtml + '</div>';
+      var html = '<div class="home-hero-grid">' + heroCardHtml + constellationHtml + '</div>' +
+        renderProactiveSpotlight(payload.proactiveAlerts);
 
       html += renderLivingStoryCard(payload);
-      html += renderFourPillarSpectrum(payload);
-      html += renderHomePhilosophyStrip(payload);
-
       if (payload.actionQueue && payload.actionQueue.length > 0) {
         html += renderActionQueue(payload.actionQueue);
       }
@@ -1591,6 +1623,7 @@
     }
 
     function openCompanion(tabKey) {
+      if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() === 'false') return;
       state.companionTab = tabKey || 'story';
       document.getElementById('companion-backdrop').classList.remove('hidden');
       renderCompanionTab(state.companionTab);
@@ -1808,11 +1841,12 @@
               applyTheme(state.theme);
               updatePrivacyButton();
               updateSkyButton();
+              syncCompanionDock();
             }
             if (state.settingsPayload && state.settingsPayload.aiStatus) {
               state.aiStatus = state.settingsPayload.aiStatus;
             }
-            state.screenCache = {};
+            invalidateScreenCache();
             closeSettings();
             celebrateSparkle('⚙️ Dynamic Settings Saved', 'Workbook synced cleanly — reloading live views.');
             navigate(state.activeScreen || 'HOME');
@@ -2986,7 +3020,7 @@
               closeModal();
               markStreakToday();
               celebrateSparkle('✓ Saved to Workbook', formDef.title + ' updated cleanly.');
-              state.screenCache = {};
+              invalidateScreenCache();
               navigate(state.activeScreen);
               prefetchRemainingScreens(state.activeScreen);
             } else {
@@ -3025,7 +3059,8 @@
     function refresh() {
       var refreshBtn = document.getElementById('btn-refresh');
       if (refreshBtn) refreshBtn.classList.add('is-spinning');
-      state.screenCache = {};
+      invalidateScreenCache();
+      state.settingsPayload = null;
       setLoading(true);
       google.script.run
         .withSuccessHandler(onInitialData)
@@ -3076,7 +3111,8 @@
         hour: '2-digit',
         minute: '2-digit'
       });
-      el.textContent = 'Synced ' + timeStr + ' IST';
+      el.textContent = 'Synced ' + timeStr;
+      el.title = d.toLocaleString('en-IN', { timeZone: getTimeZone() }) + ' · ' + getTimeZone();
     }
 
     function onError(err) {
@@ -3154,4 +3190,12 @@
   })();
 
   document.addEventListener('DOMContentLoaded', App.init);
+  document.addEventListener('keydown', function(event) {
+    if (event.key !== 'Escape') return;
+    var dialogs = [['settings-backdrop', App.closeSettings], ['companion-backdrop', App.closeCompanion], ['modal-backdrop', App.closeModal]];
+    for (var i = 0; i < dialogs.length; i++) {
+      var el = document.getElementById(dialogs[i][0]);
+      if (el && !el.classList.contains('hidden')) { dialogs[i][1](); event.preventDefault(); break; }
+    }
+  });
 </script>

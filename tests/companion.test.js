@@ -343,7 +343,7 @@ function testFrontendContracts() {
   assert.ok(!/addEventListener\s*\(\s*['"]touchmove['"]|ontouchmove\s*=/.test(jsHtml), 'Ambient sky must never attach touchmove listeners');
 
   // Responsive desktop sidebar + mobile bottom nav
-  assert.ok(stylesHtml.includes('@media (min-width: 900px)'), 'Responsive desktop breakpoint required');
+  assert.ok(stylesHtml.includes('@media (min-width: 1024px)'), 'Responsive desktop breakpoint required');
   assert.ok(indexHtml.includes('class="desktop-sidebar"'), 'Desktop sidebar required');
   assert.ok(indexHtml.includes('id="bottom-nav"'), 'Mobile bottom-nav required');
 
@@ -382,11 +382,18 @@ function testFrontendContracts() {
   assert.ok(jsHtml.includes('celebrateSparkle'), 'Joyful celebratory sparkles required on small wins & closures');
   assert.ok(jsHtml.includes('renderFourPillarSpectrum'), '4-Pillar Life Balance Spectrum Bar required on HOME');
   assert.ok(jsHtml.includes('chart-ctx-pill'), 'Active chart context pill required inside Lumi drawer');
-  assert.ok(stylesHtml.includes('padding-left: 248px') && stylesHtml.includes('max-width: none'), 'Desktop shell must use edge-to-edge widescreen layout like FINORA');
+  assert.ok(stylesHtml.includes('padding-left: 236px') && stylesHtml.includes('max-width: none'), 'Desktop shell must use edge-to-edge widescreen layout like FINORA');
   assert.ok(jsHtml.includes('toggleSidebarCollapse'), 'Desktop collapsible icon-rail sidebar toggle required');
   assert.ok(indexHtml.includes('id="btn-settings"') && indexHtml.includes('id="settings-backdrop"'), 'Dynamic Settings button and drawer modal required in Index.html');
   assert.ok(codeGs.includes('function getAppSettingsPayload') && codeGs.includes('function saveDynamicSettings'), 'Code.gs must expose getAppSettingsPayload and saveDynamicSettings');
   assert.ok(jsHtml.includes('openSettings') && jsHtml.includes('submitDynamicSettings'), 'Frontend JS must implement Dynamic Settings Studio controls');
+
+  assert.ok(stylesHtml.includes('overscroll-behavior-x: contain'), 'Dynamic mobile navigation must scroll without page overflow');
+  assert.ok(stylesHtml.includes('88dvh'), 'Modal height must respect dynamic mobile viewport');
+  assert.ok(stylesHtml.includes('body:has(.modal-backdrop:not(.hidden))'), 'Open modal must lock background scroll');
+  assert.ok(jsHtml.includes('request !== state.navigationRequest') && jsHtml.includes('epoch !== state.cacheEpoch'), 'Stale screen requests must not replace current view');
+  assert.ok(jsHtml.includes('syncCompanionDock'), 'Lumi dock must honor companion configuration');
+  assert.ok(jsHtml.includes('aria-current'), 'Active navigation must expose current page');
 
   console.log('[PASS] Frontend Midnight Blue Living Sky, responsive layout, and philosophy UI contracts');
 }

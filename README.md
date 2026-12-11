@@ -6,6 +6,12 @@ Growing Together is a mobile-friendly family life tracker built with Google Apps
 
 The product is designed to help parents notice meaningful moments, support care, create opportunities for exploration, and preserve memories—not to turn childhood into a checklist or competition.
 
+## Experience modernization
+
+The shell follows FINORA's desktop/mobile geometry (1024px breakpoint, 236px/74px sidebar, full-width mobile navigation, compact header and shared Quick Add / Lumi dock), while retaining the Growing Together color system. APP CONFIG remains authoritative for screens, forms, defaults and privacy/AI controls. Mobile navigation scrolls within its own bar when configured screens exceed available space.
+
+See [Family Universe experience roadmap](docs/FAMILY_UNIVERSE_EXPERIENCE.md) for the design direction and release gates.
+
 ## Key Capabilities
 
 - **Midnight Blue Living Sky & Frosted Daylight**: Dark mode uses adaptive twinkling stars, subtle aurora and frosted cards; light mode uses a warm ivory, sage and gold aesthetic. Motion pauses for hidden tabs, light mode, or reduced-motion preferences.
