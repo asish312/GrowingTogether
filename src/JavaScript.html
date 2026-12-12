@@ -50,6 +50,7 @@
       welcomeIndex: 0,
       loadingTimer: null,
       loadingIndex: 0,
+      typingTimer: null, typingGeneration: 0,
       loadingTimeout: null, loadingSlowTimer: null, loadingKind: 'startup',
       initialRequest: 0, hasInitialized: false, arrivalPlayed: false, arrivalAnimation: null,
       viewerLabel: '',
@@ -175,7 +176,7 @@
     var SKY_CONTROLLER = null;
 
     function experienceDefaults() {
-      return { palette: '', background: 'galaxy', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true };
+      return { palette: '', background: 'galaxy', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true, typewriter: true, typingSpeed: 'slow' };
     }
     function normalizeExperience(raw) {
       var d = experienceDefaults(); raw = raw && typeof raw === 'object' ? raw : {};
@@ -183,7 +184,8 @@
       if (APPEARANCE_BACKGROUNDS.some(function(t){return t[0] === raw.background;})) d.background = raw.background;
       ['intensity','speed'].forEach(function(k){if (typeof raw[k] === 'number' && isFinite(raw[k])) d[k] = Math.max(0,Math.min(100,Math.round(raw[k])));});
       d.followTime = raw.followTime === true; d.particles = raw.particles !== false;
-      ['cinematic','personalized','thoughts','lumiArrival'].forEach(function(k){d[k]=raw[k]!==false;});
+      ['cinematic','personalized','thoughts','lumiArrival','typewriter'].forEach(function(k){d[k]=raw[k]!==false;});
+      if (['slow','gentle'].indexOf(raw.typingSpeed)!==-1) d.typingSpeed=raw.typingSpeed;
       return d;
     }
     function applyExperience() {
@@ -295,8 +297,8 @@
         if (af) af.classList.add('sidebar-collapsed');
       }
       initLivingSkyCanvas();
-      if(window.matchMedia){var reduced=window.matchMedia('(prefers-reduced-motion: reduce)');if(reduced.addEventListener)reduced.addEventListener('change',function(){updateSkyButton();if(reduced.matches)cancelLumiArrival();});}
-      document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')cancelLumiArrival();});
+      if(window.matchMedia){var reduced=window.matchMedia('(prefers-reduced-motion: reduce)');if(reduced.addEventListener)reduced.addEventListener('change',function(){updateSkyButton();if(reduced.matches){cancelLumiArrival();stopAwakeningTyping(true);}});}
+      document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){cancelLumiArrival();stopAwakeningTyping(true);}});
       requestInitialData(false);
     }
 
@@ -1717,6 +1719,8 @@
         '<p class="item-sub">Motion pauses when the tab is hidden or the system requests reduced motion. Silent Universe never runs a canvas loop.</p></div>'+
         '<div class="card gt-studio"><div class="card-title">The Awakening</div><p class="item-sub">An optional welcome on first opening only. Your dashboard always appears as soon as data is ready.</p>'+
         toggle('Cinematic welcome',p.cinematic,'App.setExperience(\'cinematic\',this.checked)')+
+        toggle('Slow typewriter welcome',p.typewriter,'App.setExperience(\'typewriter\',this.checked)')+
+        '<div class="form-group"><label class="form-label" for="gt-typing-speed">Writing pace</label><select id="gt-typing-speed" class="form-control" onchange="App.setExperience(\'typingSpeed\',this.value)"><option value="slow"'+(p.typingSpeed==='slow'?' selected':'')+'>Slow &amp; cinematic</option><option value="gentle"'+(p.typingSpeed==='gentle'?' selected':'')+'>Gentle &amp; quicker</option></select></div>'+
         toggle('Personalized account greeting',p.personalized,'App.setExperience(\'personalized\',this.checked)')+
         toggle('Daily welcome thoughts',p.thoughts,'App.setExperience(\'thoughts\',this.checked)')+
         toggle('Lumi arrival animation',p.lumiArrival,'App.setExperience(\'lumiArrival\',this.checked)')+
@@ -3128,25 +3132,99 @@
       el.classList.toggle('awakening-simple',!p.cinematic);
       var thought=document.getElementById('awakening-thought');
       if(thought)thought.classList.toggle('hidden',!p.thoughts || state.loadingKind!=='startup');
+      if(!canTypeAwakening())stopAwakeningTyping(true);
+    }
+    // One cancellable timer controls decorative text. Status messages are
+    // always complete and truthful; assistive technology gets full labels.
+    function canTypeAwakening() {
+      var p=state.appearance||experienceDefaults();
+      return state.loadingKind==='startup' && p.cinematic && p.typewriter &&
+        state.ambientSkyEnabled && !prefersReducedMotion() && document.visibilityState!=='hidden' &&
+        state.resolvedBackground!=='silent';
+    }
+    function setAwakeningText(id,text,initial) {
+      var el=document.getElementById(id);
+      if(!el)return null;
+      var slot=el.querySelector('.gt-type-slot'), visual=slot&&slot.querySelector('.gt-type-text');
+      // Compatible with an older Index template while files are being updated.
+      if(!visual){el.textContent=text;return null;}
+      slot.setAttribute('data-full',text);
+      el.setAttribute('aria-label',text);
+      visual.textContent=initial===undefined?text:initial;
+      visual.classList.remove('gt-typing');
+      return visual;
+    }
+    function stopAwakeningTyping(complete) {
+      state.typingGeneration++;
+      if(state.typingTimer!==null){clearTimeout(state.typingTimer);state.typingTimer=null;}
+      ['loading-title','awakening-thought'].forEach(function(id){
+        var el=document.getElementById(id),slot=el&&el.querySelector('.gt-type-slot'),visual=slot&&slot.querySelector('.gt-type-text');
+        if(!visual)return;
+        visual.classList.remove('gt-typing');
+        if(complete)visual.textContent=slot.getAttribute('data-full')||'';
+      });
+    }
+    function scheduleAwakening(fn,delay,generation) {
+      state.typingTimer=setTimeout(function(){
+        state.typingTimer=null;
+        if(generation!==state.typingGeneration)return;
+        if(!canTypeAwakening()){stopAwakeningTyping(true);return;}
+        fn();
+      },delay);
+    }
+    function typeAwakening(id,text,ms,generation,done) {
+      var visual=setAwakeningText(id,text,'');
+      if(!visual){if(done)done();return;}
+      var chars=Array.from(text),i=0;
+      visual.classList.add('gt-typing');
+      function tick(){
+        i++;
+        visual.textContent=chars.slice(0,i).join('');
+        if(i>=chars.length){visual.classList.remove('gt-typing');if(done)done();return;}
+        var pause=/[.,;!?]/.test(chars[i-1])?180:0;
+        scheduleAwakening(tick,ms+pause,generation);
+      }
+      scheduleAwakening(tick,ms,generation);
+    }
+    function typeCurrentThought(generation) {
+      var p=state.appearance||experienceDefaults();
+      if(!p.thoughts)return;
+      var pace=p.typingSpeed==='slow'?82:48;
+      typeAwakening('awakening-thought',AWAKENING_THOUGHTS[state.loadingIndex],pace,generation,function(){
+        // Give each thought time to be read before replacing it, never erase
+        // letter-by-letter or run another sequence after the data arrives.
+        scheduleAwakening(function(){
+          state.loadingIndex=(state.loadingIndex+1)%AWAKENING_THOUGHTS.length;
+          typeCurrentThought(generation);
+        },3400,generation);
+      });
     }
     function nextAwakeningThought() {
+      stopAwakeningTyping(true);
       state.loadingIndex=(state.loadingIndex+1)%AWAKENING_THOUGHTS.length;
-      var el=document.getElementById('awakening-thought');
-      if(el)el.textContent=AWAKENING_THOUGHTS[state.loadingIndex];
+      if(canTypeAwakening())typeCurrentThought(state.typingGeneration);
+      else setAwakeningText('awakening-thought',AWAKENING_THOUGHTS[state.loadingIndex]);
     }
     function startLoadingMessages() {
       stopLoadingMessages();
-      var msg=document.getElementById('loading-message'),title=document.getElementById('loading-title');
+      var msg=document.getElementById('loading-message');
       var retry=document.getElementById('loading-retry');
       var startup=state.loadingKind==='startup';
-      if(title)title.textContent=startup?'Welcome home.':state.loadingKind==='refresh'?'Refreshing your family records…':'Opening your next chapter…';
+      var title=startup?'Welcome home.':state.loadingKind==='refresh'?'Refreshing your family records…':'Opening your next chapter…';
+      setAwakeningText('loading-title',title);
       if(msg)msg.textContent=startup?'Connecting to your family records…':'Loading the latest records…';
       if(retry)retry.classList.add('hidden');
       var date=new Date(), day=Math.floor(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000);
       state.loadingIndex=Math.abs(day)%AWAKENING_THOUGHTS.length;
-      var thought=document.getElementById('awakening-thought');
-      if(thought)thought.textContent=AWAKENING_THOUGHTS[state.loadingIndex];
+      setAwakeningText('awakening-thought',AWAKENING_THOUGHTS[state.loadingIndex]);
       syncLoadingAppearance();
+      if(canTypeAwakening()){
+        var p=state.appearance||experienceDefaults(),generation=state.typingGeneration;
+        if(p.thoughts)setAwakeningText('awakening-thought',AWAKENING_THOUGHTS[state.loadingIndex],'');
+        typeAwakening('loading-title',title,p.typingSpeed==='slow'?115:70,generation,function(){
+          if(p.thoughts)scheduleAwakening(function(){typeCurrentThought(generation);},650,generation);
+        });
+      }
       state.loadingSlowTimer=setTimeout(function(){
         if(msg)msg.textContent='Still connecting. You can retry if the connection is taking too long.';
         if(retry)retry.classList.remove('hidden');
@@ -3157,6 +3235,7 @@
       },35000);
     }
     function stopLoadingMessages() {
+      stopAwakeningTyping(true);
       ['loadingTimer','loadingSlowTimer','loadingTimeout'].forEach(function(k){if(state[k]!==null){clearTimeout(state[k]);state[k]=null;}});
     }
     function setLoading(isLoading,kind) {

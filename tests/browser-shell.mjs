@@ -48,6 +48,8 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-gt-background'),'fireflies');
     await page.getByLabel('Personalized account greeting').uncheck();
     assert.ok(!(await page.locator('#family-greeting').textContent()).includes('Test Parent'));
+    await page.getByLabel('Slow typewriter welcome').uncheck();
+    await page.getByLabel('Writing pace').selectOption('gentle');
     await page.getByLabel('Cinematic welcome').uncheck();
     await page.getByLabel('Daily welcome thoughts').uncheck();
     await page.getByLabel('Lumi arrival animation').uncheck();
@@ -90,6 +92,16 @@ try {
   assert.equal(await page.locator('#loading-state').getAttribute('data-loading-kind'),'startup');
   assert.equal(await page.locator('#btn-settings').isDisabled(),true);
   assert.equal(await page.locator('#floating-lumi-dock').isVisible(),false);
+  assert.equal(await page.locator('#loading-title').getAttribute('aria-label'),'Welcome home.');
+  await page.clock.runFor(450);
+  const partial=await page.locator('#loading-title .gt-type-text').textContent();
+  assert.ok(partial.length>0 && partial.length<'Welcome home.'.length,'Headline types progressively');
+  await page.clock.runFor(2100);
+  assert.equal(await page.locator('#loading-title .gt-type-text').textContent(),'Welcome home.');
+  assert.ok((await page.locator('#awakening-thought .gt-type-text').textContent()).length>0,'Thought follows headline');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await page.locator('#awakening-thought .gt-type-text').textContent(),await page.locator('#awakening-thought').getAttribute('aria-label'));
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.clock.fastForward(12001);
   assert.equal(await page.locator('#loading-retry').isVisible(),true);
   await page.clock.fastForward(23001);
@@ -101,6 +113,7 @@ try {
   const flight=await page.evaluate(()=>{pendingGT[1](initial);return Boolean(document.getElementById('gt-lumi-flight'));});
   assert.equal(await page.locator('#screen-container').isVisible(),true,'No forced introduction after data is ready');
   assert.equal(flight,true,'Motion-enabled first render launches a nonblocking Lumi flight');
+  assert.equal(await page.locator('.gt-typing').count(),0,'Typing is cancelled on data arrival');
   await page.locator('#bottom-nav [data-screen="CARE"]').click();
   assert.equal(await page.locator('#loading-state').getAttribute('data-loading-kind'),'screen');
   assert.equal(await page.locator('#loading-skeleton').isVisible(),true);

@@ -1933,5 +1933,15 @@
   @media(prefers-reduced-motion:reduce){.gt-lumi-flight{display:none!important;}}
   @media(max-width:480px){.awakening-scene{height:155px;}.loading-skeleton i{height:90px;}}
   #app-frame[data-gt-loading="refresh"] .sidebar-nav-btn:disabled,.bottom-nav .nav-item:disabled {opacity:.6;cursor:wait;}
+  /* Reserve the full text footprint to prevent layout jumps as letters appear. */
+  .gt-type-slot {display:inline-grid;max-width:100%;vertical-align:bottom;text-align:inherit;}
+  .gt-type-slot::before,.gt-type-text {grid-area:1/1;overflow-wrap:anywhere;}
+  .gt-type-slot::before {content:attr(data-full);visibility:hidden;pointer-events:none;}
+  .gt-type-text {white-space:normal;}
+  .gt-type-text.gt-typing::after {content:"";display:inline-block;width:2px;height:.85em;margin-left:3px;background:var(--gold);vertical-align:baseline;animation:gt-type-caret 1.4s ease-in-out infinite;opacity:.85;}
+  @keyframes gt-type-caret {0%,100%{opacity:.85}50%{opacity:.2}}
+  #loading-state[data-loading-kind="startup"] .awakening-thought {min-height:72px;}
+  [data-gt-motion="off"] .gt-type-text::after {display:none;}
+  @media(prefers-reduced-motion:reduce){.gt-type-text::after{display:none!important;}}
   .hidden { display: none !important; }
 </style>
