@@ -216,7 +216,7 @@
       updateSkyButton();
       updateGreeting();
       syncLoadingAppearance();
-      if (key === 'lumiArrival' && !state.appearance.lumiArrival) cancelLumiArrival();
+      if ((key === 'lumiArrival' || key === 'cinematic') && !canPlayArrival()) cancelLumiArrival();
       // Do not replace the settings DOM during a slider drag; update its label only.
       if (key === 'intensity' || key === 'speed') {
         var out = document.getElementById('gt-value-'+key);
@@ -295,6 +295,8 @@
         if (af) af.classList.add('sidebar-collapsed');
       }
       initLivingSkyCanvas();
+      if(window.matchMedia){var reduced=window.matchMedia('(prefers-reduced-motion: reduce)');if(reduced.addEventListener)reduced.addEventListener('change',function(){updateSkyButton();if(reduced.matches)cancelLumiArrival();});}
+      document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')cancelLumiArrival();});
       requestInitialData(false);
     }
 
@@ -389,6 +391,7 @@
         }
       } else if (state.screens.length > 0) {
         state.arrivalPlayed=true;
+        setLoading(false);
         navigate(state.screens[0].key);
       }
     }
@@ -596,7 +599,7 @@
     }
 
     function navigate(screenKey) {
-      if (!state.hasInitialized) return;
+      if (!state.hasInitialized || state.loadingKind==='refresh') return;
       var request = ++state.navigationRequest;
       var epoch = state.cacheEpoch;
       state.activeScreen = screenKey;
@@ -3170,12 +3173,14 @@
         state.loadingKind='';stopLoadingMessages();
       }
       document.getElementById('content-container').setAttribute('aria-busy',String(isLoading));
+      document.getElementById('app-frame').setAttribute('data-gt-loading',isLoading?state.loadingKind:'');
+      document.querySelectorAll('.nav-item,.sidebar-nav-btn').forEach(function(btn){btn.disabled=isLoading&&state.loadingKind==='refresh';});
       if(SKY_CONTROLLER)SKY_CONTROLLER.sync();
     }
 
     function canPlayArrival() {
       var p=state.appearance||experienceDefaults();
-      return p.cinematic && p.lumiArrival && state.ambientSkyEnabled && !prefersReducedMotion() && document.visibilityState!=='hidden';
+      return p.cinematic && p.lumiArrival && state.ambientSkyEnabled && state.resolvedBackground!=='silent' && !prefersReducedMotion() && document.visibilityState!=='hidden';
     }
     function cancelLumiArrival() {
       if(state.arrivalAnimation){state.arrivalAnimation.cancel();state.arrivalAnimation=null;}

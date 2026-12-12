@@ -73,4 +73,41 @@ try {
     await page.close();
     console.log('[PASS] Responsive shell '+width+'px');
   }
+  // Exercise actual asynchronous loading rather than only instant mock replies.
+  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'no-preference'});
+  await page.route('https://fonts.googleapis.com/**',route=>route.abort());
+  await page.route('https://fonts.gstatic.com/**',route=>route.abort());
+  await page.clock.install();
+  await page.setContent(html.replace('<script>\n      window.__GT_SESSION_TICKET__',`<script>
+      var screens=['HOME','CARE'].map(key=>({key,displayName:key,layoutType:'LIST'}));
+      var active={screen:screens[0],sections:[]};
+      var initial={success:true,timestamp:new Date().toISOString(),data:{settings:{APP_NAME:'Growing Together',DEFAULT_THEME:'dark',COMPANION_ENABLED:'true'},viewerLabel:'Test Parent',screens,forms:[],initialScreen:active,initialScreenKey:'HOME'}};
+      window.pendingGT=[];
+      var mockRun={withSuccessHandler(fn){this.ok=fn;return this;},withFailureHandler(fn){this.fail=fn;return this;},getInitialAppData(){pendingGT.push(this.ok);},refreshAppData(){pendingGT.push(this.ok);},getRemainingScreensData(){this.ok({success:true,data:{screens:{}}});},getScreenData(){pendingGT.push(this.ok);}};
+      window.google={script:{run:mockRun}};
+      </script><script>
+      window.__GT_SESSION_TICKET__`));
+  assert.equal(await page.locator('#loading-state').getAttribute('data-loading-kind'),'startup');
+  assert.equal(await page.locator('#btn-settings').isDisabled(),true);
+  assert.equal(await page.locator('#floating-lumi-dock').isVisible(),false);
+  await page.clock.fastForward(12001);
+  assert.equal(await page.locator('#loading-retry').isVisible(),true);
+  await page.clock.fastForward(23001);
+  assert.equal(await page.locator('#error-state').isVisible(),true);
+  await page.evaluate(()=>pendingGT[0](initial));
+  assert.equal(await page.locator('#screen-container').isVisible(),false,'Late startup result cannot overwrite timeout');
+  await page.locator('#error-state button').click();
+  assert.equal(await page.locator('#loading-state').isVisible(),true);
+  const flight=await page.evaluate(()=>{pendingGT[1](initial);return Boolean(document.getElementById('gt-lumi-flight'));});
+  assert.equal(await page.locator('#screen-container').isVisible(),true,'No forced introduction after data is ready');
+  assert.equal(flight,true,'Motion-enabled first render launches a nonblocking Lumi flight');
+  await page.locator('#bottom-nav [data-screen="CARE"]').click();
+  assert.equal(await page.locator('#loading-state').getAttribute('data-loading-kind'),'screen');
+  assert.equal(await page.locator('#loading-skeleton').isVisible(),true);
+  assert.equal(await page.locator('.awakening-scene').isVisible(),false);
+  await page.evaluate(()=>pendingGT[2]({success:true,timestamp:new Date().toISOString(),data:{screen:screens[1],sections:[]}}));
+  assert.equal(await page.locator('#screen-container').isVisible(),true);
+  assert.equal(await page.locator('#gt-lumi-flight').count(),0,'No flight on subsequent screens');
+  await page.close();
+  console.log('[PASS] Async startup, slow connection, timeout, late response, Lumi arrival and navigation skeleton');
 } finally { await browser.close(); }
