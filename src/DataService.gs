@@ -2123,6 +2123,13 @@ var DataService = (function() {
   }
 
   function saveQuickEntry_(formKey, formValues, config) {
+    if (!formValues || typeof formValues !== 'object' || Array.isArray(formValues)) throw new Error('Invalid entry fields.');
+    Object.keys(formValues).forEach(function(k){
+      var v=formValues[k];
+      if (v!==null && ['string','number','boolean'].indexOf(typeof v)===-1) throw new Error('Invalid field value.');
+      if (typeof v==='string' && v.length>20000) throw new Error('Entry field is too long.');
+      if (typeof v==='number' && !isFinite(v)) throw new Error('Invalid numeric field.');
+    });
     var formDef = config.forms.filter(function(f) { return f.formKey === formKey; })[0];
     if (!formDef) {
       throw new Error('Quick-entry form "' + formKey + '" is not configured in APP CONFIG.');

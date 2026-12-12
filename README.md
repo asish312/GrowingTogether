@@ -77,7 +77,7 @@ See [docs/AI_INTEGRATION.md](docs/AI_INTEGRATION.md) for provider and privacy de
 2. Open **Extensions → Apps Script** and push the contents of `src/` with `clasp push`.
 3. Enable the manifest in Apps Script project settings and use `src/appsscript.json`.
 4. Set `DEFAULT_SPREADSHEET_ID` in Script Properties if the script is not bound to the workbook.
-5. Run `setupAppConfig()` for a new workbook, or `syncMissingAppSettings()` for an existing configuration.
+5. Run `setupAppConfig_()` for a new workbook, or `syncMissingAppSettings_()` for an existing configuration.
 6. Optional: set `ALLOWED_USERS` in Apps Script Project Settings → Script Properties to comma-separated Google account emails. If the property is absent or blank, the app adds no email restriction and the Google deployment's access policy still applies. A nonempty list enables account restriction; invalid lists, unreadable properties, unverified identities and unlisted accounts are denied in restricted mode. Any old APP CONFIG allowlist row is ignored; migrate any intended restrictions to Script Properties.
 7. Keep deployment access private for real family records. For multi-user testing, use a synthetic workbook, deploy to execute as the user accessing the app, require signed-in Google users, and grant each tester appropriate Sheet access. Do not enable anonymous access to real family records. The repository manifest remains owner-only; changing access is a deliberate deployment decision.
 
@@ -92,9 +92,9 @@ Add the provider API key to Apps Script Script Properties, configure a provider 
 
 ## Diagnostics and verification
 
-- `dryRunAllConfigurations()` checks workbook configuration and mapped sources without inserting data.
+- `dryRunAllConfigurations_()` checks workbook configuration and mapped sources without inserting data.
 - `dryRunAiConfiguration()` validates AI settings without calling a provider or reading child records.
-- `runAllTests()` includes a quick-entry insert/verify/cleanup test; use it only when intentionally exercising workbook writes.
+- `runAllTests_()` includes a quick-entry insert/verify/cleanup test; it is disabled unless Script Property `ENABLE_DESTRUCTIVE_TESTS` is exactly `true`. Enable only on a disposable synthetic workbook; row-index cleanup is unsafe if rows are moved by other editors.
 - There is no compilation/build step and no automatic GitHub Actions workflow. Run `npm test` and `npm run validate` manually for offline regression and source checks. Optional browser checks: `npm install --no-save --no-package-lock playwright@1.56.1`, `npx playwright install chromium`, then `node tests/browser-shell.mjs`.
 
 ## Workbook sample
@@ -113,3 +113,10 @@ The **Living Cosmos — Fluid Constellations & Organic Discovery** redesign, inc
 - Explicit authorization, privacy controls, and write validation.
 - AI suggestions are optional and never replace professional advice.
 
+
+## Production deployment checklist
+
+- Keep one consistent source revision. Deploy privately for real records; optional `ALLOWED_USERS` is not a substitute for Google deployment permissions. Never use anonymous or owner-executed public access for real family data.
+- Web RPCs require a valid session ticket, including when the email list is absent. Setup and test helpers are editor-only (underscore suffix); destructive test helpers require explicit opt-in on a synthetic workbook.
+- Quick-entry writes reserve a short-lived submission token under lock, validate fields before writing, and batch only contiguous approved cells. Formula cells are not rewritten. Multiple range writes are not a database transaction; cache-based duplicate protection is best-effort, not durable exactly-once delivery.
+- Run `npm test` and `npm run validate` manually. Deploy a test version, confirm startup, navigation, save/readback on synthetic data, refresh, and access denial with an unlisted account. Record cold/warm execution timings. Real-device checks and Apps Script runtime verification remain required before promotion.

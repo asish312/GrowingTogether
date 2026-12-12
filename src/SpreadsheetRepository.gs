@@ -253,16 +253,27 @@ var SpreadsheetRepository = (function() {
         rowBuffer[colIdx] = Security.sanitizeInput_(valuesByHeader[h]);
       }
 
+      var writes = [];
       for (var i = 0; i < lastCol; i++) {
-        if (rowBuffer[i] !== '' && !existingFormulas[i]) {
-          sheet.getRange(targetRow, i + 1).setValue(rowBuffer[i]);
-        }
+        if (rowBuffer[i] !== '' && !existingFormulas[i]) writes.push({col:i+1,value:rowBuffer[i]});
       }
+      writeColumnRuns_(sheet, targetRow, writes);
 
       _executionSheetCache = {};
       return { rowIndex: targetRow, sheetName: sheetName };
     } finally {
       lock.releaseLock();
+    }
+  }
+
+  // Batch only contiguous approved cells: never rewrite intervening formulas,
+  // existing values, or columns omitted by the caller.
+  function writeColumnRuns_(sheet, row, writes) {
+    writes.sort(function(a,b){return a.col-b.col;});
+    for (var i=0;i<writes.length;) {
+      var first=writes[i].col, values=[writes[i].value]; i++;
+      while(i<writes.length && writes[i].col===first+values.length) {values.push(writes[i].value);i++;}
+      sheet.getRange(row,first,1,values.length).setValues([values]);
     }
   }
 
@@ -273,7 +284,7 @@ var SpreadsheetRepository = (function() {
     var lock = LockService.getScriptLock();
     lock.waitLock(10000);
     try {
-      if (!rowIndex || rowIndex < firstDataRowIdx) {
+      if (!Number.isInteger(rowIndex) || rowIndex < firstDataRowIdx) {
         throw new Error('Invalid row index for update.');
       }
 
@@ -283,11 +294,13 @@ var SpreadsheetRepository = (function() {
         throw new Error('Target sheet "' + sheetName + '" not found.');
       }
 
+      if (rowIndex > sheet.getLastRow()) throw new Error('Record no longer exists. Refresh before editing.');
       var lastCol = sheet.getLastColumn();
       var headers = sheet.getRange(headerRowIdx, 1, 1, lastCol).getValues()[0]
         .map(function(h) { return String(h || '').trim(); });
       var existingFormulas = sheet.getRange(rowIndex, 1, 1, lastCol).getFormulas()[0];
 
+      var writes = [];
       for (var h in valuesByHeader) {
         if (!Object.prototype.hasOwnProperty.call(valuesByHeader, h)) continue;
         if (editableHeaders.indexOf(h) === -1) {
@@ -300,8 +313,9 @@ var SpreadsheetRepository = (function() {
         if (existingFormulas[colIdx]) {
           throw new Error('Cannot overwrite formula cell in column "' + h + '".');
         }
-        sheet.getRange(rowIndex, colIdx + 1).setValue(Security.sanitizeInput_(valuesByHeader[h]));
+        writes.push({col:colIdx+1,value:Security.sanitizeInput_(valuesByHeader[h])});
       }
+      writeColumnRuns_(sheet,rowIndex,writes);
 
       _executionSheetCache = {};
       return { rowIndex: rowIndex, sheetName: sheetName };
@@ -371,7 +385,8 @@ var SpreadsheetRepository = (function() {
   function clearAllCaches_() {
     _executionSheetCache = {};
     if (typeof CacheService !== 'undefined') {
-      CacheService.getScriptCache().removeAll(['app_config_v5', 'app_config_v4', 'app_config_v3', 'dob_val', 'vedic_daily_quote_v1']);
+      try { CacheService.getScriptCache().removeAll(['app_config_v5', 'app_config_v4', 'app_config_v3', 'dob_val', 'vedic_daily_quote_v1']); }
+      catch (err) { console.warn('Cache invalidation unavailable; cached data may persist until expiry.'); }
     }
   }
 
@@ -500,7 +515,7 @@ var SpreadsheetRepository = (function() {
     lock.waitLock(10000);
     try {
       var ss = getSpreadsheet_();
-      var saved = [];
+      var saved = [], prepared = [];
       (cellUpdates || []).forEach(function(item) {
         var id = String(item.sheetName || '') + '|' + String(item.cellA1 || '').toUpperCase();
         if (!ALLOWED_PROFILE_CELLS[id]) {
@@ -514,9 +529,10 @@ var SpreadsheetRepository = (function() {
         }
         var val = item.value;
         if (typeof val === 'string') val = Security.sanitizeInput_(val);
-        rng.setValue(val);
-        saved.push(id);
+        if (val instanceof Date && isNaN(val.getTime())) throw new Error('Invalid date in settings.');
+        prepared.push({range:rng,value:val,id:id});
       });
+      prepared.forEach(function(item){item.range.setValue(item.value);saved.push(item.id);});
       _executionSheetCache = {};
       return saved;
     } finally {

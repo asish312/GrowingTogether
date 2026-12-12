@@ -12,7 +12,8 @@ var TEST_STORAGE_KEY = 'LAST_TEST_INSERTS';
  * @param {string=} formKey Optional APPEND quick-entry form key from APP CONFIG.
  * @returns {Object} Full diagnostic and test execution report.
  */
-function runAllTests(formKey) {
+function runAllTests_(formKey) {
+  requireSyntheticTestWorkbook_();
   var report = {
     startedAt: new Date().toISOString(),
     ok: false,
@@ -24,7 +25,7 @@ function runAllTests(formKey) {
 
   try {
     // 1. Dry-run all configurations
-    report.dryRun = dryRunAllConfigurations();
+    report.dryRun = dryRunAllConfigurations_();
 
     // 2. Insert a test record using configured quick-entry forms
     var config = AppConfig.loadConfiguration_();
@@ -35,7 +36,7 @@ function runAllTests(formKey) {
     if (!targetForm) {
       report.insert.error = 'No APPEND quick-entry form found in APP CONFIG' + (formKey ? ' matching "' + formKey + '"' : '') + '.';
     } else {
-      var insertResult = testQuickEntryInsert(targetForm.formKey);
+      var insertResult = testQuickEntryInsert_(targetForm.formKey);
       report.insert.executed = true;
       report.insert.details = insertResult;
 
@@ -53,7 +54,7 @@ function runAllTests(formKey) {
     report.insert.error = err.message || String(err);
   } finally {
     // 4. Automatically clean up any inserted test rows
-    report.cleanup = deleteTestResults();
+    report.cleanup = deleteTestResults_();
     report.finishedAt = new Date().toISOString();
     report.ok = Boolean(
       report.dryRun &&
@@ -76,7 +77,7 @@ function runAllTests(formKey) {
  * field headers, and quick-entry form permissions without modifying the workbook.
  * @returns {Object} Structured dry-run report.
  */
-function dryRunAllConfigurations() {
+function dryRunAllConfigurations_() {
   SpreadsheetRepository.clearAllCaches_();
   var config = AppConfig.loadConfiguration_();
   var validation = AppConfig.validateConfiguration_(config);
@@ -164,7 +165,8 @@ function dryRunAllConfigurations() {
  * @param {string=} formKey Optional quick-entry form key from APP CONFIG.
  * @returns {Object} Inserted row metadata.
  */
-function testQuickEntryInsert(formKey) {
+function testQuickEntryInsert_(formKey) {
+  requireSyntheticTestWorkbook_();
   SpreadsheetRepository.clearAllCaches_();
   var config = AppConfig.loadConfiguration_();
 
@@ -176,7 +178,7 @@ function testQuickEntryInsert(formKey) {
     throw new Error('No APPEND quick-entry form found in APP CONFIG' + (formKey ? ' matching "' + formKey + '"' : '') + '.');
   }
   if (targetForm.mode === 'UPDATE') {
-    throw new Error('Form "' + targetForm.formKey + '" is an UPDATE form. Pass an APPEND formKey to testQuickEntryInsert().');
+    throw new Error('Form "' + targetForm.formKey + '" is an UPDATE form. Pass an APPEND formKey to testQuickEntryInsert_().');
   }
 
   var sourceDef = config.sources.filter(function(s) { return s.sourceKey === targetForm.sourceKey; })[0];
@@ -224,15 +226,16 @@ function testQuickEntryInsert(formKey) {
   });
   props.setProperty(TEST_STORAGE_KEY, JSON.stringify(tracked));
 
-  console.log('Test row inserted into "' + result.sheetName + '" at row ' + result.rowIndex + '. Run deleteTestResults() to remove it.');
+  console.log('Test row inserted into "' + result.sheetName + '" at row ' + result.rowIndex + '. Run deleteTestResults_() to remove it.');
   return result;
 }
 
 /**
- * Deletes all test rows previously inserted by testQuickEntryInsert().
+ * Deletes all test rows previously inserted by testQuickEntryInsert_().
  * @returns {Object} Deletion summary.
  */
-function deleteTestResults() {
+function deleteTestResults_() {
+  requireSyntheticTestWorkbook_();
   var props = PropertiesService.getScriptProperties();
   var raw = props.getProperty(TEST_STORAGE_KEY);
   if (!raw) {
@@ -271,4 +274,9 @@ function deleteTestResults() {
   SpreadsheetRepository.clearAllCaches_();
   console.log('Test cleanup complete. Deleted ' + deletedCount + ' row(s).');
   return { deletedCount: deletedCount, details: details };
+}
+
+// Explicit opt-in only for an isolated synthetic workbook. Never enable on live family data.
+function requireSyntheticTestWorkbook_() {
+  if (PropertiesService.getScriptProperties().getProperty('ENABLE_DESTRUCTIVE_TESTS') !== 'true') throw new Error('Destructive test utilities are disabled. Use an isolated test workbook.');
 }

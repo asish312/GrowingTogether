@@ -307,6 +307,9 @@ function testBackendContracts() {
   const ticket = sandbox.Security.issueSessionTicket_();
   assert.strictEqual(sandbox.Security.verifySessionTicket_(ticket), true);
   assert.strictEqual(sandbox.Security.verifySessionTicket_('invalid-ticket'), false);
+  assert.throws(()=>sandbox.Security.verifyWebRequest_({},'',true),/Session expired/);
+  assert.throws(()=>sandbox.Security.verifyWebRequest_({},undefined,true),/Session expired/);
+  assert.doesNotThrow(()=>sandbox.Security.verifyWebRequest_({},ticket,true));
 
   // 3. AppConfig loads fixture, upgrades legacy "Her Journey" and legacy Odia WELCOME_MESSAGES
   const config = sandbox.AppConfig.loadConfiguration_();
@@ -328,6 +331,7 @@ function testBackendContracts() {
   assert.doesNotThrow(()=>sandbox.Security.enforceAuthorization_(staleSettings));
   assert.ok(!sandbox.AppConfig.validateConfiguration_({hasConfigSheet:true,settings:staleSettings}).issues.some(x=>x.includes('ALLOWED_USERS')));
   assert.ok(!('ALLOWED_USERS' in sandbox.Security.publicSettings_(staleSettings)));
+  assert.ok(!('GEMINI_API_KEY' in sandbox.Security.publicSettings_({GEMINI_API_KEY:'mock'})));
   identity='old@example.test';
   assert.throws(()=>sandbox.Security.enforceAuthorization_(staleSettings),/not authorized/);
   identity='';

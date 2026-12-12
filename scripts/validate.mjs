@@ -74,13 +74,14 @@ for (const filename of projectFiles) {
 }
 
 const appConfig = await readFile(join(sourceRoot, 'AppConfig.gs'), 'utf8');
+const security = await readFile(join(sourceRoot, 'Security.gs'), 'utf8');
 const aiAdvisor = await readFile(join(sourceRoot, 'AIAdvisor.gs'), 'utf8');
 const manifest = JSON.parse(await readFile(join(sourceRoot, 'appsscript.json'), 'utf8'));
 const packageConfig = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 
 assert.match(appConfig, /AI_ENABLED:\s*'false'/, 'AI master switch must default to OFF');
 assert.match(appConfig, /AI_EXTERNAL_PROCESSING_CONSENT:\s*'false'/, 'External-processing consent must default to OFF');
-assert.match(appConfig, /ALLOWED_USERS/, 'Explicit family access configuration must exist');
+assert.match(security, /ALLOWED_USERS/, 'Optional access policy must exist in Script Properties');
 assert.match(aiAdvisor, /generativelanguage\.googleapis\.com/, 'Gemini Story Advisor must use the Gemini API');
 assert.equal(manifest.runtimeVersion, 'V8', 'Apps Script must use the V8 runtime');
 assert.equal(packageConfig.scripts.test, 'node tests/companion.test.js', 'npm test must run the companion test suite');
@@ -97,4 +98,4 @@ for (const filename of textFiles) {
 
 console.log('Growing Together validation passed.');
 console.log('Syntax-checked: ' + syntaxResults.join(', '));
-console.log('Verified: required files, AI opt-in gates, fail-closed authorization, bounded AI context, output safety, and text-source secret patterns.');
+console.log('Verified: required files, AI opt-in gates, optional allowlist authorization, bounded AI context, output safety, and text-source secret patterns.');

@@ -41,7 +41,9 @@ var Security = (function() {
 
   function publicSettings_(settings) {
     var safe = Object.assign({}, settings || {});
-    delete safe.ALLOWED_USERS;
+    Object.keys(safe).forEach(function(key) {
+      if (/ALLOWED_USERS|API[_-]?KEY|SECRET|PASSWORD|ACCESS[_-]?TOKEN/i.test(key)) delete safe[key];
+    });
     return safe;
   }
 
@@ -65,13 +67,13 @@ var Security = (function() {
     try {
       CacheService.getUserCache().put('gt_ticket_' + token, '1', SESSION_TICKET_TTL_SEC);
     } catch (e) {
-      console.warn('Could not cache session ticket: ' + e.message);
+      throw new Error('Unable to initialize a secure session. Please retry.');
     }
     return token;
   }
 
   function verifySessionTicket_(ticket) {
-    if (typeof CacheService === 'undefined') return true;
+    if (typeof CacheService === 'undefined') return false;
     var tok = String(ticket || '').trim();
     if (!tok) return false;
     try {
@@ -83,7 +85,7 @@ var Security = (function() {
 
   function verifyWebRequest_(settings, sessionTicket, requireTicket) {
     enforceAuthorization_(settings);
-    if (requireTicket && sessionTicket !== undefined && sessionTicket !== null && String(sessionTicket).trim() !== '') {
+    if (requireTicket) {
       if (!verifySessionTicket_(sessionTicket)) {
         throw new Error('Session expired. Please reload the page to continue.');
       }
@@ -143,13 +145,23 @@ var Security = (function() {
   }
 
   function checkAndRecordSubmissionToken_(token) {
-    if (typeof CacheService === 'undefined' || !token) return;
-    var cache = CacheService.getScriptCache();
-    var cacheKey = 'submit_tok_' + token;
-    if (cache.get(cacheKey)) {
-      throw new Error('Duplicate submission detected. This entry was already saved.');
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(token)) {
+      throw new Error('Invalid submission token. Reopen the entry form.');
     }
-    cache.put(cacheKey, '1', 120);
+    if (typeof CacheService === 'undefined' || typeof LockService === 'undefined') {
+      throw new Error('Submission protection unavailable. Please retry later.');
+    }
+    // Reserve atomically; release before the repository takes its own lock.
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      var cache = CacheService.getScriptCache();
+      var cacheKey = 'submit_tok_' + token;
+      if (cache.get(cacheKey)) throw new Error('Duplicate submission detected. Check the workbook before retrying.');
+      cache.put(cacheKey, '1', 120);
+    } finally {
+      lock.releaseLock();
+    }
   }
 
   return {

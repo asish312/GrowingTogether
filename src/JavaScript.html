@@ -28,7 +28,7 @@
       screens: [],
       forms: [],
       dailyQuote: null,
-      quoteBusy: false, quoteFailed: false, quoteRequest: 0,
+      quoteBusy: false, quoteFailed: false, quoteRequest: 0, quoteTimer: null,
       aiStatus: { configured: false, enabled: false },
       activeScreen: null,
       screenCache: {},
@@ -410,6 +410,7 @@
       state.cacheEpoch += 1;
       state.navigationRequest += 1;
       state.quoteRequest += 1; state.quoteBusy=false;
+      if(state.quoteTimer!==null){clearTimeout(state.quoteTimer);state.quoteTimer=null;}
       state.screenCache = {};
       state.prefetchInFlight = false;
     }
@@ -455,11 +456,13 @@
       state.quoteBusy=true; state.quoteFailed=false;updateWisdomCard();
       function done(res){
         if(request!==state.quoteRequest||epoch!==state.cacheEpoch)return;
+        if(state.quoteTimer!==null){clearTimeout(state.quoteTimer);state.quoteTimer=null;}
         state.quoteBusy=false;
         if(res&&res.success&&res.data&&res.data.dailyQuote)state.dailyQuote=res.data.dailyQuote;
         else state.quoteFailed=true;
         updateWisdomCard();
       }
+      state.quoteTimer=setTimeout(function(){done(null);state.quoteRequest++;},15000);
       try {
         var runner=google.script.run.withSuccessHandler(done).withFailureHandler(function(){done(null);});
         if(next)runner.getNextVedicQuote(SESSION_TICKET);
@@ -3394,7 +3397,14 @@
       if (refreshBtn) refreshBtn.classList.remove('is-spinning');
       setLoading(false);
       var reason=String(err&&err.message||err||'');
-      document.getElementById('error-msg').textContent = /session expired/i.test(reason) ? 'Your session has expired. Reopen the web app from its original link.' : /timed out/i.test(reason) ? 'The connection took too long. Retry when ready.' : /no enabled screens/i.test(reason) ? 'No screens are enabled. Check APP CONFIG.' : 'We could not load your records. Retry the connection or check Apps Script Executions.';
+      if(/access restricted|session expired/i.test(reason)){
+        invalidateScreenCache();state.hasInitialized=false;state.settingsPayload=null;state.proactiveAlerts=[];state.viewerLabel='';state.dailyQuote=null;
+        state.screens=[];state.forms=[];state.advisorHistory=[];
+        ['screen-container','settings-body','companion-body','quick-entry-form'].forEach(function(id){var el=document.getElementById(id);if(el)el.innerHTML='';});
+        ['settings-backdrop','companion-backdrop','modal-backdrop','fab-quick-add','sidebar-quick-add'].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.add('hidden');});
+        renderNavigation([]);syncCompanionDock();updateHeaderAlertPill();
+      }
+      document.getElementById('error-msg').textContent = /access restricted/i.test(reason) ? 'This account is not permitted to access the family app.' : /session expired/i.test(reason) ? 'Your session has expired. Reopen the web app from its original link.' : /timed out/i.test(reason) ? 'The connection took too long. Retry when ready.' : /no enabled screens/i.test(reason) ? 'No screens are enabled. Check APP CONFIG.' : 'We could not load your records. Retry the connection or check Apps Script Executions.';
       var sync=document.getElementById('last-refresh');if(sync)sync.textContent='Not synced';
       syncReadyControls();
       document.getElementById('error-state').classList.remove('hidden');

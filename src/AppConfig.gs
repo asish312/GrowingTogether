@@ -394,7 +394,7 @@ var AppConfig = (function() {
   function validateConfiguration_(config) {
     var issues = [];
     if (!config.hasConfigSheet) {
-      issues.push('APP CONFIG sheet not found. Run setupAppConfig() in the editor to generate configurable tables.');
+      issues.push('APP CONFIG sheet not found. Run setupAppConfig_() in the editor to generate configurable tables.');
     }
     var policy = Security.getAuthorizationPolicy_(config.settings);
     if (!policy.valid) issues.push(policy.issue);

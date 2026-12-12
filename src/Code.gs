@@ -10,10 +10,10 @@ function doGet(e) {
   try {
     missing = missingStartupModules_();
     if (missing.length) throw new Error('Missing or invalid backend modules: ' + missing.join(', '));
+    stage = 'authorization';
+    Security.enforceAuthorization_();
     stage = 'configuration';
     var config = AppConfig.loadConfiguration_();
-    stage = 'authorization';
-    Security.enforceAuthorization_(config.settings);
     stage = 'appearance';
     var settings = config.settings || {};
     var appName = settings.APP_NAME || 'Growing Together';
@@ -137,14 +137,14 @@ function validateWebShell_(raw) {
 
 /**
  * Public API: Fetch initial app configuration, screens, forms,
- * daily Vedic quote, Stage 1 companion context, and all enabled screen payloads.
- * @param {string=} sessionTicket Optional web session ticket issued in doGet.
+ * first-screen data and Stage 1 companion context. Optional wisdom is deferred.
+ * @param {string} sessionTicket Required web session ticket issued in doGet.
  */
 function getInitialAppData(sessionTicket) {
   var startedAt = Date.now();
   try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
     var config = AppConfig.loadConfiguration_();
-    Security.verifyWebRequest_(config.settings, sessionTicket, Boolean(sessionTicket));
     var validation = AppConfig.validateConfiguration_(config);
     var configMs = Date.now() - startedAt;
 
@@ -197,8 +197,8 @@ function getViewerLabel_(settings, sessionTicket) {
  */
 function getNextVedicQuote(sessionTicket) {
   try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
     var config = AppConfig.loadConfiguration_();
-    Security.verifyWebRequest_(config.settings, sessionTicket, Boolean(sessionTicket));
     var quote = DataService.fetchDailyVedicQuote_(config, true);
     return AppUtils.buildSuccessPayload_({ dailyQuote: quote });
   } catch (err) {
@@ -210,8 +210,8 @@ function getNextVedicQuote(sessionTicket) {
 /** Fetch the optional daily verse independently of the critical startup path. */
 function getDailyVedicQuote(sessionTicket) {
   try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
     var config = AppConfig.loadConfiguration_();
-    Security.verifyWebRequest_(config.settings, sessionTicket, Boolean(sessionTicket));
     return AppUtils.buildSuccessPayload_({ dailyQuote: DataService.fetchDailyVedicQuote_(config, false) });
   } catch (err) {
     console.warn('Daily wisdom unavailable.');
@@ -224,8 +224,8 @@ function getDailyVedicQuote(sessionTicket) {
  */
 function getRemainingScreensData(excludeScreenKey, sessionTicket) {
   try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
     var config = AppConfig.loadConfiguration_();
-    Security.verifyWebRequest_(config.settings, sessionTicket, Boolean(sessionTicket));
     var payloads = DataService.fetchAllScreensPayload_(config, excludeScreenKey);
     return AppUtils.buildSuccessPayload_({ screens: payloads });
   } catch (err) {
@@ -239,8 +239,8 @@ function getRemainingScreensData(excludeScreenKey, sessionTicket) {
  */
 function getScreenData(screenKey, sessionTicket) {
   try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
     var config = AppConfig.loadConfiguration_();
-    Security.verifyWebRequest_(config.settings, sessionTicket, Boolean(sessionTicket));
     var payload = DataService.fetchScreenPayload_(screenKey, config);
     return AppUtils.buildSuccessPayload_(payload);
   } catch (err) {
@@ -254,12 +254,10 @@ function getScreenData(screenKey, sessionTicket) {
  */
 function submitQuickEntry(formKey, formValues, requestToken, sessionTicket) {
   try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
     var config = AppConfig.loadConfiguration_();
-    Security.verifyWebRequest_(config.settings, sessionTicket, Boolean(sessionTicket));
 
-    if (requestToken) {
-      Security.checkAndRecordSubmissionToken_(requestToken);
-    }
+    Security.checkAndRecordSubmissionToken_(requestToken);
 
     var result = DataService.saveQuickEntry_(formKey, formValues, config);
     SpreadsheetRepository.clearAllCaches_();
@@ -276,8 +274,8 @@ function submitQuickEntry(formKey, formValues, requestToken, sessionTicket) {
  */
 function getCompanionStoryBrief(sessionTicket) {
   try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
     var config = AppConfig.loadConfiguration_();
-    Security.verifyWebRequest_(config.settings, sessionTicket, Boolean(sessionTicket));
     var brief = AIAdvisor.generateStoryBrief_(config);
     return AppUtils.buildSuccessPayload_(brief);
   } catch (err) {
@@ -291,8 +289,8 @@ function getCompanionStoryBrief(sessionTicket) {
  */
 function askCompanionAdvisor(question, history, sessionTicket, screenContext) {
   try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
     var config = AppConfig.loadConfiguration_();
-    Security.verifyWebRequest_(config.settings, sessionTicket, Boolean(sessionTicket));
     var reply = AIAdvisor.askStoryAdvisor_(question, history, config, screenContext);
     return AppUtils.buildSuccessPayload_(reply);
   } catch (err) {
@@ -306,8 +304,8 @@ function askCompanionAdvisor(question, history, sessionTicket, screenContext) {
  */
 function getDomainAdvisorInsight(domainKey, sessionTicket) {
   try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
     var config = AppConfig.loadConfiguration_();
-    Security.verifyWebRequest_(config.settings, sessionTicket, Boolean(sessionTicket));
     var insight = AIAdvisor.askDomainInsight_(domainKey, config);
     return AppUtils.buildSuccessPayload_(insight);
   } catch (err) {
@@ -321,8 +319,8 @@ function getDomainAdvisorInsight(domainKey, sessionTicket) {
  */
 function getAppSettingsPayload(sessionTicket) {
   try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
     var config = AppConfig.loadConfiguration_();
-    Security.verifyWebRequest_(config.settings, sessionTicket, Boolean(sessionTicket));
     var payload = DataService.buildSettingsPayload_(config);
     return AppUtils.buildSuccessPayload_(payload);
   } catch (err) {
@@ -336,8 +334,8 @@ function getAppSettingsPayload(sessionTicket) {
  */
 function saveDynamicSettings(payload, sessionTicket) {
   try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
     var config = AppConfig.loadConfiguration_();
-    Security.verifyWebRequest_(config.settings, sessionTicket, Boolean(sessionTicket));
     var summary = DataService.saveDynamicSettings_(payload, config);
     var freshConfig = AppConfig.loadConfiguration_();
     var settingsPayload = DataService.buildSettingsPayload_(freshConfig);
@@ -356,8 +354,7 @@ function saveDynamicSettings(payload, sessionTicket) {
  */
 function refreshAppData(sessionTicket) {
   try {
-    var config = AppConfig.loadConfiguration_();
-    Security.verifyWebRequest_(config.settings, sessionTicket, Boolean(sessionTicket));
+    Security.verifyWebRequest_(null, sessionTicket, true);
     SpreadsheetRepository.clearAllCaches_();
     return getInitialAppData(sessionTicket);
   } catch (err) {
@@ -369,7 +366,7 @@ function refreshAppData(sessionTicket) {
 /**
  * Setup Utility: Creates or populates APP CONFIG without modifying functional data sheets.
  */
-function setupAppConfig() {
+function setupAppConfig_() {
   var result = AppConfig.initializeAppConfigSheet_();
   SpreadsheetRepository.clearAllCaches_();
   console.log('setupAppConfig complete: ' + JSON.stringify(result));
@@ -379,7 +376,7 @@ function setupAppConfig() {
 /**
  * Setup Utility: Appends missing A. APP SETTINGS keys and upgrades legacy Odia/name values.
  */
-function syncMissingAppSettings() {
+function syncMissingAppSettings_() {
   var result = AppConfig.syncMissingAppSettings_();
   SpreadsheetRepository.clearAllCaches_();
   console.log('syncMissingAppSettings complete: ' + JSON.stringify(result));
