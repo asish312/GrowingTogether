@@ -1712,7 +1712,7 @@
         '<div style="font-size:0.76rem;color:var(--text-muted);margin-bottom:10px;">Fewer priorities, better execution. Finish what you start.</div>';
 
       if (priorities.length === 0) {
-        priHtml += '<div class="item-sub" style="margin-bottom:10px;">No priorities chosen yet for today. Pick 2–3 tasks that truly matter.</div>';
+        priHtml += '<div class="item-sub" style="margin-bottom:6px;">Choose what truly matters today.</div>';
       } else {
         priorities.forEach(function(item, idx) {
           priHtml += '<div class="priority-row' + (item.done ? ' is-done' : '') + '">' +
@@ -1725,7 +1725,7 @@
         });
       }
       if (priorities.length < 3) {
-        priHtml += '<form style="display:flex;gap:6px;margin-top:8px;" onsubmit="event.preventDefault(); var inp=this.querySelector(\'input\'); App.addTodayPriority(inp.value); inp.value=\'\';">' +
+        priHtml += '<form class="gt-priority-form" onsubmit="event.preventDefault(); var inp=this.querySelector(\'input\'); App.addTodayPriority(inp.value); inp.value=\'\';">' +
           '<input class="form-control" type="text" placeholder="Add priority (' + (3 - priorities.length) + ' left)..." maxlength="90">' +
           '<button type="submit" class="inline-edit-btn" style="padding:0 14px;min-height:44px;">Add</button></form>';
       }
@@ -1815,8 +1815,8 @@
           '<div class="gt-oxygen-grid">'+rituals.map(function(r){
             var on=today.done.indexOf(r[0])!==-1;
             return '<button type="button" class="gt-ritual" data-ritual="'+r[0]+'" aria-pressed="'+on+'" aria-label="'+escapeHtml(r[2]+' — '+r[3]+': '+r[4])+'" onclick="App.toggleRitual(\''+r[0]+'\')">'+
-              '<span class="gt-ritual-star" aria-hidden="true">'+(on?'✓':r[1])+'</span><small>'+r[2]+'</small><strong>'+r[3]+'</strong><span class="gt-ritual-detail">'+r[4]+'</span></button>';
-          }).join('')+'</div><p class="gt-quiet-label">Optional adult practices · marks stay on this browser · no streaks or targets</p></div>';
+              '<span class="gt-ritual-star" aria-hidden="true">'+r[1]+'</span><span class="gt-ritual-copy"><span class="gt-ritual-heading"><strong>'+r[3]+'</strong><small>'+r[2]+'</small></span><span class="gt-ritual-detail">'+r[4]+'</span></span><span class="gt-ritual-mark" aria-hidden="true">'+(on?'✓':'')+'</span></button>';
+          }).join('')+'</div><p class="gt-quiet-label">Optional adult practices · tap to mark or undo · today only on this browser</p></div>';
       }
       if(p.careInvitation)html+='<div class="gt-care-invitation"><span class="gt-care-light" aria-hidden="true">♡</span><div><strong>One act of care</strong><p>'+escapeHtml(careInvitationForDay(today.date))+'</p></div></div>';
       return html;
@@ -1838,7 +1838,7 @@
       if(button){
         var on=today.done.indexOf(key)!==-1;
         button.setAttribute('aria-pressed',String(on));
-        button.querySelector('.gt-ritual-star').textContent=on?'✓':DAILY_RITUALS.find(function(r){return r[0]===key;})[1];
+        button.querySelector('.gt-ritual-mark').textContent=on?'✓':'';
       }
     }
     function toggleRitualPreference(key,on) {
@@ -1881,49 +1881,51 @@
         : '';
 
       var html = heroCardHtml + renderProactiveSpotlight(payload.proactiveAlerts);
-      if (payload.actionQueue && payload.actionQueue.length > 0) {
-        html += renderActionQueue(payload.actionQueue);
-      }
-      html += '<div id="intentional-living-slot">'+renderIntentionalLiving()+'</div>';
-      html += '<div class="family-chapter-label">✦ Our growing world</div>';
-      var story = renderLivingStoryCard(payload);
-      if(constellationHtml && story) html += '<div class="gt-home-story-grid">'+constellationHtml+story+'</div>';
-      else html += constellationHtml+story;
-      if(!constellationHtml && !hidePersonal) html += renderFourPillarSpectrum(payload);
+      var nextActions=payload.actionQueue&&payload.actionQueue.length?renderActionQueue(payload.actionQueue):'';
+      html += '<div class="gt-home-today">'+nextActions+'<div id="intentional-living-slot">'+renderIntentionalLiving()+'</div></div>';
       if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() !== 'false') {
         html += renderHomePhilosophyStrip(payload);
       }
-
+      var story = renderLivingStoryCard(payload);
+      if(constellationHtml || story) html += '<div class="family-chapter-label">✦ Our growing world</div><div class="gt-home-story-grid">'+constellationHtml+story+'</div>';
+      if(!constellationHtml && !hidePersonal) html += renderFourPillarSpectrum(payload);
+      html += '<div id="daily-wisdom-slot">'+renderWisdomCard()+'</div>';
+      // Detailed records remain accessible without repeating every experience.
+      var overview='';
       if (payload.domainInsights && payload.domainInsights.length > 0) {
-        html += renderDomainInsights(payload.domainInsights, true);
+        overview += renderDomainInsights(payload.domainInsights, true);
       }
 
-      html += '<div id="daily-wisdom-slot">'+renderWisdomCard()+'</div>';
-
       if (payload.analytics) {
-        html += renderAnalytics(payload.analytics);
+        overview += renderAnalytics(payload.analytics);
       }
 
       if (payload.littleWins && payload.littleWins.enabled) {
-        html += renderLittleWins(payload.littleWins);
+        overview += renderLittleWins(payload.littleWins);
       }
 
       if (payload.highlights && payload.highlights.length > 0) {
         var hlCollapsed = state.collapsedSections['__HIGHLIGHTS__'] ? ' is-collapsed' : '';
-        html += '<div class="card' + hlCollapsed + '"><div class="card-title is-collapsible" onclick="App.toggleSection(this, \'__HIGHLIGHTS__\')"><span>✦ Journey Snapshot</span><span class="collapse-chevron">▾</span></div><div class="card-body"><div class="card-body-inner">';
+        overview += '<div class="card' + hlCollapsed + '"><div class="card-title is-collapsible" onclick="App.toggleSection(this, \'__HIGHLIGHTS__\')"><span>✦ Journey Snapshot</span><span class="collapse-chevron">▾</span></div><div class="card-body"><div class="card-body-inner">';
         payload.highlights.forEach(function(h) {
           var emoji = getEmojiForIcon(h.iconKey, h.screenName);
-          html += '<div class="item-row" style="cursor:pointer;" onclick="App.navigate(\'' + escapeHtml(h.screenKey) + '\')">' +
+          overview += '<div class="item-row" style="cursor:pointer;" onclick="App.navigate(\'' + escapeHtml(h.screenKey) + '\')">' +
             '<div class="item-top"><div class="item-main">' + emoji + ' ' + escapeHtml(experienceName(h.screenKey,h.screenName)) + '</div>' +
             '<span class="badge">' + h.totalRecords + '</span></div>' +
             '<div class="item-sub">' + escapeHtml(h.sourceTitle) + '</div>' +
             '</div>';
         });
-        html += '</div></div></div>';
+        overview += '</div></div></div>';
       }
 
       if (payload.sections && payload.sections.length > 0) {
-        html += '<div class="sections-grid">' + renderSections(payload.sections, false) + '</div>';
+        overview += '<div class="sections-grid">' + renderSections(payload.sections, true) + '</div>';
+      }
+
+      if(overview){
+        if(state.collapsedSections['__HOME_OVERVIEW__']===undefined)state.collapsedSections['__HOME_OVERVIEW__']=true;
+        var folded=state.collapsedSections['__HOME_OVERVIEW__']?' is-collapsed':'';
+        html+='<div class="card gt-home-overview'+folded+'"><div class="card-title is-collapsible" onclick="App.toggleSection(this, \'__HOME_OVERVIEW__\')"><span>✦ Family overview</span><span class="gt-quiet-label">Facts, summaries &amp; records</span><span class="collapse-chevron">▾</span></div><div class="card-body"><div class="card-body-inner gt-overview-content">'+overview+'</div></div></div>';
       }
       return html;
     }

@@ -2081,5 +2081,34 @@
   @media(hover:hover) and (pointer:fine){html[data-gt-guidance="on"] #screen-container .gt-fold-head:hover{box-shadow:0 1px 0 var(--gold-border);}}
   @media(prefers-reduced-motion:reduce){.gt-guide-flare{display:none!important;animation:none!important;}}
   @media(max-width:600px){.gt-viewer-chip{max-width:100px;padding:3px 5px 3px 3px;gap:4px;}.gt-viewer-initial{width:24px;height:24px;}.gt-viewer-label{font-size:.68rem;}.gt-journey-label{overflow-wrap:anywhere;}}
+  /* Together: daily actions first, supporting records on demand. */
+  .gt-home-today {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start;margin-bottom:14px;}
+  .gt-home-today > *,#intentional-living-slot > * {min-width:0;}
+  .gt-home-today > .card {margin:0;}
+  #intentional-living-slot {display:grid;gap:10px;}
+  #intentional-living-slot > * {margin:0;}
+  #intentional-living-slot:empty {display:none;}
+  .gt-home-today:has(> #intentional-living-slot:empty):not(:has(> .card)) {display:none;}
+  @media(min-width:1100px) {
+    .gt-home-today:has(> .card):has(> #intentional-living-slot:not(:empty)) {grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);}
+  }
+  .gt-oxygen-grid {grid-template-columns:minmax(0,1fr);gap:5px;}
+  .gt-ritual,.gt-ritual:last-child:nth-child(odd) {grid-column:auto;display:grid;grid-template-columns:24px minmax(0,1fr) 23px;align-items:center;text-align:left;gap:9px;min-height:48px;padding:6px 9px;}
+  .gt-ritual-copy {display:grid;gap:2px;min-width:0;}
+  .gt-ritual-heading {display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;}
+  .gt-ritual-detail {display:block;}
+  .gt-ritual-star {text-align:center;}
+  .gt-ritual-mark {display:grid;place-items:center;width:21px;height:21px;border-radius:50%;border:1px solid var(--border-hi);font-size:.8rem;font-weight:700;color:var(--gold-text);}
+  .gt-ritual[aria-pressed="true"] .gt-ritual-mark {background:var(--gold-soft);border-color:var(--gold);}
+  @media(hover:hover) and (pointer:fine){.gt-ritual:hover{border-color:var(--gold-border);}}
+  .gt-care-invitation {padding:9px 12px;}
+  .gt-priority-form {display:flex;align-items:center;gap:8px;margin-top:8px;}
+  .gt-priority-form input {flex:1;min-width:0;width:auto;}
+  .gt-priority-form button {flex:0 0 auto;min-width:54px;white-space:nowrap;min-height:44px;}
+  .gt-home-overview {margin-top:14px;}
+  .gt-overview-content {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding-top:8px;}
+  .gt-overview-content > * {min-width:0;margin:0!important;}
+  .gt-home-story-grid:not(:has(> :nth-child(2))) {grid-template-columns:minmax(0,1fr);}
+  @media(max-width:520px){.gt-ritual{min-height:52px;}.gt-ritual-heading{gap:5px;}}
   .hidden { display: none !important; }
 </style>

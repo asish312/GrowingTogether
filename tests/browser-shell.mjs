@@ -86,6 +86,14 @@ try {
     assert.equal(await page.locator('#viewer-chip').isVisible(),false);
     assert.ok(!(await page.locator('.gt-journey-label').textContent()).includes('Test Child'));
     await page.evaluate(()=>App.togglePrivacy());
+    const ritual=page.locator('[data-ritual="awaken"]');
+    const before=await ritual.getAttribute('aria-pressed');
+    await ritual.click();
+    assert.notEqual(await ritual.getAttribute('aria-pressed'),before);
+    assert.equal(await ritual.locator('.gt-ritual-mark').textContent(),before==='true'?'':'✓');
+    await ritual.click();
+    assert.equal(await ritual.getAttribute('aria-pressed'),before);
+    assert.equal(await page.locator('.gt-home-today > [data-gt-essential]').count(),1);
     const disclosure=page.locator('.hero-card .gt-fold-toggle');
     await disclosure.click();
     assert.equal(await disclosure.getAttribute('aria-expanded'),'false');
