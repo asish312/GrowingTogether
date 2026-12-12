@@ -1053,6 +1053,7 @@
         var zone;try{zone=new Intl.DateTimeFormat('en-IN',{timeZone:tz,timeZoneName:'short'}).formatToParts(now).find(function(p){return p.type==='timeZoneName';}).value;}catch(e){zone=tz;}
         el.textContent = datePart + ' · ' + timePart + ' ' + zone;
         if(state.dailyOxygen && state.dailyOxygen.date!==getTodayIso())refreshIntentionalLiving();
+        syncCurrentRitual();
         var greeting=document.getElementById('family-greeting');if(greeting && !state.narrativeWriters.greeting && greeting.getAttribute('aria-label')!==getPersonalGreeting())updateGreeting();
       }
       tick();
@@ -1255,24 +1256,21 @@
       }
     }
 
-    function renderProactiveSpotlight(alerts) {
-      if (!alerts || alerts.length === 0) return '';
-      var top = alerts[0];
-      var moreBadge = alerts.length > 1 ? '<span class="badge badge-warning">+' + (alerts.length - 1) + ' more</span>' : '';
-      return '<div class="proactive-spotlight">' +
-        '<div style="flex:1;min-width:220px;">' +
-          '<div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;">' +
-            '<span class="badge badge-' + (top.severity === 'urgent' ? 'danger' : 'warning') + '">✦ Proactive Lumi Alert</span>' +
-            moreBadge +
-          '</div>' +
-          '<div class="item-main">' + escapeHtml(top.emoji || '✦') + ' ' + escapeHtml(top.title) + '</div>' +
-          '<div class="item-sub" style="margin-top:2px;">' + escapeHtml(top.detail) + '</div>' +
-        '</div>' +
-        '<div class="item-actions-right">' +
-          '<button type="button" class="inline-edit-btn" onclick="App.triggerProactiveAction(0)">' + escapeHtml(top.ctaLabel || 'Open') + '</button>' +
-          '<button type="button" class="quote-refresh-btn" onclick="App.askLumiContextPrompt(0)">✦ Ask Lumi How</button>' +
-        '</div>' +
-      '</div>';
+    function alertHasAction(alert,items) {
+      return Boolean(alert.sourceKey && Number(alert.rowIndex)>0 && (items||[]).some(function(item){
+        return item.sourceKey===alert.sourceKey && Number(item.rowIndex)===Number(alert.rowIndex);
+      }));
+    }
+    function renderProactiveSpotlight(alerts,items) {
+      if(!alerts||!alerts.length)return '';
+      var urgent=alerts.filter(function(a){return a.severity==='urgent';}).length;
+      var open=alerts.some(function(a){return a.severity==='urgent'||!alertHasAction(a,items);});
+      var rows=alerts.map(function(a,i){
+        return '<div class="gt-alert-row"><div><strong>'+escapeHtml(a.title||'Family reminder')+'</strong><p class="item-sub">'+escapeHtml(a.detail||'')+'</p></div>'+
+          '<div class="item-actions-right"><button type="button" class="inline-edit-btn" onclick="App.triggerProactiveAction('+i+')">'+escapeHtml(a.ctaLabel||'Open')+'</button>'+
+          '<button type="button" class="quote-refresh-btn" onclick="App.askLumiContextPrompt('+i+')">Ask Lumi</button></div></div>';
+      }).join('');
+      return '<details class="proactive-spotlight gt-attention-summary"'+(open?' open':'')+'><summary><span>✦ '+alerts.length+' family reminder'+(alerts.length===1?'':'s')+(urgent?' · '+urgent+' urgent':'')+'</span><span class="gt-attention-review">Review details</span></summary><div class="gt-alert-list">'+rows+'</div></details>';
     }
 
     function askLumiContextPrompt(alertIdxOrText) {
@@ -1637,7 +1635,7 @@
     }
 
     function renderJourneyConstellation(constellation) {
-      if (!constellation || !constellation.nodes) return '';
+      if (!constellation || !constellation.nodes || !constellation.nodes.length) return '';
       state.constellationRegistry = constellation;
 
       var toneColors = {
@@ -1650,7 +1648,7 @@
       var coordsById = { PULSE: { x: 60, y: 52 } };
       var placedNodes = constellation.nodes.map(function(n) {
         var sx = n.x < 50 ? 24 : 96;
-        var sy = n.y < 50 ? 28 : 74;
+        var sy = n.y < 50 ? 25 : 70;
         var scaled = Object.assign({}, n, { sx: sx, sy: sy });
         coordsById[n.id] = { x: sx, y: sy };
         return scaled;
@@ -1669,8 +1667,8 @@
         return '<g class="constellation-node" onclick="App.selectConstellationNode(\'' + escapeHtml(n.id) + '\')">' +
           '<circle class="node-halo latest-dot-pulse" cx="' + n.sx + '" cy="' + n.sy + '" r="8" fill="' + c + '" opacity="0.22"/>' +
           '<circle cx="' + n.sx + '" cy="' + n.sy + '" r="3.4" fill="' + c + '" stroke="#071226" stroke-width="0.9"/>' +
-          '<text x="' + n.sx + '" y="' + labelY + '" text-anchor="middle" font-size="4.4" font-weight="700" fill="#F3F6FC">' + escapeHtml(n.label) + '</text>' +
-          '<text x="' + n.sx + '" y="' + (labelY + 5.2) + '" text-anchor="middle" font-size="3.6" fill="' + c + '">' + escapeHtml(n.metric) + '</text>' +
+          '<text x="' + n.sx + '" y="' + labelY + '" text-anchor="middle" font-size="4.4" font-weight="700" fill="var(--text-primary)">' + escapeHtml(currentExperienceName(n.screenKey)) + '</text>' +
+          '<text class="gt-node-metric" x="' + n.sx + '" y="' + (labelY + 5.2) + '" text-anchor="middle" font-size="3.6" fill="' + c + '">' + escapeHtml(n.metric) + '</text>' +
           '</g>';
       }).join('');
 
@@ -1684,12 +1682,12 @@
           
         '</div>' +
         '<div class="constellation-stage">' +
-          '<svg class="constellation-svg" viewBox="0 0 120 112" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Journey Constellation">' +
+          '<svg class="constellation-svg" viewBox="0 0 120 96" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Journey Constellation">' +
             '<circle cx="60" cy="52" r="34" fill="none" stroke="rgba(147,197,253,0.14)" stroke-width="0.5"/>' +
             linesSvg +
             '<circle cx="60" cy="52" r="13" fill="rgba(245, 181, 68, 0.16)" stroke="rgba(253, 230, 138, 0.45)" stroke-width="0.6"/>' +
-            '<text x="60" y="51" text-anchor="middle" font-size="4.1" font-weight="700" fill="#FDE68A">' + escapeHtml('Live Fully') + '</text>' +
-            '<text x="60" y="56.5" text-anchor="middle" font-size="3.0" fill="rgba(243,246,252,0.78)">Our family</text>' +
+            '<text x="60" y="51" text-anchor="middle" font-size="4.1" font-weight="700" fill="var(--gold-text)">' + escapeHtml('Live Fully') + '</text>' +
+            '<text x="60" y="56.5" text-anchor="middle" font-size="3.0" fill="var(--text-muted)">Our family</text>' +
             nodesSvg +
           '</svg>' +
         '</div>' +
@@ -1709,10 +1707,10 @@
       var priHtml = '<div class="card">' +
         '<div class="card-title"><span>🎯 Today\'s 2–3 Priorities</span>' +
           '<button type="button" class="quote-refresh-btn" onclick="App.openCompanion(\'priorities\')">Manage</button></div>' +
-        '<div style="font-size:0.76rem;color:var(--text-muted);margin-bottom:10px;">Fewer priorities, better execution. Finish what you start.</div>';
+        '';
 
       if (priorities.length === 0) {
-        priHtml += '<div class="item-sub" style="margin-bottom:6px;">Choose what truly matters today.</div>';
+        priHtml += '<div class="item-sub" style="margin-bottom:4px;">Choose what truly matters.</div>';
       } else {
         priorities.forEach(function(item, idx) {
           priHtml += '<div class="priority-row' + (item.done ? ' is-done' : '') + '">' +
@@ -1762,7 +1760,7 @@
           '</div></div>';
       }).join('');
 
-      return '<div class="card" data-gt-essential="true">' +
+      return '<div class="card gt-next-actions" data-gt-essential="true">' +
         '<div class="card-title"><span>✓ Next actions</span><span class="badge">' + items.length + '</span></div>' +
         rowsHtml +
       '</div>';
@@ -1806,19 +1804,36 @@
       var parsed=Date.parse(day+'T00:00:00Z');
       return CARE_INVITATIONS[isFinite(parsed)?Math.abs(Math.floor(parsed/86400000))%CARE_INVITATIONS.length:0];
     }
+    // Adult invitations, not deadlines.
+    function currentRitualKey(hour) {
+      if(hour>=5&&hour<10)return 'awaken';
+      if(hour>=10&&hour<12)return 'nourish';
+      if(hour>=12&&hour<15)return 'refuel';
+      if(hour>=15&&hour<20)return 'reconnect';
+      return 'reflect';
+    }
+    function syncCurrentRitual() {
+      var key=currentRitualKey(getIstHour());
+      document.querySelectorAll('#intentional-living-slot [data-ritual]').forEach(function(el){
+        var current=el.dataset.ritual===key;
+        if(current)el.setAttribute('aria-current','time');else el.removeAttribute('aria-current');
+        var label=el.querySelector('.gt-ritual-now');
+        if(label)label.hidden=!current;
+      });
+    }
     function renderIntentionalLiving() {
       var p=state.appearance||experienceDefaults(),today=ritualToday();
       var rituals=DAILY_RITUALS.filter(function(r){return p.ritualKeys.indexOf(r[0])!==-1;});
-      var html='';
+      var html='', current=currentRitualKey(getIstHour());
+      var care=p.careInvitation?'<div class="gt-care-invitation"><span class="gt-care-light" aria-hidden="true">♡</span><div><strong>One act of care</strong><p>'+escapeHtml(careInvitationForDay(today.date))+'</p></div></div>':'';
       if(p.dailyOxygen&&rituals.length){
         html+='<div class="card gt-oxygen"><div class="card-title"><span>✦ Daily Oxygen</span><span class="gt-quiet-label">A rhythm, not a race</span></div>'+
           '<div class="gt-oxygen-grid">'+rituals.map(function(r){
             var on=today.done.indexOf(r[0])!==-1;
-            return '<button type="button" class="gt-ritual" data-ritual="'+r[0]+'" aria-pressed="'+on+'" aria-label="'+escapeHtml(r[2]+' — '+r[3]+': '+r[4])+'" onclick="App.toggleRitual(\''+r[0]+'\')">'+
-              '<span class="gt-ritual-star" aria-hidden="true">'+r[1]+'</span><span class="gt-ritual-copy"><span class="gt-ritual-heading"><strong>'+r[3]+'</strong><small>'+r[2]+'</small></span><span class="gt-ritual-detail">'+r[4]+'</span></span><span class="gt-ritual-mark" aria-hidden="true">'+(on?'✓':'')+'</span></button>';
-          }).join('')+'</div><p class="gt-quiet-label">Optional adult practices · tap to mark or undo · today only on this browser</p></div>';
-      }
-      if(p.careInvitation)html+='<div class="gt-care-invitation"><span class="gt-care-light" aria-hidden="true">♡</span><div><strong>One act of care</strong><p>'+escapeHtml(careInvitationForDay(today.date))+'</p></div></div>';
+            return '<button type="button" class="gt-ritual" data-ritual="'+r[0]+'" aria-pressed="'+on+'"'+(r[0]===current?' aria-current="time"':'')+' aria-label="'+escapeHtml(r[2]+' — '+r[3]+': '+r[4])+'" onclick="App.toggleRitual(\''+r[0]+'\')">'+
+              '<span class="gt-ritual-star" aria-hidden="true">'+r[1]+'</span><span class="gt-ritual-copy"><span class="gt-ritual-heading"><strong>'+r[3]+'</strong><small>'+r[2]+'</small><span class="gt-ritual-now"'+(r[0]===current?'':' hidden')+'>This moment</span></span><span class="gt-ritual-detail">'+r[4]+'</span></span><span class="gt-ritual-mark" aria-hidden="true">'+(on?'✓':'')+'</span></button>';
+          }).join('')+'</div><p class="gt-quiet-label">Optional adult practices · tap to mark or undo · this browser</p>'+care+'</div>';
+      }else html+=care;
       return html;
     }
     function refreshIntentionalLiving() {
@@ -1880,7 +1895,7 @@
         ? renderJourneyConstellation(payload.journeyConstellation)
         : '';
 
-      var html = heroCardHtml + renderProactiveSpotlight(payload.proactiveAlerts);
+      var html = heroCardHtml + renderProactiveSpotlight(payload.proactiveAlerts,payload.actionQueue);
       var nextActions=payload.actionQueue&&payload.actionQueue.length?renderActionQueue(payload.actionQueue):'';
       html += '<div class="gt-home-today">'+nextActions+'<div id="intentional-living-slot">'+renderIntentionalLiving()+'</div></div>';
       if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() !== 'false') {

@@ -649,6 +649,23 @@ function testIntentionalLiving() {
   console.log('[PASS] Experience names, custom overrides, optional daily rhythm and day rollover');
 }
 testIntentionalLiving();
+function testFinalHomePolish(){
+  const source=read('src/JavaScript.html').match(/<script[^>]*>([\s\S]*?)<\/script>/i)[1];
+  const exposed=source.replace('      init: init,','      init: init, __ritual:currentRitualKey,__render:renderIntentionalLiving,__alert:renderProactiveSpotlight,__constellation:renderJourneyConstellation,');
+  const sandbox={window:{},document:{addEventListener(){}}};
+  vm.createContext(sandbox);vm.runInContext(exposed,sandbox);
+  const app=sandbox.App;
+  assert.deepEqual([0,5,10,12,15,20].map(app.__ritual),['reflect','awaken','nourish','refuel','reconnect','reflect']);
+  assert.equal((app.__render().match(/aria-current="time"/g)||[]).length,1);
+  const matching={sourceKey:'VACCINES',rowIndex:5,title:'Care',severity:'soon'};
+  const items=[{sourceKey:'VACCINES',rowIndex:5}];
+  assert.ok(!app.__alert([matching],items).includes('gt-attention-summary" open'));
+  assert.ok(app.__alert([{...matching,severity:'urgent'}],items).includes('gt-attention-summary" open'));
+  assert.ok(app.__alert([matching],[]).includes('gt-attention-summary" open'));
+  assert.equal(app.__constellation({nodes:[]}), '');
+  console.log('[PASS] Time-aware rituals, safe reminder disclosure and empty constellation');
+}
+testFinalHomePolish();
 function testConsentBoundary() {
   let calls=[], snapshotReads=0;
   const sandbox={console:{warn(){}},AppUtils:{parseBoolean_:(v,d)=>v==null?d:String(v).toLowerCase()==='true'},PropertiesService:{getScriptProperties:()=>({getProperty:k=>k==='GEMINI_API_KEY'?'fake-key':null})},DataService:{buildAdvisorSnapshot_:()=>{snapshotReads++;return {livingStory:{memoryEcho:'PRIVATE_MEMORY',livingMomentText:'Private invitation'},celebrations:['PRIVATE_HEALTH'],gentleReminders:[]};},buildDomainSnapshot_:()=>({domain:{domainKey:'HEALTH',label:'PRIVATE_DOMAIN',factSummary:'PRIVATE_FACT',dynamicPrompt:'PRIVATE_PROMPT'}})},UrlFetchApp:{fetch:(url,opts)=>{calls.push(JSON.parse(opts.payload));return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({candidates:[{content:{parts:[{text:'Listen with care.'}]}}]})};}}};

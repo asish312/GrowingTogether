@@ -2110,5 +2110,49 @@
   .gt-overview-content > * {min-width:0;margin:0!important;}
   .gt-home-story-grid:not(:has(> :nth-child(2))) {grid-template-columns:minmax(0,1fr);}
   @media(max-width:520px){.gt-ritual{min-height:52px;}.gt-ritual-heading{gap:5px;}}
+  /* Final Together polish. Identical columns; collapsed cards stay compact. */
+  .gt-home-welcome {padding:10px 16px;gap:4px;}
+  .gt-home-welcome .hero-welcome-rotator {min-height:32px;padding-block:4px;}
+  .gt-attention-summary {display:block;padding:8px 12px;background:var(--gold-soft);box-shadow:none;}
+  .gt-attention-summary summary {display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;min-height:36px;font-size:.82rem;font-weight:600;color:var(--gold-text);list-style:none;}
+  .gt-attention-summary summary::-webkit-details-marker{display:none;}
+  .gt-attention-review {font-size:.73rem;color:var(--text-muted);white-space:nowrap;}
+  .gt-attention-review::after {content:" ▾";}
+  .gt-attention-summary[open] .gt-attention-review::after {content:" ▴";}
+  .gt-alert-list{display:grid;gap:6px;}
+  .gt-alert-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--border-color);}
+  .gt-alert-row>div:first-child{flex:1;min-width:150px;}
+  .gt-alert-row strong{font-size:.84rem;}
+  .gt-alert-row p{margin:3px 0 0;}
+  .gt-next-actions .item-row{padding:8px 10px;margin-bottom:6px;}
+  .gt-next-actions .item-row:last-child{margin-bottom:0;}
+  .gt-next-actions .item-top{align-items:center;}
+  .gt-next-actions .item-main{line-height:1.35;}
+  .gt-next-actions .item-sub{margin-top:2px;}
+  .gt-next-actions .inline-edit-btn{min-height:34px;}
+  .gt-oxygen .gt-care-invitation {margin:9px 0 0;padding:8px 10px;border:0;border-top:1px solid var(--border-color);border-radius:0;background:none;}
+  .gt-ritual-now{font-size:.64rem;color:var(--gold-text);white-space:nowrap;}
+  .gt-ritual[aria-current="time"]{border-color:var(--gold-border);background:var(--gold-soft);}
+  .gt-ritual[aria-current="time"] .gt-ritual-star{animation:gt-current-ritual 1.8s ease-out 1;}
+  @keyframes gt-current-ritual{0%,100%{filter:none;}50%{filter:drop-shadow(0 0 6px var(--gold));}}
+  [data-gt-motion="off"] .gt-ritual-star,[data-gt-background="silent"] .gt-ritual-star{animation:none!important;}
+  .gt-home-story-grid .constellation-stage{height:clamp(228px,27vw,282px);}
+  .gt-home-story-grid .constellation-svg{max-width:480px;margin-inline:auto;}
+  [data-theme="light"] .gt-node-metric{fill:var(--text-muted);}
+  #screen-container .philosophy-strip{gap:14px;align-items:start;}
+  #screen-container .philosophy-strip>.card{margin:0;}
+  @media(min-width:1100px){
+    .gt-home-today:has(> .card):has(> #intentional-living-slot:not(:empty)),
+    #screen-container .philosophy-strip,.gt-home-story-grid:has(> :nth-child(2)){grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;}
+    .gt-home-today>.gt-next-actions:not(.is-collapsed),#intentional-living-slot>.gt-oxygen:not(.is-collapsed),.gt-home-story-grid>.card:not(.is-collapsed),.gt-home-story-grid>.constellation-card:not(.is-collapsed){height:100%;box-sizing:border-box;}
+    .gt-home-story-grid:has(> .is-collapsed),.gt-home-today:has(.is-collapsed),#screen-container .philosophy-strip:has(> .is-collapsed){align-items:start;}
+    .gt-home-story-grid:has(> .is-collapsed)>*,.gt-home-today:has(.is-collapsed)>.gt-next-actions,#intentional-living-slot:has(.is-collapsed)>.gt-oxygen{height:auto;}
+    #intentional-living-slot{align-content:stretch;}
+  }
+  @media(min-width:1024px) and (max-width:1099px){#screen-container .philosophy-strip{grid-template-columns:minmax(0,1fr);}}
+  @media(min-width:1024px){#content-container{padding-right:calc(2 * var(--gt-dock-size) + var(--gt-dock-gap) + 24px)!important;}}
+  @media(max-width:1023px){#content-container{padding-bottom:calc(var(--gt-nav-height) + var(--gt-dock-size) + 36px + env(safe-area-inset-bottom,0px))!important;}}
+  @media(max-width:520px){.gt-home-welcome{padding:10px 12px;}.gt-home-story-grid .constellation-stage{height:244px;}.gt-next-actions .inline-edit-btn,.gt-alert-row button{min-height:44px;}.gt-attention-summary summary{min-height:44px;}}
+  @media(prefers-reduced-motion:reduce){.gt-ritual-star{animation:none!important;}}
   .hidden { display: none !important; }
 </style>
