@@ -604,6 +604,24 @@ function testProductionBoundaries() {
 testSyntaxAndScriptlets();
 testWebShellBoundary();
 testProductionBoundaries();
+function testStoryGraphics() {
+  const source=read('src/JavaScript.html').match(/<script[^>]*>([\s\S]*?)<\/script>/i)[1];
+  const exposed=source.replace('      init: init,','      init: init, __renderAnalytics:renderAnalytics,');
+  const sandbox={window:{},document:{addEventListener(){}}};
+  vm.createContext(sandbox);vm.runInContext(exposed,sandbox);
+  const html=sandbox.App.__renderAnalytics({bars:[{title:'Roadmap',points:[
+    {label:'Vaccines',value:3,total:50,formattedValue:'3 / 50'},
+    {label:'Visits',value:2,total:17,formattedValue:'2 / 17'},
+    {label:'Memories',value:4,countOnly:true},
+    {label:'None',value:0,total:0}
+  ]}]});
+  assert.ok(html.includes('width:6.00%'),'3 of 50 must render as 6%, not relative to other counts');
+  assert.ok(html.includes('width:11.76%'));
+  assert.equal((html.match(/gt-data-fill/g)||[]).length,2,'Counts and zero denominators are not progress bars');
+  assert.ok(html.includes('No scheduled records'));
+  console.log('[PASS] Correct denominator-based story graphics');
+}
+testStoryGraphics();
 testGalaxyLifecycle();
 testBackendContracts();
 testFrontendContracts();

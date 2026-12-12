@@ -1220,7 +1220,7 @@
         '</div>' +
       '</div>';
 
-      html += renderFourPillarSpectrum(payload);
+      if(!state.privacyMode) html += renderFourPillarSpectrum(payload);
 
       if (payload.domainInsights && payload.domainInsights.length > 0) {
         html += renderDomainInsights(payload.domainInsights, true);
@@ -1687,7 +1687,6 @@
       var togetherText = hidePersonal ? 'Age & DOB hidden' : (child.togetherText || 'Growing together every day');
       var stageLabel = hidePersonal ? '🔒 Privacy Mode' : getStageLabel(child.totalMonths);
       var greeting = getPersonalGreeting();
-      var pillIcon = hidePersonal ? '🔒 ' : '💛 ';
 
       var heroCardHtml = '<div class="hero-card gt-home-welcome">' +
         '<div class="hero-top"><div class="gt-welcome-main">' +
@@ -1704,7 +1703,7 @@
         '</button>' +
       '</div>';
 
-      var constellationHtml = payload.journeyConstellation
+      var constellationHtml = payload.journeyConstellation && !hidePersonal
         ? renderJourneyConstellation(payload.journeyConstellation)
         : '';
 
@@ -1716,7 +1715,7 @@
       var story = renderLivingStoryCard(payload);
       if(constellationHtml && story) html += '<div class="gt-home-story-grid">'+constellationHtml+story+'</div>';
       else html += constellationHtml+story;
-      if(!constellationHtml) html += renderFourPillarSpectrum(payload);
+      if(!constellationHtml && !hidePersonal) html += renderFourPillarSpectrum(payload);
       if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() !== 'false') {
         html += renderHomePhilosophyStrip(payload);
       }
@@ -2570,7 +2569,7 @@
       });
 
       var idealDotsSvg = idealCoords.map(function(pt) {
-        return '<g class="growth-point-group" onclick="App.selectChartPoint(\'' + safeId + '\', ' + pt.idx + ')">' +
+        return '<g class="growth-point-group" aria-label="'+escapeHtml(pt.label+' · '+pt.formattedVal)+'" onclick="App.selectChartPoint(\'' + safeId + '\', ' + pt.idx + ')">' +
           '<circle cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) + '" r="10" fill="transparent"/>' +
           '<circle cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) + '" r="2.7" fill="var(--sage)" opacity="0.88"/></g>';
       }).join('');
@@ -2582,7 +2581,7 @@
         var pulseHalo = isLatest
           ? '<circle class="latest-dot-pulse" cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) + '" r="8" fill="' + accent + '" opacity="0.32"/>'
           : '';
-        return '<g class="growth-point-group" onclick="App.selectChartPoint(\'' + safeId + '\', ' + pt.idx + ')">' +
+        return '<g class="growth-point-group" aria-label="'+escapeHtml(pt.label+' · '+pt.formattedVal)+'" onclick="App.selectChartPoint(\'' + safeId + '\', ' + pt.idx + ')">' +
           '<circle cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) + '" r="11" fill="transparent"/>' +
           pulseHalo +
           '<circle cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) + '" r="4" fill="' + accent + '" stroke="var(--bg-canvas)" stroke-width="1.5"/>' +
@@ -2830,7 +2829,7 @@
                   '<circle class="ring-bg" cx="34" cy="34" r="' + r + '"/>' +
                   '<circle class="ring-fg" cx="34" cy="34" r="' + r + '" stroke="' + ringColor + '" stroke-dasharray="' + circ + '" stroke-dashoffset="' + dashOffset + '"/>' +
                 '</svg>' +
-                '<div class="ring-center">' + pct + '%</div>' +
+                '<div class="ring-center">' + (p.total>0?pct+'%':'—') + '</div>' +
               '</div>' +
               '<div style="flex:1;min-width:0;">' +
                 '<div class="chart-bar-track" style="margin-bottom:6px;"><div class="chart-bar-fill chart-bar-fill-accent" style="width:' + pct + '%"></div></div>' +
@@ -2859,7 +2858,8 @@
             var valLabel = pt.formattedValue ? pt.formattedValue : (pt.value + (pt.unit ? ' ' + pt.unit : ''));
             var hasTotal=typeof pt.total==='number';
             var countOnly=pt.countOnly===true;
-            var pct=Math.max(0,Math.min(100,100*Number(pt.value||0)/(hasTotal?(pt.total||1):maxVal)));
+            var ratio=100*Number(pt.value||0)/(hasTotal?(pt.total||1):maxVal);
+            var pct=isFinite(ratio)?Math.max(0,Math.min(100,ratio)):0;
             var label='<div class="chart-bar-label"><span>'+escapeHtml(pt.label)+'</span><strong>'+escapeHtml(String(valLabel))+'</strong></div>';
             if(countOnly||hasTotal&&pt.total<=0)return '<div class="chart-bar-row gt-count-only">'+label+'<span class="item-sub">'+(countOnly?'Saved moments':'No scheduled records')+'</span></div>';
             return '<div class="chart-bar-row">'+label+'<div class="chart-bar-track" role="img" aria-label="'+escapeHtml(pt.label+': '+valLabel)+'"><div class="chart-bar-fill gt-data-fill" style="width:'+pct.toFixed(2)+'%"></div></div></div>';
