@@ -25,6 +25,7 @@ try {
       window.__GT_SESSION_TICKET__`));
     await page.locator('#screen-container').waitFor({state:'visible',timeout:10000});
     assert.equal(await page.locator('#app-frame').getAttribute('data-gt-ready'),'true');
+    assert.equal(await page.locator('html').getAttribute('data-gt-palette'),'starlight');
     assert.ok((await page.locator('#family-greeting').textContent()).includes('Test Parent'));
     assert.equal(await page.locator('#loading-state').isVisible(),false);
     assert.equal(await page.locator('#gt-lumi-flight').count(),0,'Reduced motion suppresses Lumi flight');
@@ -75,6 +76,7 @@ try {
     await page.getByRole('button',{name:'Appearance',exact:true}).click();
     await page.getByRole('button',{name:'Reset device appearance',exact:true}).click();
     assert.equal(await page.locator('html').getAttribute('data-gt-background'),'galaxy');
+    assert.equal(await page.locator('html').getAttribute('data-gt-palette'),'starlight');
     await page.keyboard.press('Escape');
     await page.locator('#settings-backdrop').waitFor({state:'hidden'});
     assert.equal(await page.locator('#btn-privacy,#btn-theme,#btn-sky-motion,#btn-lumi').count(),0);

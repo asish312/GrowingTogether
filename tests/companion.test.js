@@ -669,6 +669,20 @@ function testFinalHomePolish(){
   console.log('[PASS] Time-aware rituals, safe reminder disclosure and empty constellation');
 }
 testFinalHomePolish();
+function testDefaultPalette(){
+  const source=read('src/JavaScript.html').match(/<script[^>]*>([\s\S]*?)<\/script>/i)[1];
+  const exposed=source.replace('      init: init,','      init: init, __palette:preferredPalette, __prefs:normalizeExperience,');
+  const sandbox={window:{},document:{addEventListener(){}}};
+  vm.createContext(sandbox);vm.runInContext(exposed,sandbox);
+  const app=sandbox.App;
+  assert.equal(app.__palette(app.__prefs(null),'dark'),'starlight');
+  assert.equal(app.__palette(app.__prefs(null),'light'),'daylight');
+  assert.equal(app.__palette(app.__prefs({palette:'midnight'}),'dark'),'midnight');
+  assert.equal(app.__palette(app.__prefs({palette:'rose'}),'dark'),'rose');
+  assert.equal(app.__palette(app.__prefs({palette:'invalid'}),'dark'),'starlight');
+  console.log('[PASS] Black Starlight default, light default and saved palette overrides');
+}
+testDefaultPalette();
 function testConsentBoundary() {
   let calls=[], snapshotReads=0;
   const sandbox={console:{warn(){}},AppUtils:{parseBoolean_:(v,d)=>v==null?d:String(v).toLowerCase()==='true'},PropertiesService:{getScriptProperties:()=>({getProperty:k=>k==='GEMINI_API_KEY'?'fake-key':null})},DataService:{buildAdvisorSnapshot_:()=>{snapshotReads++;return {livingStory:{memoryEcho:'PRIVATE_MEMORY',livingMomentText:'Private invitation'},celebrations:['PRIVATE_HEALTH'],gentleReminders:[]};},buildDomainSnapshot_:()=>({domain:{domainKey:'HEALTH',label:'PRIVATE_DOMAIN',factSummary:'PRIVATE_FACT',dynamicPrompt:'PRIVATE_PROMPT'}})},UrlFetchApp:{fetch:(url,opts)=>{calls.push(JSON.parse(opts.payload));return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({candidates:[{content:{parts:[{text:'Listen with care.'}]}}]})};}}};

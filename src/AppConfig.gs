@@ -429,7 +429,7 @@ var AppConfig = (function() {
       ['DATE_FORMAT', 'DD-MMM-YYYY', 'Standard display date format', ''],
       ['CURRENCY_SYMBOL', '₹', 'Currency symbol', ''],
       ['CACHE_TTL_SECONDS', '300', 'Cache duration in seconds', ''],
-      ['DEFAULT_THEME', 'dark', 'Initial UI theme (dark or light)', ''],
+      ['DEFAULT_THEME', 'dark', 'Initial UI theme (dark = Black Starlight; light = Frosted Daylight)', ''],
       ['HIDE_PERSONAL_DATA', 'false', 'Mask DOB, names, and sensitive personal fields', ''],
       ['DAILY_QUOTE_ENDPOINT', 'slok', 'Daily quote path (slok for daily mindful rotation, or slok/ch/verse/)', ''],
       ['WELCOME_MESSAGES', DEFAULT_WELCOME_MESSAGES, 'Pipe-separated (|) rotating English welcome prompts on Home', ''],
@@ -437,7 +437,7 @@ var AppConfig = (function() {
       ['LITTLE_WINS_TITLE', 'Thumbs-Up Jar · Our Little Wins', 'Heading for parent appreciation card', ''],
       ['COMPANION_ENABLED', 'true', 'Enable Stage 1 Living Companion', ''],
       ['AI_ENABLED', 'false', 'Enable the optional AI companion (off by default)', ''],
-      ['AI_EXTERNAL_PROCESSING_CONSENT', 'false', 'Explicit approval to send allowlisted workbook context to an external AI provider', ''],
+      ['AI_EXTERNAL_PROCESSING_CONSENT', 'false', 'Explicit consent for generic Gemini guidance and submitted questions', ''],
       ['AI_PROVIDER', 'GEMINI', 'AI provider: GEMINI, OPENAI, or ANTHROPIC', ''],
       ['AI_MODEL', 'gemini-3.6-flash', 'Provider model identifier', ''],
       ['AI_ALLOWED_SOURCE_KEYS', '', 'Comma-separated exact source keys eligible for AI context', ''],
@@ -454,7 +454,7 @@ var AppConfig = (function() {
       ['AI_TITLE', 'Growing Together Guide', 'AI card title', ''],
       ['AI_DESCRIPTION', 'A thoughtful companion for reflection, play and discovery', 'AI card description', ''],
       ['AI_QUICK_PROMPTS', 'REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.', 'Pipe-separated quick prompts shown in the app', ''],
-      ['AMBIENT_SKY_ENABLED', 'true', 'Enable adaptive Midnight Blue Living Sky canvas in dark mode', '']
+      ['AMBIENT_SKY_ENABLED', 'true', 'Enable the adaptive Living Universe canvas', '']
     ];
 
     var data = sheet.getDataRange().getValues();
@@ -541,7 +541,7 @@ var AppConfig = (function() {
       ['DATE_FORMAT', 'DD-MMM-YYYY', 'Standard display date format', ''],
       ['CURRENCY_SYMBOL', '₹', 'Currency symbol', ''],
       ['CACHE_TTL_SECONDS', '300', 'Cache duration in seconds', ''],
-      ['DEFAULT_THEME', 'dark', 'Initial UI theme (dark or light)', ''],
+      ['DEFAULT_THEME', 'dark', 'Initial UI theme (dark = Black Starlight; light = Frosted Daylight)', ''],
       ['HIDE_PERSONAL_DATA', 'false', 'Mask DOB, names, and sensitive personal fields', ''],
       ['DAILY_QUOTE_ENDPOINT', 'slok', 'Daily quote path (slok for daily mindful rotation, or slok/ch/verse/)', ''],
       ['WELCOME_MESSAGES', DEFAULT_WELCOME_MESSAGES, 'Pipe-separated (|) rotating English welcome prompts on Home', ''],
@@ -565,7 +565,7 @@ var AppConfig = (function() {
       ['AI_TITLE', 'Growing Together Guide', 'AI card title', ''],
       ['AI_DESCRIPTION', 'A thoughtful companion for reflection, play and discovery', 'AI card description', ''],
       ['AI_QUICK_PROMPTS', 'REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.', 'Pipe-separated quick prompts shown in the app', ''],
-      ['AMBIENT_SKY_ENABLED', 'true', 'Enable adaptive Midnight Blue Living Sky canvas in dark mode', '']
+      ['AMBIENT_SKY_ENABLED', 'true', 'Enable the adaptive Living Universe canvas', '']
       [''],
       ['B. SCREEN REGISTRY'],
       ['Screen Key', 'Display Name', 'Icon Key', 'Enabled', 'Display Order', 'Description'],

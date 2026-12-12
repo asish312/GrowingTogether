@@ -231,10 +231,16 @@
       if (['slow','gentle'].indexOf(raw.typingSpeed)!==-1) d.typingSpeed=raw.typingSpeed;
       return d;
     }
+    function defaultPalette(base) {
+      return String(base||'dark').toLowerCase()==='light'?'daylight':'starlight';
+    }
+    function preferredPalette(preferences,base) {
+      return preferences && APPEARANCE_THEMES.some(function(t){return t[0]===preferences.palette;})?preferences.palette:defaultPalette(base);
+    }
     function applyExperience() {
       var p = state.appearance || experienceDefaults();
       var base = readStorage(STORAGE_KEYS.THEME, null) || state.settings.DEFAULT_THEME || bootCfg.defaultTheme || 'dark';
-      var palette = p.palette || (String(base).toLowerCase() === 'light' ? 'daylight' : 'midnight');
+      var palette = preferredPalette(p,base);
       var background = p.background;
       if (p.followTime) {
         var h = getIstHour();
@@ -651,7 +657,7 @@
             '<line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line>' +
             '<line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>';
         } else {
-          btn.setAttribute('title', 'Switch to Midnight Blue Sky (Dark Mode)');
+          btn.setAttribute('title', 'Switch to Black Starlight (Dark Mode)');
           btn.setAttribute('aria-label', 'Switch to Dark Mode');
           btn.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
             '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
@@ -663,7 +669,7 @@
     function toggleTheme() {
       var next = state.theme === 'dark' ? 'light' : 'dark';
       writeStorage(STORAGE_KEYS.THEME, next);
-      setExperience('palette', next === 'light' ? 'daylight' : 'midnight');
+      setExperience('palette', defaultPalette(next));
     }
 
     function syncCompanionDock() {
@@ -2122,7 +2128,7 @@
         return '<button type="button" class="gt-theme-choice" data-gt-kind="palette" data-gt-choice="'+t[0]+'" aria-pressed="'+String(state.resolvedPalette===t[0])+'" onclick="App.setExperience(\''+'palette'+'\',\''+t[0]+'\')">' +
           '<span class="gt-theme-sample" style="--sample-bg:'+t[3]+';--sample-card:'+t[4]+';--sample-accent:'+t[5]+'"><span></span><i></i><b>✦</b></span><span>'+t[1]+'</span></button>';
       }).join('');
-      return '<div class="card gt-studio"><div class="card-title">Make it your own</div><p class="item-sub">Choose a color palette. Changes apply instantly to this browser, without changing shared workbook defaults.</p>' +
+      return '<div class="card gt-studio"><div class="card-title">Make it your own</div><p class="item-sub">Black Starlight is the default dark palette. Choose your own atmosphere; changes apply to this browser.</p>' +
         '<div class="gt-theme-grid">'+tiles+'</div><label class="gt-setting-row"><span><strong>Follow time of day</strong><small>Sunrise, daylight, dusk, galaxy and quiet night · family time zone</small></span><input id="gt-follow-time" type="checkbox"'+(p.followTime?' checked':'')+' onchange="App.setExperience(\'followTime\',this.checked)"></label>' +
         '<div class="gt-studio-actions"><button type="button" class="btn-secondary" onclick="App.toggleTheme()">Switch light / dark</button><button type="button" class="btn-secondary" onclick="App.resetDeviceAppearance()">Reset device appearance</button></div></div>';
     }
@@ -2172,7 +2178,7 @@
           '<div class="form-group"><label class="form-label">App Title</label><input class="form-control" name="APP_NAME" value="' + escapeHtml(s.APP_NAME || 'Growing Together') + '" required></div>' +
           '<div class="form-group"><label class="form-label">App Subtitle</label><input class="form-control" name="APP_SUBTITLE" value="' + escapeHtml(resolveFamilyTagline(s.APP_SUBTITLE)) + '"></div>' +
           '<div class="form-group"><label class="form-label">Default Theme</label><select class="form-control" name="DEFAULT_THEME">' +
-            '<option value="dark"' + (String(s.DEFAULT_THEME || 'dark').toLowerCase() === 'dark' ? ' selected' : '') + '>Midnight Blue Living Sky (Dark)</option>' +
+            '<option value="dark"' + (String(s.DEFAULT_THEME || 'dark').toLowerCase() === 'dark' ? ' selected' : '') + '>Black Starlight (Dark)</option>' +
             '<option value="light"' + (String(s.DEFAULT_THEME || 'dark').toLowerCase() === 'light' ? ' selected' : '') + '>Frosted Daylight (Light)</option>' +
           '</select></div>' +
           '<div class="form-group"><label class="form-label">Cache Duration (Seconds)</label><input class="form-control" type="number" min="60" max="21600" name="CACHE_TTL_SECONDS" value="' + escapeHtml(s.CACHE_TTL_SECONDS || '300') + '"></div>' +

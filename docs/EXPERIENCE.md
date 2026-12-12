@@ -1,0 +1,27 @@
+# The Living Universe
+
+**Live Fully. Love Deeply. Grow Gently.**
+
+This is the current experience guide. The older [Family Universe roadmap](FAMILY_UNIVERSE_EXPERIENCE.md) and [Living Cosmos redesign](LIVING_COSMOS_REDESIGN.md) describe design history and proposed features, not a release checklist.
+
+## A personal sky
+
+Black Starlight is the default dark palette, including the initial HTML shell. A configured light default uses Frosted Daylight. Explicit browser palette choices take precedence; the optional Follow time of day schedule remains unchanged. Reset device appearance returns to the configured light/dark default. The light/dark shortcut returns to Black Starlight on the dark side.
+
+Settings → Appearance offers ten palettes. Settings → Living Universe independently controls Galaxy, Cosmic Fluid, Constellation, Aurora Waves, Fireflies, Planetary Journey and Silent Universe, with intensity, speed, particles, star sparkles, pointer effects, shooting stars, performance profile, glass and master motion. The shared Canvas 2D engine renders stylized effects, not physical simulation. Reduced-motion and hidden-tab controls take precedence.
+
+The Awakening includes an optional welcome, typewriter, daily thought and Lumi arrival. It follows actual startup rather than imposing a fixed wait. Slow loading offers a retry; timeout returns a recoverable error. Data values and important alerts are never typed out. Gentle section guidance highlights up to three visible headings once per page entry without scrolling or changing focus.
+
+## Connected experiences
+
+The shell uses a collapsed desktop icon rail, responsive mobile navigation and a shared Lumi / Quick Add dock. Together combines the greeting, care reminders, Next Actions, Daily Oxygen, priorities, Little Wins, constellation and today's chapter. Family Overview holds detailed summaries and records. Non-urgent duplicated reminders may be disclosed; urgent and independent reminders remain visible.
+
+Daily Oxygen's optional adult rituals follow the family time zone: Awaken 05–10, Nourish 10–12, Refuel 12–15, Reconnect 15–20, Reflect otherwise. Marks reset daily and stay on the browser, with no shared history or score. One act of care is an invitation, not a requirement. Configure visibility and individual rituals in Settings → Family Guide.
+
+Child identity comes from the existing profile cell, and the optional account display label comes only from the active Google account if available. It is not a verified real name. Visual privacy hides these personalization surfaces. Custom workbook names and subtitles are respected. Experience labels can be disabled in Family Guide without altering stable screen IDs.
+
+Manual card folding preserves section choices. Optional idle folding defaults off and excludes essential care and record sections. The Journey Constellation uses real record summaries, and Memory Sky uses recent saved memories. Progress bars use actual denominators; memory totals are counts. Financial projections are illustrative, not guarantees.
+
+## A quiet companion
+
+Local story and Lumi features work without Gemini. External reflection is optional and on demand; see [AI integration](AI_INTEGRATION.md). For the principles behind Daily Oxygen, the Empty Box and Thumbs-Up Jar, see [Family Philosophy](FAMILY_PHILOSOPHY.md).
