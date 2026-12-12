@@ -152,7 +152,9 @@
 
     function getTodayIso() {
       try {
-        return new Intl.DateTimeFormat('en-CA', { timeZone: getTimeZone() }).format(new Date());
+        var parts=new Intl.DateTimeFormat('en-CA',{timeZone:getTimeZone(),year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+        function part(k){return parts.find(function(p){return p.type===k;}).value;}
+        return part('year')+'-'+part('month')+'-'+part('day');
       } catch (e) {
         return new Date().toISOString().slice(0, 10);
       }
@@ -255,7 +257,12 @@
       state.appearance = normalizeExperience(next);
       if(key==='idleFold' && !state.appearance.idleFold)restoreIdleFolds();
       writeStorage(STORAGE_KEYS.EXPERIENCE,state.appearance);
-      if(key==='experienceNames' && state.hasInitialized){renderNavigation(state.screens);syncExperienceNav();}
+      if(key==='experienceNames' && state.hasInitialized){
+        renderNavigation(state.screens);syncExperienceNav();
+        var chapter=document.querySelector('.gt-chapter-intro .gt-chapter-kicker');
+        if(chapter)chapter.textContent=chapter.textContent.split(' · ')[0]+' · '+currentExperienceName(state.activeScreen);
+        var dockLabel=document.getElementById('floating-lumi-label');if(dockLabel)dockLabel.textContent='Ask Lumi · '+currentExperienceName(state.activeScreen);
+      }
       if(['dailyOxygen','careInvitation','ritualKeys','experienceNames'].indexOf(key)!==-1)refreshIntentionalLiving();
       applyExperience();
       updateSkyButton();
@@ -301,7 +308,10 @@
       state.theme = String(state.settings.DEFAULT_THEME || 'dark').toLowerCase() === 'light' ? 'light' : 'dark';
       state.ambientSkyEnabled = String(state.settings.AMBIENT_SKY_ENABLED || 'true').toLowerCase() !== 'false';
       state.galaxyProfile = 'balanced'; state.galaxyPointer = true; state.galaxyMeteors = true;
+      var previous=state.appearance||experienceDefaults();
       state.appearance = experienceDefaults();
+      ['dailyOxygen','experienceNames','careInvitation','ritualKeys'].forEach(function(k){state.appearance[k]=previous[k];});
+      writeStorage(STORAGE_KEYS.EXPERIENCE,state.appearance);
       restoreIdleFolds();resetIdleFold();
       finishNarrativeWriters();
       applyExperience(); updateSkyButton(); updateGreeting(); syncLoadingAppearance();
@@ -726,7 +736,7 @@
       return experienceName(key,scr&&scr.displayName);
     }
     function syncExperienceNav() {
-      document.querySelectorAll('[data-screen]').forEach(function(el){
+      document.querySelectorAll('#bottom-nav [data-screen],#desktop-nav [data-screen]').forEach(function(el){
         var on=el.getAttribute('data-screen')===state.activeScreen;
         el.classList.toggle('active',on);
         if(on)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');
@@ -984,6 +994,7 @@
         });
         var zone;try{zone=new Intl.DateTimeFormat('en-IN',{timeZone:tz,timeZoneName:'short'}).formatToParts(now).find(function(p){return p.type==='timeZoneName';}).value;}catch(e){zone=tz;}
         el.textContent = datePart + ' · ' + timePart + ' ' + zone;
+        if(state.dailyOxygen && state.dailyOxygen.date!==getTodayIso())refreshIntentionalLiving();
         var greeting=document.getElementById('family-greeting');if(greeting && !state.narrativeWriters.greeting && greeting.getAttribute('aria-label')!==getPersonalGreeting())updateGreeting();
       }
       tick();
@@ -1772,7 +1783,9 @@
     }
     function toggleRitual(key) {
       if(!DAILY_RITUALS.some(function(r){return r[0]===key;}))return;
+      var priorDate=state.dailyOxygen&&state.dailyOxygen.date;
       var today=ritualToday(), index=today.done.indexOf(key);
+      if(priorDate!==today.date)refreshIntentionalLiving();
       if(index<0)today.done.push(key);else today.done.splice(index,1);
       writeStorage(STORAGE_KEYS.DAILY_OXYGEN,today);
       // Update just the chosen control, keeping focus, card state and charts intact.
@@ -2013,7 +2026,7 @@
       return '<div class="card gt-family-principles"><div class="card-title">Our way of living</div><p class="item-sub">Grow with awareness. Live with intention. Love through action.</p>'+
         FAMILY_PILLARS.map(function(p){return '<details class="gt-principle"><summary><strong>'+p[0]+'</strong><span>'+escapeHtml(p[1])+'</span></summary><p>'+escapeHtml(p[2])+'</p></details>';}).join('')+
         '<details class="gt-principle"><summary><strong>Digital freedom</strong><span>Be social, not scroll-driven</span></summary><p>Family preference: avoid routine screen entertainment and reels before age two. After two, choose purposeful, supervised use, with an optional 30-minute family limit. Adults model phone-free meals, movement and conversations. Child routines follow age, development and care needs.</p></details>'+
-        '<details class="gt-principle"><summary><strong>Return to stillness</strong><span>Night reflection</span></summary><p>What mattered today? What did I finish? What small wins can I acknowledge? Where did I lose focus? Did I restart? What did I contribute to my relationships? What is one thing to improve tomorrow?</p><button class="btn-secondary" onclick="App.closeSettings();App.openCompanion(\'reflection\')">Open reflection</button></details>'+
+        '<details class="gt-principle"><summary><strong>Return to stillness</strong><span>Night reflection</span></summary><p>What mattered today? What did I finish? What small wins can I acknowledge? Where did I lose focus? Did I restart? What did I contribute to my relationships? What is one thing to improve tomorrow?</p><button class="btn-secondary" onclick="App.closeSettings();App.openCompanion(\'reflect\')">Open reflection</button></details>'+
         '<p class="gt-quiet-label">No child, relationship or happiness scores. Feeling upset is human; peace includes honest emotions, boundaries and seeking help when needed.</p></div>';
     }
     function renderFamilyGuide() {
