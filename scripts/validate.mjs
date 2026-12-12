@@ -17,6 +17,7 @@ const requiredFiles = [
   'Tests.gs',
   'Index.html',
   'JavaScript.html',
+  'Galaxy.html',
   'Styles.html',
   'appsscript.json',
   'package.json'

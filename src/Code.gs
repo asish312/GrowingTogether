@@ -4,44 +4,67 @@
  */
 
 function doGet(e) {
-  var appName = 'Growing Together';
-  var defaultTheme = 'dark';
-  var aiConfigured = false;
-  var ambientSkyEnabled = true;
-
   try {
     var config = AppConfig.loadConfiguration_();
     Security.enforceAuthorization_(config.settings);
-    if (config.settings && config.settings.APP_NAME) {
-      appName = config.settings.APP_NAME;
-    }
-    if (config.settings && config.settings.DEFAULT_THEME) {
-      defaultTheme = String(config.settings.DEFAULT_THEME).toLowerCase() === 'light' ? 'light' : 'dark';
-    }
-    ambientSkyEnabled = AppUtils.parseBoolean_(config.settings && config.settings.AMBIENT_SKY_ENABLED, true);
-    if (typeof AIAdvisor !== 'undefined') {
-      aiConfigured = AIAdvisor.getGeminiConfig_(config.settings).configured;
-    }
+    var settings = config.settings || {};
+    var appName = settings.APP_NAME || 'Growing Together';
+    var defaultTheme = String(settings.DEFAULT_THEME || '').toLowerCase() === 'light' ? 'light' : 'dark';
+    var ambientSkyEnabled = AppUtils.parseBoolean_(settings.AMBIENT_SKY_ENABLED, true);
+    var aiConfigured = typeof AIAdvisor !== 'undefined' && AIAdvisor.getGeminiConfig_(settings).configured;
+
+    var template = HtmlService.createTemplateFromFile('Index');
+    validateWebShell_(template.getRawContent());
+    template.sessionTicket = Security.issueSessionTicket_();
+    template.bootConfigJson = JSON.stringify({
+      defaultTheme: defaultTheme,
+      aiConfigured: aiConfigured,
+      ambientSkyEnabled: ambientSkyEnabled
+    }).replace(/</g, '\\u003c');
+
+    return template.evaluate()
+      .setTitle(appName)
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover')
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
   } catch (err) {
-    console.error('doGet config load failed: ' + err.message);
+    // Never send server source, stack traces or private configuration to the browser.
+    console.error('Growing Together startup failed: ' + String(err && err.message || err));
+    return HtmlService.createHtmlOutput(
+      '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Growing Together</title></head>' +
+      '<body style="font:16px system-ui,sans-serif;max-width:32rem;margin:12vh auto;padding:20px">' +
+      '<h1>Growing Together</h1><p>Unable to open the family app.</p>' +
+      '<p>Confirm that you are using an authorized Google account and the latest deployed version. ' +
+      'If the problem continues, ask the owner to check Apps Script Executions and the HTML file setup.</p></body></html>'
+    ).addMetaTag('viewport', 'width=device-width, initial-scale=1');
   }
-
-  var template = HtmlService.createTemplateFromFile('Index');
-  template.sessionTicket = Security.issueSessionTicket_();
-  template.bootConfigJson = JSON.stringify({
-    defaultTheme: defaultTheme,
-    aiConfigured: aiConfigured,
-    ambientSkyEnabled: ambientSkyEnabled
-  }).replace(/</g, '\\u003c');
-
-  return template.evaluate()
-    .setTitle(appName)
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 
-function include(filename) {
-  return HtmlService.createHtmlOutputFromFile(filename).getContent();
+// Keep the template loader private: Apps Script excludes underscore-suffixed
+// functions from google.script.run. Only known client fragments may be included.
+function include_(filename) {
+  var expected = { Styles: ['style', '--surface'], Galaxy: ['script', 'GTGalaxy'], JavaScript: ['script', 'App'] };
+  if (!Object.prototype.hasOwnProperty.call(expected, filename)) {
+    throw new Error('Unrecognized client HTML partial.');
+  }
+  var raw = HtmlService.createHtmlOutputFromFile(filename).getContent();
+  var spec = expected[filename];
+  var opening = new RegExp('^\\s*<' + spec[0] + '(?:\\s[^>]*)?>', 'i');
+  var closing = new RegExp('</' + spec[0] + '>\\s*$', 'i');
+  if (!opening.test(raw) || !closing.test(raw) || raw.indexOf(spec[1]) === -1 || /\bvar\s+Security\s*=|function\s+enforceAuthorization_\s*\(/.test(raw)) {
+    throw new Error('Invalid client HTML partial: ' + filename + '. Check file type and contents.');
+  }
+  return raw;
+}
+
+function validateWebShell_(raw) {
+  if (!/^\s*<!doctype html>/i.test(raw) || !/<html\b/i.test(raw) ||
+      raw.indexOf('id="app-frame"') === -1 ||
+      raw.indexOf("include_('Styles')") === -1 ||
+      raw.indexOf("include_('Galaxy')") === -1 ||
+      raw.indexOf("include_('JavaScript')") === -1 ||
+      /\bvar\s+Security\s*=|function\s+enforceAuthorization_\s*\(/.test(raw)) {
+    throw new Error('Invalid Index HTML shell. Check the deployed Apps Script HTML file.');
+  }
 }
 
 /**
@@ -57,7 +80,6 @@ function getInitialAppData(sessionTicket) {
 
     var firstScreenKey = (config.screens && config.screens.length > 0) ? config.screens[0].key : 'HOME';
     var initialScreen = DataService.fetchScreenPayload_(firstScreenKey, config);
-    var allScreens = DataService.fetchAllScreensPayload_(config, firstScreenKey);
     var dailyQuote = DataService.fetchDailyVedicQuote_(config);
     var aiStatus = typeof AIAdvisor !== 'undefined'
       ? AIAdvisor.getGeminiConfig_(config.settings)
@@ -71,7 +93,6 @@ function getInitialAppData(sessionTicket) {
       validation: validation,
       initialScreenKey: firstScreenKey,
       initialScreen: initialScreen,
-      allScreens: allScreens,
       dailyQuote: dailyQuote,
       aiStatus: { configured: aiStatus.configured, enabled: aiStatus.enabled }
     });

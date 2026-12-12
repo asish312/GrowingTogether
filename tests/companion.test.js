@@ -44,13 +44,15 @@ function testSyntaxAndScriptlets() {
   const indexHtml = read('src/Index.html');
   const scriptletRe = /<\?(!?=)?([\s\S]*?)\?>/g;
   const matchedTags = [...indexHtml.matchAll(scriptletRe)];
-  assert.strictEqual(matchedTags.length, 4, 'Expected exactly 4 Apps Script template scriptlets in src/Index.html');
+  assert.strictEqual(matchedTags.length, 5, 'Expected exactly 5 Apps Script template scriptlets in src/Index.html');
   for (const m of matchedTags) {
     new vm.Script('(' + m[2].trim().replace(/;+$/, '') + ')', { filename: 'src/Index.html#scriptlet' });
   }
   const stripped = indexHtml.replace(scriptletRe, '');
   assert.ok(!stripped.includes('<?') && !stripped.includes('?>'), 'Stray <? / ?> template token in src/Index.html');
 
+  const galaxyHtml = read('src/Galaxy.html');
+  new vm.Script(extractInlineScript(galaxyHtml), { filename: 'src/Galaxy.html' });
   const jsHtml = read('src/JavaScript.html');
   const jsBody = extractInlineScript(jsHtml);
   assert.ok(jsBody.length > 5000, 'Expected main client script inside src/JavaScript.html');
@@ -59,6 +61,46 @@ function testSyntaxAndScriptlets() {
   const appsscriptJson = JSON.parse(read('src/appsscript.json'));
   assert.strictEqual(appsscriptJson.runtimeVersion, 'V8');
   console.log('[PASS] Syntax, Apps Script manifest, and HtmlService scriptlet checks');
+}
+
+function testWebShellBoundary() {
+  const files = Object.fromEntries(['Index','Styles','Galaxy','JavaScript'].map(name => [name, read('src/'+name+'.html')]));
+  const securitySource = read('src/Security.gs');
+  const output = content => ({
+    content, getContent(){return this.content;}, setTitle(){return this;},
+    addMetaTag(){return this;}, setXFrameOptionsMode(){return this;}
+  });
+  const sandbox = {
+    console: {error(){}},
+    AppConfig: {loadConfiguration_:()=>({settings:{}})},
+    AppUtils: {parseBoolean_:(_,fallback)=>fallback},
+    Security: {enforceAuthorization_:()=>{},issueSessionTicket_:()=>'mock-ticket'},
+    HtmlService: {
+      XFrameOptionsMode:{DEFAULT:'default'},
+      createHtmlOutput:output,
+      createHtmlOutputFromFile:name=>output(files[name]),
+      createTemplateFromFile:name=>({getRawContent:()=>files[name],evaluate:()=>{
+        ['Styles','Galaxy','JavaScript'].forEach(part=>sandbox.include_(part));
+        return output(files[name]);
+      }})
+    }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(read('src/Code.gs'),sandbox);
+  assert.ok(sandbox.doGet().content.includes('id="app-frame"'));
+  assert.strictEqual(typeof sandbox.include, 'undefined', 'No public arbitrary HTML loader');
+  assert.throws(()=>sandbox.include_('Security'), /Unrecognized/);
+  for (const name of ['Index','Styles','Galaxy','JavaScript']) {
+    const original = files[name];
+    files[name] = securitySource;
+    const response = sandbox.doGet().content;
+    assert.ok(response.includes('Unable to open the family app'), name + ' must fail safely');
+    assert.ok(!response.includes('var Security ='), 'Never echo server code');
+    files[name] = original;
+  }
+  sandbox.Security.enforceAuthorization_=()=>{throw new Error('private account detail');};
+  assert.ok(!sandbox.doGet().content.includes('private account detail'));
+  console.log('[PASS] Web shell file boundaries and safe startup errors');
 }
 
 function createBackendSandbox(fixture) {
@@ -339,11 +381,12 @@ function testFrontendContracts() {
   assert.ok(indexHtml.includes('id="livingSkyCanvas"'), 'Index.html must include livingSkyCanvas');
   assert.ok(stylesHtml.includes('[data-theme="light"] #livingSkyCanvas'), 'Light mode must disable livingSkyCanvas');
   assert.ok(stylesHtml.includes('prefers-reduced-motion: reduce'), 'CSS must honor prefers-reduced-motion');
-  assert.ok(jsHtml.includes('targetIntervalMs = 38'), 'Ambient sky must target adaptive 24-30 FPS (~38ms)');
-  assert.ok(!/addEventListener\s*\(\s*['"]touchmove['"]|ontouchmove\s*=/.test(jsHtml), 'Ambient sky must never attach touchmove listeners');
+  const galaxyHtml = read('src/Galaxy.html');
+  assert.ok(galaxyHtml.includes('quality=Math.max(.55') && galaxyHtml.includes('fps: 30'), 'Galaxy has bounded adaptive frame budget');
+  assert.ok(!/addEventListener\s*\(\s*['"]touchmove['"]|ontouchmove\s*=/.test(jsHtml + galaxyHtml), 'Ambient sky must never attach touchmove listeners');
 
   // Responsive desktop sidebar + mobile bottom nav
-  assert.ok(stylesHtml.includes('@media (min-width: 900px)'), 'Responsive desktop breakpoint required');
+  assert.ok(stylesHtml.includes('@media (min-width: 1024px)'), 'Responsive desktop breakpoint required');
   assert.ok(indexHtml.includes('class="desktop-sidebar"'), 'Desktop sidebar required');
   assert.ok(indexHtml.includes('id="bottom-nav"'), 'Mobile bottom-nav required');
 
@@ -382,16 +425,61 @@ function testFrontendContracts() {
   assert.ok(jsHtml.includes('celebrateSparkle'), 'Joyful celebratory sparkles required on small wins & closures');
   assert.ok(jsHtml.includes('renderFourPillarSpectrum'), '4-Pillar Life Balance Spectrum Bar required on HOME');
   assert.ok(jsHtml.includes('chart-ctx-pill'), 'Active chart context pill required inside Lumi drawer');
-  assert.ok(stylesHtml.includes('padding-left: 248px') && stylesHtml.includes('max-width: none'), 'Desktop shell must use edge-to-edge widescreen layout like FINORA');
+  assert.ok(stylesHtml.includes('padding-left: 236px') && stylesHtml.includes('max-width: none'), 'Desktop shell must use edge-to-edge widescreen layout like FINORA');
   assert.ok(jsHtml.includes('toggleSidebarCollapse'), 'Desktop collapsible icon-rail sidebar toggle required');
   assert.ok(indexHtml.includes('id="btn-settings"') && indexHtml.includes('id="settings-backdrop"'), 'Dynamic Settings button and drawer modal required in Index.html');
   assert.ok(codeGs.includes('function getAppSettingsPayload') && codeGs.includes('function saveDynamicSettings'), 'Code.gs must expose getAppSettingsPayload and saveDynamicSettings');
   assert.ok(jsHtml.includes('openSettings') && jsHtml.includes('submitDynamicSettings'), 'Frontend JS must implement Dynamic Settings Studio controls');
 
+  assert.ok(stylesHtml.includes('overscroll-behavior-x: contain'), 'Dynamic mobile navigation must scroll without page overflow');
+  assert.ok(stylesHtml.includes('88dvh'), 'Modal height must respect dynamic mobile viewport');
+  assert.ok(stylesHtml.includes('body:has(.modal-backdrop:not(.hidden))'), 'Open modal must lock background scroll');
+  assert.ok(jsHtml.includes('request !== state.navigationRequest') && jsHtml.includes('epoch !== state.cacheEpoch'), 'Stale screen requests must not replace current view');
+  assert.ok(jsHtml.includes('syncCompanionDock'), 'Lumi dock must honor companion configuration');
+  assert.ok(jsHtml.includes('aria-current'), 'Active navigation must expose current page');
+
+  assert.ok(jsHtml.includes('renderMemorySky') && jsHtml.includes("e.kind === 'Memory'"), 'Memory Sky uses recorded journal memories');
+  assert.ok(jsHtml.includes('renderFamilyGuide'), 'Self-service Family Guide is available');
+  assert.ok(!codeGs.slice(codeGs.indexOf('function getInitialAppData('),codeGs.indexOf('function getNextVedicQuote(')).includes('fetchAllScreensPayload_'), 'Initial data must not wait for all screens');
   console.log('[PASS] Frontend Midnight Blue Living Sky, responsive layout, and philosophy UI contracts');
 }
 
+function testGalaxyLifecycle() {
+  const sandbox = {};
+  vm.createContext(sandbox);
+  vm.runInContext(extractInlineScript(read('src/Galaxy.html')), sandbox);
+  const galaxy = sandbox.GTGalaxy;
+  assert.equal(galaxy.normalizeProfile('constructor'), 'balanced');
+  assert.equal(galaxy.normalizeProfile('immersive'), 'immersive');
+  const gradient = {addColorStop(){}};
+  const ctx = new Proxy({}, {get: (o,k) => k === 'createRadialGradient' ? () => gradient : o[k] || (()=>{}),set:(o,k,v)=>(o[k]=v,true)});
+  const canvas = {width:1,height:1,getContext:()=>ctx};
+  const events = new Map(), docEvents = new Map(), frames = new Map();
+  let seq=0;
+  const media={matches:false,addEventListener(){},removeEventListener(){}};
+  const doc={visibilityState:'visible',createElement:()=>({getContext:()=>ctx}),addEventListener:(k,v)=>docEvents.set(k,v),removeEventListener:k=>docEvents.delete(k)};
+  const env={document:doc,innerWidth:390,innerHeight:844,devicePixelRatio:3,matchMedia:()=>media,performance:{now:()=>0},requestAnimationFrame:cb=>(frames.set(++seq,cb),seq),cancelAnimationFrame:id=>frames.delete(id),addEventListener:(k,v)=>events.set(k,v),removeEventListener:k=>events.delete(k)};
+  const opts={enabled:true,theme:'dark',profile:'immersive',pointer:true,meteors:true};
+  const engine=galaxy.create(canvas,()=>opts,env);
+  assert.equal(frames.size,1);
+  assert.ok(canvas.width<=488);
+  engine.sync();assert.equal(frames.size,1);
+  const runFrame=ts=>{const [id,cb]=frames.entries().next().value;frames.delete(id);cb(ts);};
+  runFrame(40);assert.equal(frames.size,1);
+  events.get('pointermove')({pointerType:'mouse',clientX:200,clientY:300});
+  runFrame(90);
+  doc.visibilityState='hidden';docEvents.get('visibilitychange')();assert.equal(frames.size,0);
+  doc.visibilityState='visible';docEvents.get('visibilitychange')();assert.equal(frames.size,1);
+  opts.enabled=false;engine.sync();assert.equal(frames.size,0);
+  opts.enabled=true;media.matches=true;engine.sync();assert.equal(frames.size,0);
+  media.matches=false;engine.sync();assert.equal(frames.size,1);
+  engine.destroy();assert.equal(frames.size,0);assert.equal(events.size,0);assert.equal(docEvents.size,0);
+  console.log('[PASS] Galaxy lifecycle, frame budget, pointer and motion gates');
+}
+
 testSyntaxAndScriptlets();
+testWebShellBoundary();
+testGalaxyLifecycle();
 testBackendContracts();
 testFrontendContracts();
 console.log('\nAll Growing Together v2.0 verification checks passed.');
