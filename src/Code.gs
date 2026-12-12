@@ -23,6 +23,9 @@ function doGet(e) {
     stage = 'html';
     var template = HtmlService.createTemplateFromFile('Index');
     validateWebShell_(template.getRawContent());
+    // Validate the original partials before evaluating the parent template, so
+    // failures are classified as HTML setup errors instead of generic render errors.
+    ['Styles', 'Galaxy', 'JavaScript'].forEach(function(name) { include_(name); });
     stage = 'session';
     template.sessionTicket = Security.issueSessionTicket_();
     template.bootConfigJson = JSON.stringify({
@@ -72,6 +75,13 @@ function startupErrorPage_(stage, missing, err) {
   if (stage === 'configuration' && err && err.name === 'ReferenceError' && /^SpreadsheetRepository is not defined$/.test(String(err.message))) {
     issue = issues.modules; files = ['SpreadsheetRepository.gs'];
   }
+  var partialError = /(?:Invalid|Missing) client HTML partial: (Styles|Galaxy|JavaScript)\b/.exec(String(err && err.message || ''));
+  if ((stage === 'html' || stage === 'render') && partialError) {
+    issue = issues.html;
+    files = [partialError[1] + '.html'];
+  } else if (stage === 'html' && /Invalid Index HTML shell/.test(String(err && err.message || ''))) {
+    files = ['Index.html'];
+  }
   var fileList = files.length ? '<p class="files"><strong>Required files:</strong> ' + files.join(', ') + '</p>' : '';
   return HtmlService.createHtmlOutput(
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Growing Together</title>' +
@@ -90,12 +100,24 @@ function include_(filename) {
   if (!Object.prototype.hasOwnProperty.call(expected, filename)) {
     throw new Error('Unrecognized client HTML partial.');
   }
-  var raw = HtmlService.createHtmlOutputFromFile(filename).getContent();
+  // HtmlOutput can normalize HTML fragments. Validate the unprocessed editor
+  // source instead, before HtmlService assembles/sanitizes the full document.
+  var raw;
+  try {
+    raw = String(HtmlService.createTemplateFromFile(filename).getRawContent()).trim();
+  } catch (err) {
+    throw new Error('Missing client HTML partial: ' + filename + '. Restore the HTML file.');
+  }
   var spec = expected[filename];
   var opening = new RegExp('^\\s*<' + spec[0] + '(?:\\s[^>]*)?>', 'i');
   var closing = new RegExp('</' + spec[0] + '>\\s*$', 'i');
   if (!opening.test(raw) || !closing.test(raw) || raw.indexOf(spec[1]) === -1 || /\bvar\s+Security\s*=|function\s+enforceAuthorization_\s*\(/.test(raw)) {
-    throw new Error('Invalid client HTML partial: ' + filename + '. Check file type and contents.');
+    // Log structural facts only, not the file's contents.
+    var reason = !opening.test(raw) ? 'missing opening ' + spec[0] + ' tag'
+      : !closing.test(raw) ? 'missing closing ' + spec[0] + ' tag'
+      : raw.indexOf(spec[1]) === -1 ? 'missing expected client marker'
+      : 'server source detected';
+    throw new Error('Invalid client HTML partial: ' + filename + '. ' + reason + '.');
   }
   return raw;
 }

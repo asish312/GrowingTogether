@@ -80,7 +80,7 @@ function testWebShellBoundary() {
     HtmlService: {
       XFrameOptionsMode:{DEFAULT:'default'},
       createHtmlOutput:output,
-      createHtmlOutputFromFile:name=>output(files[name]),
+      createHtmlOutputFromFile:()=>{throw new Error('Do not read a normalized HtmlOutput fragment');},
       createTemplateFromFile:name=>({getRawContent:()=>files[name],evaluate:()=>{
         ['Styles','Galaxy','JavaScript'].forEach(part=>sandbox.include_(part));
         return output(files[name]);
@@ -100,6 +100,14 @@ function testWebShellBoundary() {
     assert.ok(!response.includes('var Security ='), 'Never echo server code');
     files[name] = original;
   }
+  const originalStyles = files.Styles;
+  files.Styles = ' \n\uFEFF' + originalStyles + '\n ';
+  assert.ok(sandbox.doGet().content.includes('id="app-frame"'), 'Raw source tolerates whitespace and BOM');
+  files.Styles = '<style>body{color:red}</style>';
+  let invalidStyles = sandbox.doGet().content;
+  assert.ok(invalidStyles.includes('GT-START-05') && invalidStyles.includes('Styles.html'));
+  assert.ok(!invalidStyles.includes('body{color:red}'));
+  files.Styles = originalStyles;
   const repo = sandbox.SpreadsheetRepository;
   delete sandbox.SpreadsheetRepository;
   let response = sandbox.doGet().content;
