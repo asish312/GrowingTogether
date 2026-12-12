@@ -423,6 +423,7 @@
         .withSuccessHandler(function(res) {
           if (epoch !== state.cacheEpoch) return;
           state.prefetchInFlight = false;
+          if(res && !res.success && /access restricted|session expired/i.test(String(res.error||''))){onError(res.error);return;}
           if (res && res.success && res.data && res.data.screens) {
             var map = res.data.screens;
             Object.keys(map).forEach(function(k) {
@@ -458,6 +459,7 @@
         if(request!==state.quoteRequest||epoch!==state.cacheEpoch)return;
         if(state.quoteTimer!==null){clearTimeout(state.quoteTimer);state.quoteTimer=null;}
         state.quoteBusy=false;
+        if(res && !res.success && /access restricted|session expired/i.test(String(res.error||''))){onError(res.error);return;}
         if(res&&res.success&&res.data&&res.data.dailyQuote)state.dailyQuote=res.data.dailyQuote;
         else state.quoteFailed=true;
         updateWisdomCard();
@@ -3399,8 +3401,10 @@
       var reason=String(err&&err.message||err||'');
       if(/access restricted|session expired/i.test(reason)){
         invalidateScreenCache();state.hasInitialized=false;state.settingsPayload=null;state.proactiveAlerts=[];state.viewerLabel='';state.dailyQuote=null;
-        state.screens=[];state.forms=[];state.advisorHistory=[];
-        ['screen-container','settings-body','companion-body','quick-entry-form'].forEach(function(id){var el=document.getElementById(id);if(el)el.innerHTML='';});
+        state.screens=[];state.forms=[];state.advisorHistory=[];state.settings={};
+        if(state.clockTimer){clearInterval(state.clockTimer);state.clockTimer=null;}
+        stopHomeNarration();finishNarrativeWriters();
+        ['screen-container','settings-body','companion-body','modal-body'].forEach(function(id){var el=document.getElementById(id);if(el)el.innerHTML='';});
         ['settings-backdrop','companion-backdrop','modal-backdrop','fab-quick-add','sidebar-quick-add'].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.add('hidden');});
         renderNavigation([]);syncCompanionDock();updateHeaderAlertPill();
       }

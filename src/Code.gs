@@ -215,7 +215,8 @@ function getDailyVedicQuote(sessionTicket) {
     return AppUtils.buildSuccessPayload_({ dailyQuote: DataService.fetchDailyVedicQuote_(config, false) });
   } catch (err) {
     console.warn('Daily wisdom unavailable.');
-    return AppUtils.buildErrorPayload_('Daily wisdom is temporarily unavailable.');
+    var reason=String(err && err.message || '');
+    return AppUtils.buildErrorPayload_(/^(Access restricted|Session expired)/i.test(reason) ? reason : 'Daily wisdom is temporarily unavailable.');
   }
 }
 

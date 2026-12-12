@@ -556,8 +556,54 @@ function testGalaxyLifecycle() {
   console.log('[PASS] Galaxy lifecycle, frame budget, pointer and motion gates');
 }
 
+function testProductionBoundaries() {
+  const cache = new Map();
+  let held = false;
+  const lock = {waitLock(){assert.ok(!held);held=true;},releaseLock(){held=false;}};
+  const store = {get:k=>cache.get(k)||null,put:(k,v)=>cache.set(k,v)};
+  const sandbox = {
+    console:{warn(){},error(){},info(){}},
+    PropertiesService:{getScriptProperties:()=>({getProperty:()=>null})},
+    CacheService:{getScriptCache:()=>store,getUserCache:()=>store},
+    LockService:{getScriptLock:()=>lock},Utilities:{getUuid:()=> 'production-test-ticket'}
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(read('src/Security.gs'),sandbox);
+  const sec=sandbox.Security;
+  sec.checkAndRecordSubmissionToken_('request_123');
+  assert.throws(()=>sec.checkAndRecordSubmissionToken_('request_123'),/Duplicate/);
+  assert.throws(()=>sec.checkAndRecordSubmissionToken_(''),/Invalid/);
+  assert.equal(held,false);
+  let reads=0;
+  sandbox.AppConfig={loadConfiguration_:()=>{reads++;throw new Error('Unexpected workbook access');}};
+  sandbox.AppUtils={buildErrorPayload_:error=>({success:false,error})};
+  vm.runInContext(read('src/Code.gs'),sandbox);
+  const rpcNames=[...read('src/Code.gs').matchAll(/^function (\w+)\(/gm)].map(m=>m[1]).filter(n=>n!=='doGet'&&!n.endsWith('_'));
+  for(const name of rpcNames)assert.equal(sandbox[name]().success,false,name+' must deny missing ticket');
+  assert.equal(reads,0,'No workbook reads before authorization');
+  assert.ok([...read('src/Tests.gs').matchAll(/^function (\w+)\(/gm)].every(m=>m[1].endsWith('_')));
+  const writes=[],headers=['A','B','Calc','D'],formulas=['','','=1',''];
+  const sheet={getLastRow:()=>2,getLastColumn:()=>4,getRange:(r,c,n=1,m=1)=>({
+    getValues:()=>[headers.slice(c-1,c-1+m)],getFormulas:()=>[formulas.slice(c-1,c-1+m)],
+    setValues:v=>{assert.ok(held);writes.push({r,c,n,m,v});}
+  })};
+  sandbox.SpreadsheetApp={getActiveSpreadsheet:()=>({getSheetByName:()=>sheet})};
+  vm.runInContext(read('src/SpreadsheetRepository.gs'),sandbox);
+  const repo=sandbox.SpreadsheetRepository;
+  assert.throws(()=>repo.updateRecord_('Example',1,2,2,{A:'ok',Calc:'bad'},headers),/formula/);
+  assert.equal(writes.length,0,'Validate every field before any cell is written');
+  assert.throws(()=>repo.updateRecord_('Example',1,2,3,{A:'ok'},headers),/no longer exists/);
+  repo.updateRecord_('Example',1,2,2,{A:'new',B:'new',D:'=1'},headers);
+  assert.equal(writes.length,2);
+  assert.equal(writes[0].m,2);
+  assert.equal(writes[1].c,4);
+  assert.equal(writes[1].v[0][0],"'=1");
+  console.log('[PASS] Production RPC gates, duplicate reservations and protected batched writes');
+}
+
 testSyntaxAndScriptlets();
 testWebShellBoundary();
+testProductionBoundaries();
 testGalaxyLifecycle();
 testBackendContracts();
 testFrontendContracts();
