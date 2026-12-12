@@ -63,6 +63,46 @@ function testSyntaxAndScriptlets() {
   console.log('[PASS] Syntax, Apps Script manifest, and HtmlService scriptlet checks');
 }
 
+function testWebShellBoundary() {
+  const files = Object.fromEntries(['Index','Styles','Galaxy','JavaScript'].map(name => [name, read('src/'+name+'.html')]));
+  const securitySource = read('src/Security.gs');
+  const output = content => ({
+    content, getContent(){return this.content;}, setTitle(){return this;},
+    addMetaTag(){return this;}, setXFrameOptionsMode(){return this;}
+  });
+  const sandbox = {
+    console: {error(){}},
+    AppConfig: {loadConfiguration_:()=>({settings:{}})},
+    AppUtils: {parseBoolean_:(_,fallback)=>fallback},
+    Security: {enforceAuthorization_:()=>{},issueSessionTicket_:()=>'mock-ticket'},
+    HtmlService: {
+      XFrameOptionsMode:{DEFAULT:'default'},
+      createHtmlOutput:output,
+      createHtmlOutputFromFile:name=>output(files[name]),
+      createTemplateFromFile:name=>({getRawContent:()=>files[name],evaluate:()=>{
+        ['Styles','Galaxy','JavaScript'].forEach(part=>sandbox.include_(part));
+        return output(files[name]);
+      }})
+    }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(read('src/Code.gs'),sandbox);
+  assert.ok(sandbox.doGet().content.includes('id="app-frame"'));
+  assert.strictEqual(typeof sandbox.include, 'undefined', 'No public arbitrary HTML loader');
+  assert.throws(()=>sandbox.include_('Security'), /Unrecognized/);
+  for (const name of ['Index','Styles','Galaxy','JavaScript']) {
+    const original = files[name];
+    files[name] = securitySource;
+    const response = sandbox.doGet().content;
+    assert.ok(response.includes('Unable to open the family app'), name + ' must fail safely');
+    assert.ok(!response.includes('var Security ='), 'Never echo server code');
+    files[name] = original;
+  }
+  sandbox.Security.enforceAuthorization_=()=>{throw new Error('private account detail');};
+  assert.ok(!sandbox.doGet().content.includes('private account detail'));
+  console.log('[PASS] Web shell file boundaries and safe startup errors');
+}
+
 function createBackendSandbox(fixture) {
   const appendedRecords = [];
   const cacheStore = {};
@@ -438,6 +478,7 @@ function testGalaxyLifecycle() {
 }
 
 testSyntaxAndScriptlets();
+testWebShellBoundary();
 testGalaxyLifecycle();
 testBackendContracts();
 testFrontendContracts();

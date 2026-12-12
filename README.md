@@ -12,6 +12,14 @@ The shell follows FINORA's desktop/mobile geometry (1024px breakpoint, 236px/74p
 
 See [Family Universe experience roadmap](docs/FAMILY_UNIVERSE_EXPERIENCE.md) for the design direction and release gates.
 
+## Deployment troubleshooting: source code appears on the page
+
+Server source files (`.gs`) must be created as **Script** files in the Apps Script editor, never as HTML files. The client files `Index.html`, `Styles.html`, `Galaxy.html`, and `JavaScript.html` must be created as **HTML** files. Keep their base names exactly as listed. `Index` is the web entry template; do not paste server source into any HTML file.
+
+If raw Security source appears in the browser, check the deployed project rather than only GitHub. Restore files from one consistent revision, save, use the web app test deployment to confirm startup, then edit the existing web app deployment and choose **New version**. Open the deployment's `/exec` URL, not a raw source or editor URL. Preserve the private workbook binding, existing access settings and script properties.
+
+The server now validates the entry template and allowed HTML partials, returning a generic startup error rather than rendering mismatched source. Apps Script Executions retains the owner-facing error details.
+
 ## The Living Galaxy
 
 A reusable Canvas 2D engine creates a moving spiral galaxy, depth particles, light trails, shooting stars, and mouse-responsive depth. Choose Quiet, Balanced or Immersive in Settings → App & Visuals. Mouse effects, meteors and master motion can be switched off. The renderer pauses when hidden or reduced motion is requested. Journal's Memory Sky uses actual recent saved moments, not simulated milestones. Read the [Family Universe experience roadmap](docs/FAMILY_UNIVERSE_EXPERIENCE.md) for configuration and acceptance gates.
