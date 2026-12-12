@@ -51,6 +51,12 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-gt-background'),'fireflies');
     await page.locator('[data-gt-kind="palette"][data-gt-choice="rose"]').click();
     assert.equal(await page.locator('html').getAttribute('data-gt-palette'),'rose');
+    assert.equal(await page.locator('[data-gt-kind="palette"]').count(),9);
+    await page.getByRole('button',{name:'Living Universe',exact:true}).click();
+    assert.equal(await page.locator('[data-gt-kind="background"]').count(),7);
+    await page.locator('[data-gt-kind="background"][data-gt-choice="silent"]').click();
+    assert.equal(await page.locator('html').getAttribute('data-gt-background'),'silent');
+    await page.getByRole('button',{name:'Appearance',exact:true}).click();
     await page.getByRole('button',{name:'Reset device appearance',exact:true}).click();
     assert.equal(await page.locator('html').getAttribute('data-gt-background'),'galaxy');
     await page.keyboard.press('Escape');

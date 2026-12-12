@@ -183,7 +183,8 @@
     }
     function applyExperience() {
       var p = state.appearance || experienceDefaults();
-      var palette = p.palette || (state.theme === 'light' ? 'daylight' : 'midnight');
+      var base = readStorage(STORAGE_KEYS.THEME, null) || state.settings.DEFAULT_THEME || bootCfg.defaultTheme || 'dark';
+      var palette = p.palette || (String(base).toLowerCase() === 'light' ? 'daylight' : 'midnight');
       var background = p.background;
       if (p.followTime) {
         var h = getIstHour();
@@ -200,7 +201,9 @@
     }
     function setExperience(key,value) {
       var next = Object.assign({},state.appearance || experienceDefaults());
-      if (key === 'palette' || key === 'background') next.followTime = false;
+      if ((key === 'palette' || key === 'background') && next.followTime) {
+        next.palette = state.resolvedPalette; next.background = state.resolvedBackground; next.followTime = false;
+      }
       next[key] = value;
       state.appearance = normalizeExperience(next);
       writeStorage(STORAGE_KEYS.EXPERIENCE,state.appearance);

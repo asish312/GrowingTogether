@@ -1853,7 +1853,15 @@
   [data-theme="dark"][data-gt-palette="obsidian"] { --bg-canvas:#08090c;--bg-deep:#15171d;--surface:color-mix(in srgb,#15171d 86%,transparent);--surface-solid:#15171d;--surface-elev:#22252c;--surface-soft:#2d3038;--glass-bar:color-mix(in srgb,#08090c 90%,transparent);--text-primary:#f3f5f9;--text-muted:#b7bfcd;--primary-color:#f3f5f9;--primary-soft:color-mix(in srgb,#d5dce8 13%,transparent);--gold:#d5dce8;--gold-text:#d5dce8;--gold-soft:color-mix(in srgb,#d5dce8 13%,transparent);--gold-border:color-mix(in srgb,#d5dce8 35%,transparent);--border-color:color-mix(in srgb,#b7bfcd 17%,transparent);--border-hi:color-mix(in srgb,#b7bfcd 28%,transparent); }
   [data-theme="light"][data-gt-palette="rose"] {--bg-canvas:#f8e6e9;--bg-deep:#edcfd9;--surface:#fff6f8;--surface-solid:#fff8fa;--surface-soft:#f2dce5;--surface-elev:#f8e9ef;--glass-bar:#fff0f5;--text-primary:#422839;--text-muted:#785467;--primary-color:#59374c;--primary-soft:#ebd1df;--gold:#a65c7e;--gold-text:#783854;--gold-soft:#f1d6e2;--gold-border:#cd99b1;--border-color:#e0bacb;--border-hi:#bd92a7;}
   html[data-gt-palette] body {background-color:var(--bg-canvas);background-image:radial-gradient(ellipse at 20% 10%,color-mix(in srgb,var(--surface-elev) 55%,transparent),transparent 60%),linear-gradient(160deg,var(--bg-canvas),var(--bg-deep));}
-  html[data-gt-palette] .hero-card,html[data-gt-palette] .constellation-card {background:linear-gradient(140deg,var(--surface-solid),var(--surface-elev));color:var(--text-primary);}
+  html[data-gt-palette] .hero-card {background:linear-gradient(140deg,var(--surface-solid),var(--surface-elev));color:var(--text-primary);}
+  html[data-gt-palette][data-theme="dark"] .constellation-card {background:linear-gradient(140deg,var(--surface-solid),var(--surface-elev));}
+  html[data-gt-palette] .hero-greeting {color:var(--text-primary);}
+  html[data-gt-palette] .hero-datetime {color:var(--text-muted);}
+  html[data-theme="light"][data-gt-palette] .hero-together-pill,html[data-theme="light"][data-gt-palette] .hero-welcome-rotator {background:var(--primary-soft);color:var(--text-primary);}
+  html[data-theme="light"][data-gt-palette] .hero-welcome-text {color:var(--text-primary);}
+  html[data-theme="light"][data-gt-palette="rose"] .btn-primary {background:#783854;color:#fff;}
+  html[data-theme="dark"][data-gt-palette] .btn-primary {background:var(--gold);color:#101827;}
+  html[data-theme="light"] .hero-age {background:var(--gold-soft);color:var(--gold-text);}
   html[data-gt-palette] .hero-card::before {opacity:var(--gt-atmosphere,.65);}
   html[data-gt-background="silent"] #livingSkyCanvas {display:none!important;}
   html[data-gt-background="silent"] .hero-card::before {animation:none!important;}

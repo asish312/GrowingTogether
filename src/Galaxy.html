@@ -34,7 +34,7 @@ var GTGalaxy = (function () {
     var colors = ['#E8F2FF','#A4C8FF','#E1C5FA','#F8DCA0','#99DCD8'];
     function now() { return env.performance && env.performance.now ? env.performance.now() : Date.now(); }
     function canRun() {
-      return !disposed && settings.enabled !== false && mode !== 'silent' &&
+      return !disposed && settings.enabled !== false && settings.intensity !== 0 && mode !== 'silent' &&
         !(media && media.matches) && doc.visibilityState !== 'hidden';
     }
     function randomStar(star, initial) {
