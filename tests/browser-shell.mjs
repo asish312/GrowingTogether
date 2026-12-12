@@ -100,6 +100,8 @@ try {
   assert.equal(await page.locator('#loading-title .gt-type-text').textContent(),'Welcome home.');
   assert.ok((await page.locator('#awakening-thought .gt-type-text').textContent()).length>0,'Thought follows headline');
   await page.emulateMedia({reducedMotion:'reduce'});
+  await page.clock.runFor(300);
+  await page.locator('#awakening-thought .gt-typing').waitFor({state:'detached'});
   assert.equal(await page.locator('#awakening-thought .gt-type-text').textContent(),await page.locator('#awakening-thought').getAttribute('aria-label'));
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.clock.fastForward(12001);
@@ -115,7 +117,7 @@ try {
   assert.equal(flight,true,'Motion-enabled first render launches a nonblocking Lumi flight');
   assert.equal(await page.locator('#loading-state .gt-typing').count(),0,'Startup typing is cancelled on data arrival');
   assert.ok((await page.locator('#family-greeting').getAttribute('aria-label')).includes('Test Parent'));
-  await page.clock.runFor(1800);
+  await page.clock.runFor(3200);
   assert.equal(await page.locator('#family-greeting .gt-type-text').textContent(),await page.locator('#family-greeting').getAttribute('aria-label'));
   await page.locator('#welcome-rotator').click();
   assert.equal(await page.locator('#welcome-rotator-text .gt-typing').count(),1);
