@@ -12,6 +12,7 @@
       GALAXY_PROFILE: 'gt_galaxy_profile_v1',
       GALAXY_POINTER: 'gt_galaxy_pointer_v1',
       GALAXY_METEORS: 'gt_galaxy_meteors_v1',
+      EXPERIENCE: 'gt_appearance_studio_v1',
       PRIORITIES: 'gt_daily_priorities_v2',
       BATCH_TASKS: 'gt_batch_tasks_v2',
       THUMBS_UP_JAR: 'gt_thumbs_up_jar_v2',
@@ -42,6 +43,7 @@
       theme: (bootCfg.defaultTheme === 'light' ? 'light' : 'dark'),
       ambientSkyEnabled: bootCfg.ambientSkyEnabled !== false,
       galaxyProfile: 'balanced', galaxyPointer: true, galaxyMeteors: true,
+      appearance: null, resolvedPalette: '', resolvedBackground: '',
       privacyMode: false,
       clockTimer: null,
       welcomeTimer: null,
@@ -164,24 +166,82 @@
     // - Zero touchmove/pointermove listeners so scrolling stays silky smooth
     // - Auto-pauses in Light Mode, hidden tabs, or prefers-reduced-motion
     // ========================================================================
+    var APPEARANCE_THEMES = [["midnight","Midnight Galaxy","dark","#080d20","#18274d","#f5d68e"],["aurora","Aurora Dream","dark","#091e24","#17423f","#a2f6ca"],["nebula","Purple Nebula","dark","#180e30","#3a2458","#e2b9ff"],["gold","Celestial Gold","dark","#21180f","#49351f","#ffe0a0"],["ocean","Deep Ocean","dark","#061c32","#164060","#a8e5ff"],["daylight","Frosted Daylight","light","#f6f3eb","#e5eadd","#79551a"],["forest","Enchanted Forest","dark","#10241e","#254735","#bce7aa"],["rose","Rose Dawn","light","#f8e6e9","#f2d9e3","#894362"],["obsidian","Pure Obsidian","dark","#08090c","#24272e","#d5dce8"]];
+    var APPEARANCE_BACKGROUNDS = [["galaxy","Living Galaxy","✦","Spiral dust and travelling stars"],["fluid","Cosmic Fluid","≈","Slow flowing luminous ribbons"],["constellation","Living Constellation","⋈","Connected moving star points"],["aurora","Aurora Waves","≋","Soft curtains of celestial light"],["fireflies","Firefly Dreams","✧","Warm floating lights"],["planetary","Planetary Journey","◉","Quiet orbital motion"],["silent","Silent Universe","○","Static atmosphere, no canvas motion"]];
     var SKY_CONTROLLER = null;
+
+    function experienceDefaults() {
+      return { palette: '', background: 'galaxy', intensity: 65, speed: 25, followTime: false, particles: true };
+    }
+    function normalizeExperience(raw) {
+      var d = experienceDefaults(); raw = raw && typeof raw === 'object' ? raw : {};
+      if (APPEARANCE_THEMES.some(function(t){return t[0] === raw.palette;})) d.palette = raw.palette;
+      if (APPEARANCE_BACKGROUNDS.some(function(t){return t[0] === raw.background;})) d.background = raw.background;
+      ['intensity','speed'].forEach(function(k){if (typeof raw[k] === 'number' && isFinite(raw[k])) d[k] = Math.max(0,Math.min(100,Math.round(raw[k])));});
+      d.followTime = raw.followTime === true; d.particles = raw.particles !== false;
+      return d;
+    }
+    function applyExperience() {
+      var p = state.appearance || experienceDefaults();
+      var palette = p.palette || (state.theme === 'light' ? 'daylight' : 'midnight');
+      var background = p.background;
+      if (p.followTime) {
+        var h = getIstHour();
+        palette = h >= 5 && h < 8 ? 'rose' : h >= 8 && h < 17 ? 'daylight' : h >= 17 && h < 19 ? 'nebula' : h >= 19 && h < 23 ? 'midnight' : 'obsidian';
+        background = h >= 5 && h < 8 ? 'aurora' : h >= 8 && h < 17 ? 'fireflies' : h >= 17 && h < 19 ? 'aurora' : h >= 19 && h < 23 ? 'galaxy' : 'silent';
+      }
+      var theme = APPEARANCE_THEMES.filter(function(t){return t[0] === palette;})[0];
+      state.resolvedPalette = palette; state.resolvedBackground = background;
+      [document.documentElement,document.body].forEach(function(el){
+        el.setAttribute('data-gt-palette',palette); el.setAttribute('data-gt-background',background);
+        el.style.setProperty('--gt-atmosphere',String(p.intensity/100));
+      });
+      applyTheme(theme ? theme[2] : state.theme);
+    }
+    function setExperience(key,value) {
+      var next = Object.assign({},state.appearance || experienceDefaults());
+      if (key === 'palette' || key === 'background') next.followTime = false;
+      next[key] = value;
+      state.appearance = normalizeExperience(next);
+      writeStorage(STORAGE_KEYS.EXPERIENCE,state.appearance);
+      applyExperience();
+      updateSkyButton();
+      // Do not replace the settings DOM during a slider drag; update its label only.
+      if (key === 'intensity' || key === 'speed') {
+        var out = document.getElementById('gt-value-'+key);
+        if(out) out.textContent=state.appearance[key]+'%';
+      } else {
+        updateExperienceSelection();
+      }
+    }
+    function updateExperienceSelection() {
+      var p=state.appearance || experienceDefaults();
+      document.querySelectorAll('[data-gt-choice]').forEach(function(el){
+        var on=el.getAttribute('data-gt-choice') === (el.getAttribute('data-gt-kind')==='palette'?state.resolvedPalette:state.resolvedBackground);
+        el.setAttribute('aria-pressed',String(on));
+      });
+      var auto=document.getElementById('gt-follow-time');if(auto)auto.checked=p.followTime;
+    }
     function initLivingSkyCanvas() {
       if (SKY_CONTROLLER) { SKY_CONTROLLER.sync(); return; }
       if (typeof GTGalaxy === 'undefined') return;
       SKY_CONTROLLER = GTGalaxy.create(document.getElementById('livingSkyCanvas'), function() {
         return { theme: state.theme, enabled: state.ambientSkyEnabled,
-          profile: state.galaxyProfile, pointer: state.galaxyPointer, meteors: state.galaxyMeteors };
+          profile: state.galaxyProfile, pointer: state.galaxyPointer, meteors: state.galaxyMeteors,
+          background: state.resolvedBackground || 'galaxy', intensity: (state.appearance || experienceDefaults()).intensity,
+          speed: (state.appearance || experienceDefaults()).speed, particles: (state.appearance || experienceDefaults()).particles };
       });
     }
 
     function resetDeviceAppearance() {
-      [STORAGE_KEYS.THEME, STORAGE_KEYS.SKY_MOTION, STORAGE_KEYS.GALAXY_PROFILE, STORAGE_KEYS.GALAXY_POINTER, STORAGE_KEYS.GALAXY_METEORS].forEach(function(k) {
+      [STORAGE_KEYS.THEME, STORAGE_KEYS.SKY_MOTION, STORAGE_KEYS.GALAXY_PROFILE, STORAGE_KEYS.GALAXY_POINTER, STORAGE_KEYS.GALAXY_METEORS, STORAGE_KEYS.EXPERIENCE].forEach(function(k) {
         try { window.localStorage.removeItem(k); } catch(e) {}
       });
       state.theme = String(state.settings.DEFAULT_THEME || 'dark').toLowerCase() === 'light' ? 'light' : 'dark';
       state.ambientSkyEnabled = String(state.settings.AMBIENT_SKY_ENABLED || 'true').toLowerCase() !== 'false';
       state.galaxyProfile = 'balanced'; state.galaxyPointer = true; state.galaxyMeteors = true;
-      applyTheme(state.theme); updateSkyButton();
+      state.appearance = experienceDefaults();
+      applyExperience(); updateSkyButton();
       if (SKY_CONTROLLER) SKY_CONTROLLER.sync();
       renderSettingsTab('app');
     }
@@ -201,6 +261,7 @@
     }
 
     function init() {
+      state.appearance = normalizeExperience(readStorage(STORAGE_KEYS.EXPERIENCE,null));
       var savedTheme = readStorage(STORAGE_KEYS.THEME, null);
       if (savedTheme === 'light' || savedTheme === 'dark') {
         state.theme = savedTheme;
@@ -213,8 +274,9 @@
         state.ambientSkyEnabled = savedSky;
       }
 
-      applyTheme(state.theme);
+      applyExperience();
       updateSkyButton();
+      setInterval(function(){if(state.appearance && state.appearance.followTime && document.visibilityState !== 'hidden'){applyExperience();updateExperienceSelection();}},60000);
       if (readStorage(STORAGE_KEYS.SIDEBAR_COLLAPSED, false)) {
         var af = document.getElementById('app-frame');
         if (af) af.classList.add('sidebar-collapsed');
@@ -254,7 +316,7 @@
         state.ambientSkyEnabled = String(state.settings.AMBIENT_SKY_ENABLED || 'true').toLowerCase() !== 'false';
       }
 
-      applyTheme(state.theme);
+      applyExperience();
       updatePrivacyButton();
       updateSkyButton();
       syncCompanionDock();
@@ -375,6 +437,7 @@
     }
 
     function applyTheme(theme) {
+      state.theme = theme;
       document.documentElement.setAttribute('data-theme', theme);
       document.body.setAttribute('data-theme', theme);
       var btn = document.getElementById('btn-theme');
@@ -399,9 +462,9 @@
     }
 
     function toggleTheme() {
-      state.theme = state.theme === 'dark' ? 'light' : 'dark';
-      writeStorage(STORAGE_KEYS.THEME, state.theme);
-      applyTheme(state.theme);
+      var next = state.theme === 'dark' ? 'light' : 'dark';
+      writeStorage(STORAGE_KEYS.THEME, next);
+      setExperience('palette', next === 'light' ? 'daylight' : 'midnight');
     }
 
     function syncCompanionDock() {
@@ -413,7 +476,7 @@
       document.documentElement.setAttribute('data-gt-motion', state.ambientSkyEnabled && !prefersReducedMotion() ? 'on' : 'off');
       var btn = document.getElementById('btn-sky-motion');
       if (!btn) return;
-      btn.classList.toggle('active', state.ambientSkyEnabled && state.theme === 'dark');
+      btn.classList.toggle('active', state.ambientSkyEnabled && state.resolvedBackground !== 'silent');
       btn.setAttribute('title', state.ambientSkyEnabled ? 'Living Sky Motion: On' : 'Living Sky Motion: Paused');
     }
 
@@ -422,7 +485,7 @@
       writeStorage(STORAGE_KEYS.SKY_MOTION, state.ambientSkyEnabled);
       updateSkyButton();
       if (SKY_CONTROLLER) SKY_CONTROLLER.sync();
-      if (!document.getElementById('settings-backdrop').classList.contains('hidden') && state.settingsTab === 'app') {
+      if (!document.getElementById('settings-backdrop').classList.contains('hidden') && (state.settingsTab === 'app' || state.settingsTab === 'universe')) {
         var motionBtn = document.getElementById('device-motion-btn');
         if (motionBtn) { motionBtn.textContent = state.ambientSkyEnabled ? 'Pause live motion' : 'Resume live motion'; motionBtn.setAttribute('aria-pressed', String(state.ambientSkyEnabled)); }
       }
@@ -1545,10 +1608,12 @@
       state.settingsTab = tabKey || 'app';
       var sp = state.settingsPayload || { settings: state.settings || {}, profile: {}, domainInsights: [], aiStatus: state.aiStatus || {} };
       var tabs = [
-        { key: 'app', label: '🎨 App & Visuals' },
-        { key: 'profile', label: '👶 Child & Plan' },
-        { key: 'domains', label: '✦ Domains & AI' },
-        { key: 'guide', label: '✦ Family Guide' }
+        { key: 'app', label: 'Appearance' },
+        { key: 'universe', label: 'Living Universe' },
+        { key: 'profile', label: 'Child & Family' },
+        { key: 'domains', label: 'Intelligence' },
+        { key: 'advanced', label: 'Privacy & Advanced' },
+        { key: 'guide', label: 'Family Guide' }
       ];
       var tabEl = document.getElementById('settings-tabs');
       if (tabEl) {
@@ -1558,7 +1623,9 @@
       }
       var body = document.getElementById('settings-body');
       if (!body) return;
-      if (state.settingsTab === 'app') body.innerHTML = renderSettingsAppView(sp);
+      if (state.settingsTab === 'app') body.innerHTML = renderAppearanceStudio();
+      else if (state.settingsTab === 'universe') body.innerHTML = renderUniverseStudio();
+      else if (state.settingsTab === 'advanced') body.innerHTML = renderSettingsAppView(sp);
       else if (state.settingsTab === 'profile') body.innerHTML = renderSettingsProfileView(sp);
       else if (state.settingsTab === 'guide') body.innerHTML = renderFamilyGuide();
       else body.innerHTML = renderSettingsDomainsView(sp);
@@ -1582,21 +1649,43 @@
       renderSettingsTab('domains');
     }
 
+    function renderAppearanceStudio() {
+      var p = state.appearance || experienceDefaults();
+      var tiles = APPEARANCE_THEMES.map(function(t) {
+        return '<button type="button" class="gt-theme-choice" data-gt-kind="palette" data-gt-choice="'+t[0]+'" aria-pressed="'+String(state.resolvedPalette===t[0])+'" onclick="App.setExperience(\''+'palette'+'\',\''+t[0]+'\')">' +
+          '<span class="gt-theme-sample" style="--sample-bg:'+t[3]+';--sample-card:'+t[4]+';--sample-accent:'+t[5]+'"><span></span><i></i><b>✦</b></span><span>'+t[1]+'</span></button>';
+      }).join('');
+      return '<div class="card gt-studio"><div class="card-title">Make it your own</div><p class="item-sub">Choose a color palette. Changes apply instantly to this browser, without changing shared workbook defaults.</p>' +
+        '<div class="gt-theme-grid">'+tiles+'</div><label class="gt-setting-row"><span><strong>Follow time of day</strong><small>Sunrise, daylight, dusk, galaxy and quiet night · family time zone</small></span><input id="gt-follow-time" type="checkbox"'+(p.followTime?' checked':'')+' onchange="App.setExperience(\'followTime\',this.checked)"></label>' +
+        '<div class="gt-studio-actions"><button type="button" class="btn-secondary" onclick="App.toggleTheme()">Switch light / dark</button><button type="button" class="btn-secondary" onclick="App.resetDeviceAppearance()">Reset device appearance</button></div></div>';
+    }
+    function renderUniverseStudio() {
+      var p=state.appearance||experienceDefaults();
+      var tiles=APPEARANCE_BACKGROUNDS.map(function(t){
+        return '<button type="button" class="gt-bg-choice" data-gt-kind="background" data-gt-choice="'+t[0]+'" aria-pressed="'+String(state.resolvedBackground===t[0])+'" onclick="App.setExperience(\'background\',\''+t[0]+'\')"><span class="gt-bg-sample gt-bg-'+t[0]+'" aria-hidden="true">'+t[2]+'</span><span><strong>'+t[1]+'</strong><small>'+t[3]+'</small></span></button>';
+      }).join('');
+      function range(k,label){return '<label class="gt-range"><span>'+label+' <output id="gt-value-'+k+'">'+p[k]+'%</output></span><input type="range" min="0" max="100" value="'+p[k]+'" oninput="App.setExperience(\''+k+'\',Number(this.value))"></label>';}
+      function toggle(label,checked,handler){return '<label class="gt-setting-row"><span>'+label+'</span><input type="checkbox"'+(checked?' checked':'')+' onchange="'+handler+'"></label>';}
+      return '<div class="card gt-studio"><div class="card-title">Living Universe</div><p class="item-sub">Choose an atmosphere independently of your palette. No extra downloads or graphics libraries.</p><div class="gt-bg-grid">'+tiles+'</div></div>'+
+        '<div class="card gt-studio"><div class="card-title">Motion &amp; comfort</div><button id="device-motion-btn" type="button" class="btn-secondary" aria-pressed="'+String(state.ambientSkyEnabled)+'" onclick="App.toggleAmbientSky()">'+(state.ambientSkyEnabled?'Pause live motion':'Resume live motion')+'</button>'+
+        '<div class="form-group"><label class="form-label" for="galaxy-profile">Performance profile</label><select id="galaxy-profile" class="form-control" onchange="App.setGalaxyPreference(\'profile\',this.value)">'+['quiet','balanced','immersive'].map(function(v){return '<option value="'+v+'"'+(state.galaxyProfile===v?' selected':'')+'>'+v.charAt(0).toUpperCase()+v.slice(1)+'</option>';}).join('')+'</select></div>'+
+        range('intensity','Visual intensity')+range('speed','Animation speed')+
+        toggle('Live particles',p.particles,'App.setExperience(\'particles\',this.checked)')+
+        toggle('Mouse-responsive depth',state.galaxyPointer,'App.setGalaxyPreference(\'pointer\',this.checked)')+
+        toggle('Shooting stars',state.galaxyMeteors,'App.setGalaxyPreference(\'meteors\',this.checked)')+
+        '<p class="item-sub">Motion pauses when the tab is hidden or the system requests reduced motion. Silent Universe never runs a canvas loop.</p></div>';
+    }
+
     function renderSettingsAppView(sp) {
       var s = sp.settings || state.settings || {};
       var boolOpt = function(val, defBool) {
         var isTrue = String(val !== undefined ? val : defBool).toUpperCase() === 'TRUE';
-        return '<option value="TRUE"' + (isTrue ? ' selected' : '') + '>Enabled (TRUE)</option>' +
-          '<option value="FALSE"' + (!isTrue ? ' selected' : '') + '>Disabled (FALSE)</option>';
+        return '<option value="TRUE"' + (isTrue ? ' selected' : '') + '>Enabled</option>' +
+          '<option value="FALSE"' + (!isTrue ? ' selected' : '') + '>Disabled</option>';
       };
       var welcomeLines = String(s.WELCOME_MESSAGES || DEFAULT_WELCOME_MESSAGES.join('|')).split('|').map(function(x) { return x.trim(); }).filter(Boolean).join('\n');
 
-      return '<div class="card"><div class="card-title">This device</div><div class="item-sub">Use these controls without changing shared workbook defaults.</div>' +
-        '<div class="toolbar" style="margin-top:10px;margin-bottom:0;"><button type="button" class="inline-edit-btn" onclick="App.toggleTheme()">Switch light / dark</button><button id="device-motion-btn" type="button" class="inline-edit-btn" aria-pressed="' + String(state.ambientSkyEnabled) + '" onclick="App.toggleAmbientSky()">' + (state.ambientSkyEnabled ? 'Pause live motion' : 'Resume live motion') + '</button></div>' +
-        '<div class="form-group"><label class="form-label" for="galaxy-profile">Galaxy atmosphere</label><select id="galaxy-profile" class="form-control" onchange="App.setGalaxyPreference(\'profile\',this.value)">' +
-          ['quiet','balanced','immersive'].map(function(p) { return '<option value="' + p + '"' + (state.galaxyProfile === p ? ' selected' : '') + '>' + p.charAt(0).toUpperCase() + p.slice(1) + '</option>'; }).join('') + '</select></div>' +
-        '<label class="galaxy-setting"><input type="checkbox"' + (state.galaxyPointer ? ' checked' : '') + ' onchange="App.setGalaxyPreference(\'pointer\',this.checked)"> Mouse-responsive depth</label>' +
-        '<label class="galaxy-setting"><input type="checkbox"' + (state.galaxyMeteors ? ' checked' : '') + ' onchange="App.setGalaxyPreference(\'meteors\',this.checked)"> Shooting stars</label><button type="button" class="btn-secondary" onclick="App.resetDeviceAppearance()">Reset device appearance to defaults</button></div>' +
+      return '<div class="card"><div class="card-title">Shared app defaults</div><p class="item-sub">Workbook-wide settings. Device appearance overrides are managed in Appearance and Living Universe.</p></div>' +
         '<form onsubmit="event.preventDefault(); App.submitDynamicSettings(\'app\', this);">' +
         '<div class="analytics-charts-grid" style="margin-bottom:10px;gap:10px;">' +
           '<div class="form-group"><label class="form-label">App Title</label><input class="form-control" name="APP_NAME" value="' + escapeHtml(s.APP_NAME || 'Growing Together') + '" required></div>' +
@@ -1738,7 +1827,7 @@
               var localMotion = readStorage(STORAGE_KEYS.SKY_MOTION, null);
               state.ambientSkyEnabled = typeof localMotion === 'boolean' ? localMotion : String(state.settings.AMBIENT_SKY_ENABLED || 'true').toLowerCase() !== 'false';
               state.privacyMode = String(state.settings.HIDE_PERSONAL_DATA || '').toUpperCase() === 'TRUE';
-              applyTheme(state.theme);
+              applyExperience();
               updatePrivacyButton();
               updateSkyButton();
               syncCompanionDock();
@@ -3043,6 +3132,7 @@
       toggleTheme: toggleTheme,
       toggleAmbientSky: toggleAmbientSky,
       setGalaxyPreference: setGalaxyPreference,
+      setExperience: setExperience,
       resetDeviceAppearance: resetDeviceAppearance,
       togglePrivacy: togglePrivacy,
       cycleWelcomeMessage: cycleWelcomeMessage,

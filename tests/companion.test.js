@@ -405,7 +405,7 @@ function testFrontendContracts() {
 
   // Midnight Blue Living Sky canvas + adaptive FPS + light/reduced-motion guards
   assert.ok(indexHtml.includes('id="livingSkyCanvas"'), 'Index.html must include livingSkyCanvas');
-  assert.ok(stylesHtml.includes('[data-theme="light"] #livingSkyCanvas'), 'Light mode must disable livingSkyCanvas');
+  assert.ok(stylesHtml.includes('[data-theme="light"] #livingSkyCanvas'), 'Light mode has a dedicated canvas contrast rule');
   assert.ok(stylesHtml.includes('prefers-reduced-motion: reduce'), 'CSS must honor prefers-reduced-motion');
   const galaxyHtml = read('src/Galaxy.html');
   assert.ok(galaxyHtml.includes('quality=Math.max(.55') && galaxyHtml.includes('fps: 30'), 'Galaxy has bounded adaptive frame budget');
@@ -477,6 +477,7 @@ function testGalaxyLifecycle() {
   const galaxy = sandbox.GTGalaxy;
   assert.equal(galaxy.normalizeProfile('constructor'), 'balanced');
   assert.equal(galaxy.normalizeProfile('immersive'), 'immersive');
+  assert.equal(galaxy.normalizeBackground('unknown'), 'galaxy');
   const gradient = {addColorStop(){}};
   const ctx = new Proxy({}, {get: (o,k) => k === 'createRadialGradient' ? () => gradient : o[k] || (()=>{}),set:(o,k,v)=>(o[k]=v,true)});
   const canvas = {width:1,height:1,getContext:()=>ctx};
@@ -499,6 +500,9 @@ function testGalaxyLifecycle() {
   opts.enabled=false;engine.sync();assert.equal(frames.size,0);
   opts.enabled=true;media.matches=true;engine.sync();assert.equal(frames.size,0);
   media.matches=false;engine.sync();assert.equal(frames.size,1);
+  for(const mode of ['fluid','constellation','aurora','fireflies','planetary','galaxy']) { opts.background=mode; engine.sync(); assert.equal(frames.size,1); runFrame(300+seq*90); }
+  opts.background='silent';engine.sync();assert.equal(frames.size,0);
+  opts.background='galaxy';opts.theme='light';engine.sync();assert.equal(frames.size,1);
   engine.destroy();assert.equal(frames.size,0);assert.equal(events.size,0);assert.equal(docEvents.size,0);
   console.log('[PASS] Galaxy lifecycle, frame budget, pointer and motion gates');
 }
