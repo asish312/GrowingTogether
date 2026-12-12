@@ -2206,7 +2206,7 @@ var DataService = (function() {
       : { configured: false, enabled: false, model: 'gemini-2.5-flash' };
 
     return {
-      settings: Object.assign({}, (config && config.settings) || {}),
+      settings: Security.publicSettings_((config && config.settings) || {}),
       domainInsights: (config && config.domainInsights ? config.domainInsights : []).map(function(d) {
         return Object.assign({}, d);
       }),

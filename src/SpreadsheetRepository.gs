@@ -123,13 +123,22 @@ var SpreadsheetRepository = (function() {
       return hdrRes;
     }
 
-    var headerValues = sheet.getRange(headerRowIdx, 1, 1, lastCol).getValues()[0];
-    var headers = headerValues.map(function(h) { return String(h || '').trim(); });
-
     var endRow = maxRows ? Math.min(lastRow, firstDataRowIdx + maxRows - 1) : lastRow;
     var numRows = endRow - firstDataRowIdx + 1;
-    var rawValues = sheet.getRange(firstDataRowIdx, 1, numRows, lastCol).getValues();
-    var formulas = sheet.getRange(firstDataRowIdx, 1, numRows, lastCol).getFormulas();
+    var dataRange = sheet.getRange(firstDataRowIdx, 1, numRows, lastCol);
+    var headerValues, rawValues;
+    if (firstDataRowIdx === headerRowIdx + 1) {
+      // One value read for contiguous headers + records; formula metadata is
+      // still read from the original data range to preserve write protection.
+      var combined = sheet.getRange(headerRowIdx, 1, numRows + 1, lastCol).getValues();
+      headerValues = combined[0];
+      rawValues = combined.slice(1);
+    } else {
+      headerValues = sheet.getRange(headerRowIdx, 1, 1, lastCol).getValues()[0];
+      rawValues = dataRange.getValues();
+    }
+    var headers = headerValues.map(function(h) { return String(h || '').trim(); });
+    var formulas = dataRange.getFormulas();
 
     var mappedRows = [];
     for (var r = 0; r < rawValues.length; r++) {

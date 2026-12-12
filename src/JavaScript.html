@@ -28,6 +28,7 @@
       screens: [],
       forms: [],
       dailyQuote: null,
+      quoteBusy: false, quoteFailed: false, quoteRequest: 0,
       aiStatus: { configured: false, enabled: false },
       activeScreen: null,
       screenCache: {},
@@ -328,6 +329,7 @@
       state.screens = data.screens || [];
       state.forms = data.forms || [];
       state.dailyQuote = data.dailyQuote || null;
+      state.quoteBusy = false; state.quoteFailed = false;
       state.aiStatus = data.aiStatus || { configured: false, enabled: false };
       state.proactiveAlerts = (data.initialScreen && data.initialScreen.proactiveAlerts) || [];
 
@@ -392,18 +394,22 @@
         state.arrivalPlayed=true;
         if(origin) playLumiArrival(origin);
         if (!data.allScreens) {
-          prefetchRemainingScreens(data.initialScreenKey);
+          var prefetchEpoch = state.cacheEpoch;
+          setTimeout(function(){if(prefetchEpoch===state.cacheEpoch)prefetchRemainingScreens(data.initialScreenKey);},500);
         }
       } else if (state.screens.length > 0) {
         state.arrivalPlayed=true;
         setLoading(false);
         navigate(state.screens[0].key);
       }
+      var quoteEpoch=state.cacheEpoch;
+      if(!state.dailyQuote)setTimeout(function(){if(quoteEpoch===state.cacheEpoch)loadDailyWisdom(false);},100);
     }
 
     function invalidateScreenCache() {
       state.cacheEpoch += 1;
       state.navigationRequest += 1;
+      state.quoteRequest += 1; state.quoteBusy=false;
       state.screenCache = {};
       state.prefetchInFlight = false;
     }
@@ -429,32 +435,38 @@
         .getRemainingScreensData(loadedKey, SESSION_TICKET);
     }
 
-    function nextVedicQuote() {
-      var btn = document.getElementById('btn-next-quote');
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = '...';
-      }
-      google.script.run
-        .withSuccessHandler(function(res) {
-          if (res && res.success && res.data && res.data.dailyQuote) {
-            state.dailyQuote = res.data.dailyQuote;
-            if (state.screenCache[state.activeScreen]) {
-              renderActiveScreen(state.screenCache[state.activeScreen], false);
-            }
-          } else if (btn) {
-            btn.disabled = false;
-            btn.textContent = '↻ Next';
-          }
-        })
-        .withFailureHandler(function() {
-          if (btn) {
-            btn.disabled = false;
-            btn.textContent = '↻ Next';
-          }
-        })
-        .getNextVedicQuote(SESSION_TICKET);
+    function renderWisdomCard() {
+      var q=state.dailyQuote;
+      return '<div class="quote-card"><div class="quote-header"><span class="quote-title">🕉️ Daily Blessing &amp; Wisdom</span>' +
+        '<div class="quote-header-right">'+(q?'<span class="badge">'+escapeHtml(q.reference||'')+'</span>':'')+
+        '<button id="btn-next-quote" class="quote-refresh-btn" onclick="App.nextVedicQuote()"'+(state.quoteBusy?' disabled':'')+' title="Load a verse">'+(state.quoteBusy?'Loading…':q?'↻ Next':'↻ Retry')+'</button></div></div>'+
+        (q ? (q.slok?'<div class="quote-slok">'+escapeHtml(q.slok)+'</div>':'')+
+          (q.transliteration?'<div class="quote-translit">'+escapeHtml(q.transliteration)+'</div>':'')+
+          (q.translation?'<div class="quote-meaning">'+escapeHtml(q.translation)+'</div>':'') :
+          '<p class="item-sub" role="status">'+(state.quoteFailed?'Daily wisdom is temporarily unavailable.':'Daily wisdom loads separately from your family records…')+'</p>')+'</div>';
     }
+    function updateWisdomCard() {
+      var slot=document.getElementById('daily-wisdom-slot');
+      if(slot)slot.innerHTML=renderWisdomCard();
+    }
+    function loadDailyWisdom(next) {
+      if(state.quoteBusy)return;
+      var request=++state.quoteRequest, epoch=state.cacheEpoch;
+      state.quoteBusy=true; state.quoteFailed=false;updateWisdomCard();
+      function done(res){
+        if(request!==state.quoteRequest||epoch!==state.cacheEpoch)return;
+        state.quoteBusy=false;
+        if(res&&res.success&&res.data&&res.data.dailyQuote)state.dailyQuote=res.data.dailyQuote;
+        else state.quoteFailed=true;
+        updateWisdomCard();
+      }
+      try {
+        var runner=google.script.run.withSuccessHandler(done).withFailureHandler(function(){done(null);});
+        if(next)runner.getNextVedicQuote(SESSION_TICKET);
+        else runner.getDailyVedicQuote(SESSION_TICKET);
+      }catch(err){done(null);}
+    }
+    function nextVedicQuote() { loadDailyWisdom(Boolean(state.dailyQuote)); }
 
     function toggleSection(titleEl, sourceKey) {
       if (!titleEl) return;
@@ -1576,16 +1588,7 @@
         html += renderDomainInsights(payload.domainInsights, true);
       }
 
-      if (state.dailyQuote && (state.dailyQuote.slok || state.dailyQuote.translation)) {
-        html += '<div class="quote-card">' +
-          '<div class="quote-header"><span class="quote-title">🕉️ Daily Blessing &amp; Wisdom</span>' +
-          '<div class="quote-header-right"><span class="badge">' + escapeHtml(state.dailyQuote.reference || '') + '</span>' +
-          '<button id="btn-next-quote" class="quote-refresh-btn" onclick="App.nextVedicQuote()" title="Load another verse">↻ Next</button></div></div>' +
-          (state.dailyQuote.slok ? '<div class="quote-slok">' + escapeHtml(state.dailyQuote.slok) + '</div>' : '') +
-          (state.dailyQuote.transliteration ? '<div class="quote-translit">' + escapeHtml(state.dailyQuote.transliteration) + '</div>' : '') +
-          (state.dailyQuote.translation ? '<div class="quote-meaning">' + escapeHtml(state.dailyQuote.translation) + '</div>' : '') +
-          '</div>';
-      }
+      html += '<div id="daily-wisdom-slot">'+renderWisdomCard()+'</div>';
 
       if (payload.analytics) {
         html += renderAnalytics(payload.analytics);

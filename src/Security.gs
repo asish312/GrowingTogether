@@ -8,33 +8,46 @@ var Security = (function() {
 
   var SESSION_TICKET_TTL_SEC = 21600; // 6 hours
 
+  // Read the security policy live; never cache it with workbook appearance settings.
+  // A configured Script Property (even if blank) takes precedence over the legacy row.
+  function getAuthorizationPolicy_(settings) {
+    var raw = null;
+    try {
+      if (typeof PropertiesService !== 'undefined') {
+        raw = PropertiesService.getScriptProperties().getProperty('ALLOWED_USERS');
+      }
+    } catch (err) {
+      return { valid: false, users: [], issue: 'Unable to read ALLOWED_USERS from Script Properties.' };
+    }
+    if (raw === null || raw === undefined) raw = (settings && settings.ALLOWED_USERS) || '';
+    var entries = String(raw).split(',').map(function(email) {
+      return email.trim().toLowerCase();
+    }).filter(Boolean);
+    var valid = entries.length > 0 && entries.every(function(email) {
+      return /^[^\s@,;*]+@[^\s@,;*]+\.[^\s@,;*]+$/.test(email);
+    });
+    return {
+      valid: valid,
+      users: valid ? entries.filter(function(email, i) { return entries.indexOf(email) === i; }) : [],
+      issue: valid ? '' : 'ALLOWED_USERS requires valid comma-separated Google account emails in Script Properties.'
+    };
+  }
+
+  function publicSettings_(settings) {
+    var safe = Object.assign({}, settings || {});
+    delete safe.ALLOWED_USERS;
+    return safe;
+  }
+
   function enforceAuthorization_(settings) {
-    if (typeof Session === 'undefined') return;
+    var policy = getAuthorizationPolicy_(settings);
+    if (!policy.valid) throw new Error('Access restricted. The authorized family account list is missing or invalid.');
     var activeEmail = '';
     try {
-      activeEmail = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
-    } catch (e) {
-      activeEmail = '';
-    }
-
-    var allowedRaw = (settings && settings.ALLOWED_USERS) ? String(settings.ALLOWED_USERS).trim() : '';
-    if (!allowedRaw && typeof PropertiesService !== 'undefined') {
-      try {
-        allowedRaw = String(PropertiesService.getScriptProperties().getProperty('ALLOWED_USERS') || '').trim();
-      } catch (e2) {
-        allowedRaw = '';
-      }
-    }
-
-    if (allowedRaw) {
-      var allowedList = allowedRaw.split(',').map(function(e) {
-        return e.trim().toLowerCase();
-      }).filter(Boolean);
-
-      if (allowedList.length > 0 && activeEmail && allowedList.indexOf(activeEmail) === -1) {
-        throw new Error('Access restricted. Your Google account (' + activeEmail + ') is not in the authorized family list.');
-      }
-    }
+      if (typeof Session !== 'undefined') activeEmail = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+    } catch (err) {}
+    if (!activeEmail) throw new Error('Access restricted. Your signed-in Google account could not be verified.');
+    if (policy.users.indexOf(activeEmail) === -1) throw new Error('Access restricted. This Google account is not authorized.');
   }
 
   function issueSessionTicket_() {
@@ -134,6 +147,8 @@ var Security = (function() {
 
   return {
     enforceAuthorization_: enforceAuthorization_,
+    getAuthorizationPolicy_: getAuthorizationPolicy_,
+    publicSettings_: publicSettings_,
     issueSessionTicket_: issueSessionTicket_,
     verifySessionTicket_: verifySessionTicket_,
     verifyWebRequest_: verifyWebRequest_,

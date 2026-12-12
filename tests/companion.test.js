@@ -317,6 +317,30 @@ function testBackendContracts() {
   assert.ok(config.forms.some(f => f.formKey === 'ADD_MEMORY'));
   assert.deepStrictEqual(Array.from(config.fieldsBySource.INVESTMENT_LEDGER['Account ID'].options), ['ACC-SSY-01', 'ACC-MF-01'], 'Explicit Options column must populate SELECT choices');
 
+  // Authorization and config validation must agree on the live property.
+  let property = ' FAMILY@example.test , other@example.test ';
+  let identity = 'family@example.test';
+  sandbox.PropertiesService.getScriptProperties=()=>({getProperty:key=>key==='ALLOWED_USERS'?property:null});
+  sandbox.Session={getActiveUser:()=>({getEmail:()=>identity})};
+  const staleSettings=Object.assign({},config.settings,{ALLOWED_USERS:'old@example.test'});
+  const policy=sandbox.Security.getAuthorizationPolicy_(staleSettings);
+  assert.deepStrictEqual(Array.from(policy.users),['family@example.test','other@example.test']);
+  assert.doesNotThrow(()=>sandbox.Security.enforceAuthorization_(staleSettings));
+  assert.ok(!sandbox.AppConfig.validateConfiguration_({hasConfigSheet:true,settings:staleSettings}).issues.some(x=>x.includes('ALLOWED_USERS')));
+  assert.ok(!('ALLOWED_USERS' in sandbox.Security.publicSettings_(staleSettings)));
+  identity='old@example.test';
+  assert.throws(()=>sandbox.Security.enforceAuthorization_(staleSettings),/not authorized/);
+  identity='';
+  assert.throws(()=>sandbox.Security.enforceAuthorization_(staleSettings),/could not be verified/);
+  property='';
+  assert.throws(()=>sandbox.Security.enforceAuthorization_(staleSettings),/missing or invalid/);
+  property='family@example.test,invalid';
+  assert.equal(sandbox.Security.getAuthorizationPolicy_(staleSettings).valid,false);
+  property=null;identity='old@example.test';
+  assert.doesNotThrow(()=>sandbox.Security.enforceAuthorization_(staleSettings));
+  sandbox.PropertiesService.getScriptProperties=()=>({getProperty:()=>null});
+  delete sandbox.Session;
+
   // 4. HOME dashboard payload: KPIs, Journey Constellation, Stage 1 Companion, Action Queue, Shared Log
   const home = sandbox.DataService.fetchScreenPayload_('HOME', config);
   assert.strictEqual(home.analytics.kpis.length, 4);
@@ -476,7 +500,10 @@ function testFrontendContracts() {
 
   assert.ok(jsHtml.includes('renderMemorySky') && jsHtml.includes("e.kind === 'Memory'"), 'Memory Sky uses recorded journal memories');
   assert.ok(jsHtml.includes('renderFamilyGuide'), 'Self-service Family Guide is available');
-  assert.ok(!codeGs.slice(codeGs.indexOf('function getInitialAppData('),codeGs.indexOf('function getNextVedicQuote(')).includes('fetchAllScreensPayload_'), 'Initial data must not wait for all screens');
+  const initialCode = codeGs.slice(codeGs.indexOf('function getInitialAppData('),codeGs.indexOf('function getNextVedicQuote('));
+  assert.ok(!initialCode.includes('fetchAllScreensPayload_'), 'Initial data must not wait for all screens');
+  assert.ok(!initialCode.includes('fetchDailyVedicQuote_'), 'External wisdom must not block startup');
+  assert.ok(codeGs.includes('function getDailyVedicQuote(') && jsHtml.includes('daily-wisdom-slot'), 'Daily wisdom is a deferred card');
   console.log('[PASS] Frontend Midnight Blue Living Sky, responsive layout, and philosophy UI contracts');
 }
 

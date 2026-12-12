@@ -4,6 +4,7 @@
  */
 
 function doGet(e) {
+  var startedAt = Date.now();
   var stage = 'modules';
   var missing = [];
   try {
@@ -23,9 +24,8 @@ function doGet(e) {
     stage = 'html';
     var template = HtmlService.createTemplateFromFile('Index');
     validateWebShell_(template.getRawContent());
-    // Validate the original partials before evaluating the parent template, so
-    // failures are classified as HTML setup errors instead of generic render errors.
-    ['Styles', 'Galaxy', 'JavaScript'].forEach(function(name) { include_(name); });
+    // include_ validates each raw partial when the parent template evaluates it.
+    // Avoid reading every large HTML fragment twice on the same request.
     stage = 'session';
     template.sessionTicket = Security.issueSessionTicket_();
     template.bootConfigJson = JSON.stringify({
@@ -34,9 +34,11 @@ function doGet(e) {
       ambientSkyEnabled: ambientSkyEnabled
     }).replace(/</g, '\\u003c');
 
+    stage = 'html';
+    var output = template.evaluate();
     stage = 'render';
-    return template.evaluate()
-      .setTitle(appName)
+    if (typeof console.info === 'function') console.info('GT performance shell_ms=' + (Date.now() - startedAt));
+    return output.setTitle(appName)
       .addMetaTag('viewport', 'width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover')
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
   } catch (err) {
@@ -139,20 +141,24 @@ function validateWebShell_(raw) {
  * @param {string=} sessionTicket Optional web session ticket issued in doGet.
  */
 function getInitialAppData(sessionTicket) {
+  var startedAt = Date.now();
   try {
     var config = AppConfig.loadConfiguration_();
     Security.verifyWebRequest_(config.settings, sessionTicket, Boolean(sessionTicket));
     var validation = AppConfig.validateConfiguration_(config);
+    var configMs = Date.now() - startedAt;
 
     var firstScreenKey = (config.screens && config.screens.length > 0) ? config.screens[0].key : 'HOME';
     var initialScreen = DataService.fetchScreenPayload_(firstScreenKey, config);
-    var dailyQuote = DataService.fetchDailyVedicQuote_(config);
+    var screenMs = Date.now() - startedAt - configMs;
+    // External wisdom service is optional and never blocks initial family records.
     var aiStatus = typeof AIAdvisor !== 'undefined'
       ? AIAdvisor.getGeminiConfig_(config.settings)
       : { configured: false, enabled: false };
 
+    if (typeof console.info === 'function') console.info('GT performance initial_config_ms=' + configMs + ' initial_screen_ms=' + screenMs + ' initial_total_ms=' + (Date.now() - startedAt));
     return AppUtils.buildSuccessPayload_({
-      settings: config.settings,
+      settings: Security.publicSettings_(config.settings),
       screens: DataService.getScreensWithRoadmap_(config),
       forms: config.forms,
       charts: config.charts,
@@ -160,7 +166,7 @@ function getInitialAppData(sessionTicket) {
       initialScreenKey: firstScreenKey,
       initialScreen: initialScreen,
       viewerLabel: getViewerLabel_(config.settings, sessionTicket),
-      dailyQuote: dailyQuote,
+      dailyQuote: null,
       aiStatus: { configured: aiStatus.configured, enabled: aiStatus.enabled }
     });
   } catch (err) {
@@ -198,6 +204,18 @@ function getNextVedicQuote(sessionTicket) {
   } catch (err) {
     console.error('getNextVedicQuote failed: ' + err.message);
     return AppUtils.buildErrorPayload_(err.message || 'Failed to load next verse.');
+  }
+}
+
+/** Fetch the optional daily verse independently of the critical startup path. */
+function getDailyVedicQuote(sessionTicket) {
+  try {
+    var config = AppConfig.loadConfiguration_();
+    Security.verifyWebRequest_(config.settings, sessionTicket, Boolean(sessionTicket));
+    return AppUtils.buildSuccessPayload_({ dailyQuote: DataService.fetchDailyVedicQuote_(config, false) });
+  } catch (err) {
+    console.warn('Daily wisdom unavailable.');
+    return AppUtils.buildErrorPayload_('Daily wisdom is temporarily unavailable.');
   }
 }
 

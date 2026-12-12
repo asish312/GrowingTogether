@@ -20,6 +20,10 @@ If raw Security source appears in the browser, check the deployed project rather
 
 The server validates required backend modules, the entry template and allowed HTML partials. Startup errors show a safe stage reference (GT-START-01 through 07), recovery steps and missing Script filenames where applicable; raw exception details stay in Apps Script Executions. GT-START-05 identifies invalid/missing HTML partials by filename. The loader validates original HTML source using HtmlTemplate.getRawContent() rather than a potentially normalized HtmlOutput fragment. Restore the named file if validation still fails. GT-START-01 indicates a missing or invalid backend module: restore the named file's complete source even if the filename already appears in the editor. A correct filename alone does not establish a valid module. Restore files from a consistent main revision and redeploy.
 
+## Startup performance
+
+The initial request loads the configured first screen, not external wisdom or every other screen. Daily wisdom is fetched independently after the initial render and updates only its card. Remaining screens prefetch after a short yield. HTML partials are validated once per shell render, and contiguous sheet header/data ranges share a values read while retaining formula metadata. Apps Script Executions logs `GT performance shell_ms`, `initial_config_ms`, `initial_screen_ms` and `initial_total_ms` without record contents; compare real cold and warm startup times before attributing latency to a specific service.
+
 ## The Awakening — A Journey Through Light
 
 On first open, the family constellation gathers around a golden Lumi star while the real initial-data request runs. The existing galaxy engine may gently accelerate during this scene; no extra canvas or forced wait is introduced. The headline is revealed at a slow 115 ms per character (70 ms in Gentle mode), followed by a reflective thought with punctuation pauses and a 3.4-second reading hold before the next thought. Tap for the next thought, or disable typewriter / choose the pace in The Awakening settings. Full accessible labels and stable text footprints keep the animation readable. Data arrival, retry, timeout, reduced motion and hidden tabs cancel startup typing immediately; connection status is always shown in full. The same preference and pace also apply to the first dashboard greeting, changing welcome thoughts (with a reading hold) and Lumi's first opening line. Narrative animation is bounded and cancelled on navigation or panel close. Clinical and financial values, actual journal records, alerts and complete AI answers never type out. Motion off uses complete static text; manual thought cycling remains available. If loading is slow, retry is offered after 12 seconds; at 35 seconds the UI returns a recoverable timeout and ignores late callbacks. Screen navigation and manual refresh after startup use compact skeletons. After the first successful render, a decorative Lumi flight moves toward the dock without blocking the dashboard. Settings → Living Universe → The Awakening independently controls cinematic welcome, account greeting, daily thoughts and arrival. Master motion and OS reduced motion override animations. The greeting is a sanitized, optional label derived only from the active Google account with a valid session ticket; it is not a verified real name, never uses the effective owner or sends a full email, and is suppressed when privacy mode is enabled. No workbook schema changes or extra runtime dependencies.
@@ -74,7 +78,7 @@ See [docs/AI_INTEGRATION.md](docs/AI_INTEGRATION.md) for provider and privacy de
 3. Enable the manifest in Apps Script project settings and use `src/appsscript.json`.
 4. Set `DEFAULT_SPREADSHEET_ID` in Script Properties if the script is not bound to the workbook.
 5. Run `setupAppConfig()` for a new workbook, or `syncMissingAppSettings()` for an existing configuration.
-6. Set `ALLOWED_USERS` to the exact comma-separated Google account emails permitted to use the app. The server fails closed if the allowlist or signed-in identity is unavailable.
+6. Set `ALLOWED_USERS` in Apps Script Project Settings → Script Properties to the exact comma-separated Google account emails permitted to use the app. This is the primary live allowlist; a legacy APP CONFIG row is used only when the property is absent. Empty or invalid lists and unverifiable identities are denied. Do not duplicate the list in the workbook.
 7. Deploy to execute as the user accessing the app. Require signed-in Google users and ensure each user can access the backing Sheet; do not enable anonymous access.
 8. Re-authorize the project when Google requests updated scopes.
 
@@ -87,7 +91,7 @@ Add the provider API key to Apps Script Script Properties, configure a provider 
 - `dryRunAllConfigurations()` checks workbook configuration and mapped sources without inserting data.
 - `dryRunAiConfiguration()` validates AI settings without calling a provider or reading child records.
 - `runAllTests()` includes a quick-entry insert/verify/cleanup test; use it only when intentionally exercising workbook writes.
-- Run `npm test` for offline companion and UI checks. Run `npm run validate` for static project validation.
+- There is no compilation/build step and no automatic GitHub Actions workflow. Run `npm test` and `npm run validate` manually for offline regression and source checks. Optional browser checks: `npm install --no-save --no-package-lock playwright@1.56.1`, `npx playwright install chromium`, then `node tests/browser-shell.mjs`.
 
 ## Workbook sample
 

@@ -19,7 +19,7 @@ try {
       var screens=['HOME','CARE','EXPLORE','FUTURE','JOURNAL','ROADMAP'].map(key=>({key,displayName:key,layoutType:'LIST'}));
       var active={screen:screens[0],sections:[]};
       var initial={success:true,timestamp:new Date().toISOString(),data:{settings:{APP_NAME:'Growing Together',DEFAULT_THEME:'dark',COMPANION_ENABLED:'true'},viewerLabel:'Test Parent',screens,forms:[{screenKey:'HOME',formKey:'TEST',title:'Test'}],initialScreen:active,initialScreenKey:'HOME'}};
-      var mockRun={withSuccessHandler(fn){this.ok=fn;return this;},withFailureHandler(){return this;},getInitialAppData(){this.ok(initial);},getRemainingScreensData(){this.ok({success:true,data:{screens:{}}});},getAppSettingsPayload(){this.ok({success:true,data:{settings:initial.data.settings,profile:{},domainInsights:[]}});}};
+      var mockRun={withSuccessHandler(fn){this.ok=fn;return this;},withFailureHandler(){return this;},getInitialAppData(){this.ok(initial);},getDailyVedicQuote(){this.ok({success:true,data:{dailyQuote:{reference:'Test verse',translation:'Test wisdom'}}});},getRemainingScreensData(){this.ok({success:true,data:{screens:{}}});},getAppSettingsPayload(){this.ok({success:true,data:{settings:initial.data.settings,profile:{},domainInsights:[]}});}};
       window.google={script:{run:mockRun}};
       </script><script>
       window.__GT_SESSION_TICKET__`));
@@ -85,7 +85,7 @@ try {
       var active={screen:screens[0],sections:[]};
       var initial={success:true,timestamp:new Date().toISOString(),data:{settings:{APP_NAME:'Growing Together',DEFAULT_THEME:'dark',COMPANION_ENABLED:'true'},viewerLabel:'Test Parent',screens,forms:[],initialScreen:active,initialScreenKey:'HOME'}};
       window.pendingGT=[];
-      var mockRun={withSuccessHandler(fn){this.ok=fn;return this;},withFailureHandler(fn){this.fail=fn;return this;},getInitialAppData(){pendingGT.push(this.ok);},refreshAppData(){pendingGT.push(this.ok);},getRemainingScreensData(){this.ok({success:true,data:{screens:{}}});},getScreenData(){pendingGT.push(this.ok);}};
+      var mockRun={withSuccessHandler(fn){this.ok=fn;return this;},withFailureHandler(fn){this.fail=fn;return this;},getInitialAppData(){pendingGT.push(this.ok);},refreshAppData(){pendingGT.push(this.ok);},getDailyVedicQuote(){this.ok({success:true,data:{dailyQuote:{reference:'Test verse',translation:'Test wisdom'}}});},getRemainingScreensData(){this.ok({success:true,data:{screens:{}}});},getScreenData(){pendingGT.push(this.ok);}};
       window.google={script:{run:mockRun}};
       </script><script>
       window.__GT_SESSION_TICKET__`));
