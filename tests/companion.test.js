@@ -75,8 +75,9 @@ function testWebShellBoundary() {
     AppConfig: {loadConfiguration_:()=>({settings:{}})},
     SpreadsheetRepository: {getSpreadsheet_:()=>({})},
     DataService: {fetchScreenPayload_:()=>({})},
-    AppUtils: {parseBoolean_:(_,fallback)=>fallback},
-    Security: {enforceAuthorization_:()=>{},issueSessionTicket_:()=>'mock-ticket'},
+    AppUtils: {parseBoolean_:(v,fallback)=>v===undefined?fallback:String(v).toLowerCase()==='true'},
+    Security: {enforceAuthorization_:()=>{},issueSessionTicket_:()=>'mock-ticket',verifySessionTicket_:t=>t==='mock-ticket'},
+    Session: {getActiveUser:()=>({getEmail:()=> 'test.parent@example.test'})},
     HtmlService: {
       XFrameOptionsMode:{DEFAULT:'default'},
       createHtmlOutput:output,
@@ -90,6 +91,13 @@ function testWebShellBoundary() {
   vm.createContext(sandbox);
   vm.runInContext(read('src/Code.gs'),sandbox);
   assert.ok(sandbox.doGet().content.includes('id="app-frame"'));
+  assert.equal(sandbox.getViewerLabel_({},'mock-ticket'),'Test Parent');
+  assert.equal(sandbox.getViewerLabel_({HIDE_PERSONAL_DATA:true},'mock-ticket'),'');
+  assert.equal(sandbox.getViewerLabel_({},'bad-ticket'),'');
+  sandbox.Session.getActiveUser=()=>({getEmail:()=>''});
+  assert.equal(sandbox.getViewerLabel_({},'mock-ticket'),'');
+  sandbox.Session.getActiveUser=()=>({getEmail:()=> 'parent123@example.test'});
+  assert.equal(sandbox.getViewerLabel_({},'mock-ticket'),'');
   assert.strictEqual(typeof sandbox.include, 'undefined', 'No public arbitrary HTML loader');
   assert.throws(()=>sandbox.include_('Security'), /Unrecognized/);
   for (const name of ['Index','Styles','Galaxy','JavaScript']) {
@@ -443,6 +451,8 @@ function testFrontendContracts() {
   assert.ok(jsHtml.includes('chart-svg-line'), 'Animated SVG chart stroke animation required');
   assert.ok(stylesHtml.includes('.domain-grid > .item-row:last-child:nth-child(odd)'), 'Adaptive odd-item grid fix required in Styles.html');
   assert.ok(indexHtml.includes('star-orb-wrap'), 'Orbital starlight loading hero required in Index.html');
+  assert.ok(indexHtml.includes('awakening-constellation') && indexHtml.includes('loading-skeleton'), 'Cinematic startup and compact subsequent loading');
+  assert.ok(jsHtml.includes('state.initialRequest++') && jsHtml.includes('loadingTimeout'), 'Stale request and timeout guards required');
   assert.ok(jsHtml.includes('chart-story-strip'), 'Inline chart-story-strip required in JavaScript.html');
   assert.ok(jsHtml.includes('ring-wrap'), 'SVG radial ring gauge required in JavaScript.html');
   assert.ok(jsHtml.includes('renderExploreAgeFocus'), 'Age-matched AI-era invitations required on EXPLORE');

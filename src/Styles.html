@@ -1894,5 +1894,43 @@
   .gt-studio-actions button {flex:1 1 140px;}
   #settings-tabs {position:sticky;top:55px;z-index:3;background:var(--surface-solid);}
   @media(max-width:420px){.gt-bg-grid{grid-template-columns:1fr;}.gt-theme-grid{gap:6px;}.gt-theme-choice{font-size:.68rem;}.gt-bg-choice{min-height:60px;}}
+  /* The Awakening: the existing canvas stays behind this lightweight scene. */
+  #loading-state.awakening {background:none;border:0;box-shadow:none;max-width:680px;overflow:visible;margin:clamp(20px,7vh,80px) auto 20px;padding:18px 12px;text-align:center;}
+  .awakening-scene {position:relative;width:min(100%,340px);height:clamp(145px,25vh,205px);margin:0 auto 14px;display:grid;place-items:center;isolation:isolate;}
+  .awakening-scene::before {content:"";position:absolute;inset:0;background:radial-gradient(ellipse,var(--gold-soft),transparent 58%);pointer-events:none;}
+  .awakening-constellation {position:absolute;inset:0;width:100%;height:100%;color:var(--text-muted);}
+  .awakening-lines {stroke-dasharray:200;stroke-dashoffset:0;animation:gt-light-connect 2.8s ease-out both;}
+  .awakening-nodes {animation:gt-star-reveal 2.6s ease-out both;}
+  @keyframes gt-light-connect {from{stroke-dashoffset:200;opacity:.2}to{stroke-dashoffset:0;opacity:1}}
+  @keyframes gt-star-reveal {from{opacity:.25}to{opacity:1}}
+  .awakening .star-orb-wrap {width:92px;height:92px;margin:0;filter:drop-shadow(0 0 20px var(--gold-soft));}
+  .awakening .star-core,.gt-lumi-flight {border-radius:50%;color:#4c3216;background:radial-gradient(circle at 34% 25%,#fff7d6,#f8d38c 42%,#b8884f 78%,#684b70);box-shadow:0 0 22px rgba(234,186,99,.40);border:1px solid #eac68c;}
+  .awakening .star-ring-outer {border-width:1px;animation-duration:9s;}
+  .awakening .star-ring-inner {border:1px solid var(--gold-border);animation-duration:13s;}
+  .awakening-kicker {font-size:.68rem;letter-spacing:.22em;font-weight:800;color:var(--gold-text);margin:4px 0 8px;}
+  .awakening .loading-title {font-size:clamp(1.65rem,4.4vw,2.55rem);line-height:1.15;color:var(--text-primary);margin-bottom:8px;}
+  .awakening .loading-sub {min-height:0;max-width:34rem;margin:0 auto;color:var(--text-muted);}
+  .awakening-thought {display:block;max-width:26rem;margin:18px auto 0;padding:10px 14px;border:0;background:transparent;color:var(--gold-text);font:italic .9rem/1.55 var(--font-display);cursor:pointer;min-height:44px;}
+  .awakening .loading-shimmer {width:100px;height:3px;margin-top:14px;}
+  .awakening #loading-retry {width:auto;margin:16px auto 0;min-height:44px;}
+  .awakening-simple .awakening-constellation,.awakening-simple .awakening-kicker {display:none;}
+  .awakening-simple .awakening-scene {height:100px;}
+  .awakening-simple .star-ring-inner,.awakening-simple .star-ring-outer {animation:none;}
+  .loading-skeleton {display:none;}
+  #loading-state[data-loading-kind="screen"],#loading-state[data-loading-kind="refresh"] {margin:10px 0;max-width:none;text-align:left;padding:16px 0;}
+  #loading-state[data-loading-kind="screen"] .awakening-scene,#loading-state[data-loading-kind="refresh"] .awakening-scene,
+  #loading-state:not([data-loading-kind="startup"]) .awakening-kicker,#loading-state:not([data-loading-kind="startup"]) .awakening-thought,
+  #loading-state:not([data-loading-kind="startup"]) .loading-shimmer {display:none;}
+  #loading-state:not([data-loading-kind="startup"]) .loading-title {font-size:1.1rem;}
+  #loading-state:not([data-loading-kind="startup"]) .loading-sub {margin:0;}
+  #loading-state:not([data-loading-kind="startup"]) .loading-skeleton {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px;}
+  .loading-skeleton i {height:112px;border-radius:14px;background:var(--surface);border:1px solid var(--border-color);position:relative;overflow:hidden;}
+  .loading-skeleton i:first-child {grid-column:1/-1;height:144px;}
+  .loading-skeleton i::after {content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent,var(--primary-soft),transparent);transform:translateX(-100%);animation:shimmerSlide 1.8s ease-in-out infinite;}
+  .gt-lumi-flight {position:fixed;z-index:45;width:42px;height:42px;display:grid;place-items:center;font-size:1.25rem;pointer-events:none;}
+  #app-frame[data-gt-ready="false"] .sidebar-footer button:disabled,#app-frame[data-gt-ready="false"] .header-actions button:disabled {opacity:.45;cursor:not-allowed;}
+  [data-gt-motion="off"] .gt-lumi-flight {display:none;}
+  @media(prefers-reduced-motion:reduce){.gt-lumi-flight{display:none!important;}}
+  @media(max-width:480px){.awakening-scene{height:155px;}.loading-skeleton i{height:90px;}}
   .hidden { display: none !important; }
 </style>

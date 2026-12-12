@@ -159,6 +159,7 @@ function getInitialAppData(sessionTicket) {
       validation: validation,
       initialScreenKey: firstScreenKey,
       initialScreen: initialScreen,
+      viewerLabel: getViewerLabel_(config.settings, sessionTicket),
       dailyQuote: dailyQuote,
       aiStatus: { configured: aiStatus.configured, enabled: aiStatus.enabled }
     });
@@ -166,6 +167,23 @@ function getInitialAppData(sessionTicket) {
     console.error('getInitialAppData failed: ' + err.message);
     return AppUtils.buildErrorPayload_(err.message || 'Failed to initialize app configuration.');
   }
+}
+
+/**
+ * A display hint from the active Google account, never the effective owner.
+ * Do not send a full email, assume a person's real name, or persist identity.
+ * Missing/ambiguous identity, privacy mode or invalid tickets => generic greeting.
+ */
+function getViewerLabel_(settings, sessionTicket) {
+  try {
+    if (AppUtils.parseBoolean_(settings && settings.HIDE_PERSONAL_DATA, false)) return '';
+    if (!sessionTicket || !Security.verifySessionTicket_(sessionTicket) || typeof Session === 'undefined') return '';
+    var email = String(Session.getActiveUser().getEmail() || '').trim();
+    var match = /^([A-Za-z][A-Za-z._-]{0,31})@[^@\s]+$/.exec(email);
+    if (!match) return '';
+    var alias = match[1].replace(/[._-]+/g, ' ').trim();
+    return alias.replace(/\b[a-z]/g, function(ch){return ch.toUpperCase();});
+  } catch (err) { return ''; }
 }
 
 /**

@@ -50,6 +50,9 @@
       welcomeIndex: 0,
       loadingTimer: null,
       loadingIndex: 0,
+      loadingTimeout: null, loadingSlowTimer: null, loadingKind: 'startup',
+      initialRequest: 0, hasInitialized: false, arrivalPlayed: false, arrivalAnimation: null,
+      viewerLabel: '',
       companionTab: 'story',
       advisorBrief: null,
       advisorHistory: [],
@@ -66,11 +69,12 @@
       selectedDomainEdit: 'FINANCIAL'
     };
 
-    var LOADING_MESSAGES = [
-      'Gathering your family\'s journey with quiet care...',
-      'Take a calm breath. Good milestones grow steadily...',
-      'Connecting memories, health notes, and possibilities...',
-      'Syncing cleanly with your private family workbook...'
+    var AWAKENING_THOUGHTS = [
+      'Every little moment belongs to a bigger story.',
+      'Childhood is made of ordinary days, held with love.',
+      'Small moments become lifelong memories.',
+      'Growing together means making room for wonder.',
+      'There is no race. Today is enough.'
     ];
 
     var ICON_EMOJIS = {
@@ -171,7 +175,7 @@
     var SKY_CONTROLLER = null;
 
     function experienceDefaults() {
-      return { palette: '', background: 'galaxy', intensity: 65, speed: 25, followTime: false, particles: true };
+      return { palette: '', background: 'galaxy', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true };
     }
     function normalizeExperience(raw) {
       var d = experienceDefaults(); raw = raw && typeof raw === 'object' ? raw : {};
@@ -179,6 +183,7 @@
       if (APPEARANCE_BACKGROUNDS.some(function(t){return t[0] === raw.background;})) d.background = raw.background;
       ['intensity','speed'].forEach(function(k){if (typeof raw[k] === 'number' && isFinite(raw[k])) d[k] = Math.max(0,Math.min(100,Math.round(raw[k])));});
       d.followTime = raw.followTime === true; d.particles = raw.particles !== false;
+      ['cinematic','personalized','thoughts','lumiArrival'].forEach(function(k){d[k]=raw[k]!==false;});
       return d;
     }
     function applyExperience() {
@@ -209,6 +214,9 @@
       writeStorage(STORAGE_KEYS.EXPERIENCE,state.appearance);
       applyExperience();
       updateSkyButton();
+      updateGreeting();
+      syncLoadingAppearance();
+      if (key === 'lumiArrival' && !state.appearance.lumiArrival) cancelLumiArrival();
       // Do not replace the settings DOM during a slider drag; update its label only.
       if (key === 'intensity' || key === 'speed') {
         var out = document.getElementById('gt-value-'+key);
@@ -232,7 +240,9 @@
         return { theme: state.theme, enabled: state.ambientSkyEnabled,
           profile: state.galaxyProfile, pointer: state.galaxyPointer, meteors: state.galaxyMeteors,
           background: state.resolvedBackground || 'galaxy', intensity: (state.appearance || experienceDefaults()).intensity,
-          speed: (state.appearance || experienceDefaults()).speed, particles: (state.appearance || experienceDefaults()).particles };
+          speed: state.loadingKind==='startup' && (state.appearance || experienceDefaults()).cinematic && state.resolvedBackground==='galaxy' && (state.appearance || experienceDefaults()).speed>0
+            ? Math.min(100,(state.appearance || experienceDefaults()).speed*2.2) : (state.appearance || experienceDefaults()).speed,
+          particles: (state.appearance || experienceDefaults()).particles };
       });
     }
 
@@ -244,7 +254,7 @@
       state.ambientSkyEnabled = String(state.settings.AMBIENT_SKY_ENABLED || 'true').toLowerCase() !== 'false';
       state.galaxyProfile = 'balanced'; state.galaxyPointer = true; state.galaxyMeteors = true;
       state.appearance = experienceDefaults();
-      applyExperience(); updateSkyButton();
+      applyExperience(); updateSkyButton(); updateGreeting(); syncLoadingAppearance();
       if (SKY_CONTROLLER) SKY_CONTROLLER.sync();
       renderSettingsTab('app');
     }
@@ -285,12 +295,7 @@
         if (af) af.classList.add('sidebar-collapsed');
       }
       initLivingSkyCanvas();
-      startLoadingMessages();
-
-      google.script.run
-        .withSuccessHandler(onInitialData)
-        .withFailureHandler(onError)
-        .getInitialAppData(SESSION_TICKET);
+      requestInitialData(false);
     }
 
     function onInitialData(res) {
@@ -303,7 +308,16 @@
       }
 
       var data = res.data;
+      if (!data || !Array.isArray(data.screens) || !data.screens.length) {
+        onError('No enabled screens are configured.'); return;
+      }
+      var origin = null;
+      if (!state.arrivalPlayed && state.loadingKind==='startup' && canPlayArrival()) {
+        var orb=document.getElementById('awakening-orb');
+        if(orb && orb.getBoundingClientRect().width) origin=orb.getBoundingClientRect();
+      }
       state.settings = data.settings || {};
+      state.viewerLabel = typeof data.viewerLabel==='string' && /^[A-Za-z][A-Za-z ._-]{0,31}$/.test(data.viewerLabel) ? data.viewerLabel : '';
       state.screens = data.screens || [];
       state.forms = data.forms || [];
       state.dailyQuote = data.dailyQuote || null;
@@ -322,6 +336,8 @@
       applyExperience();
       updatePrivacyButton();
       updateSkyButton();
+      state.hasInitialized = true;
+      syncReadyControls();
       syncCompanionDock();
       detectComebackDays();
 
@@ -366,10 +382,13 @@
         state.screenCache[data.initialScreenKey] = data.initialScreen;
         setLoading(false);
         navigate(data.initialScreenKey);
+        state.arrivalPlayed=true;
+        if(origin) playLumiArrival(origin);
         if (!data.allScreens) {
           prefetchRemainingScreens(data.initialScreenKey);
         }
       } else if (state.screens.length > 0) {
+        state.arrivalPlayed=true;
         navigate(state.screens[0].key);
       }
     }
@@ -472,7 +491,7 @@
 
     function syncCompanionDock() {
       var dock = document.getElementById('floating-lumi-dock');
-      if (dock) dock.classList.toggle('hidden', String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() === 'false');
+      if (dock) dock.classList.toggle('hidden', !state.hasInitialized || String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() === 'false');
     }
 
     function updateSkyButton() {
@@ -488,6 +507,8 @@
       writeStorage(STORAGE_KEYS.SKY_MOTION, state.ambientSkyEnabled);
       updateSkyButton();
       if (SKY_CONTROLLER) SKY_CONTROLLER.sync();
+      syncLoadingAppearance();
+      if (!state.ambientSkyEnabled) cancelLumiArrival();
       if (!document.getElementById('settings-backdrop').classList.contains('hidden') && (state.settingsTab === 'app' || state.settingsTab === 'universe')) {
         var motionBtn = document.getElementById('device-motion-btn');
         if (motionBtn) { motionBtn.textContent = state.ambientSkyEnabled ? 'Pause live motion' : 'Resume live motion'; motionBtn.setAttribute('aria-pressed', String(state.ambientSkyEnabled)); }
@@ -513,6 +534,7 @@
     }
 
     function togglePrivacy() {
+      if (!state.hasInitialized) return;
       var enforced = String(state.settings.HIDE_PERSONAL_DATA || '').toLowerCase() === 'true';
       if (enforced) {
         state.privacyMode = true;
@@ -574,6 +596,7 @@
     }
 
     function navigate(screenKey) {
+      if (!state.hasInitialized) return;
       var request = ++state.navigationRequest;
       var epoch = state.cacheEpoch;
       state.activeScreen = screenKey;
@@ -601,7 +624,7 @@
         return;
       }
 
-      setLoading(true);
+      setLoading(true,'screen');
       google.script.run
         .withSuccessHandler(function(res) {
           if (epoch !== state.cacheEpoch) return;
@@ -708,6 +731,16 @@
       if (hr < 12) return '🌅 Good Morning';
       if (hr < 17) return '☀️ Good Afternoon';
       return '🌙 Good Evening';
+    }
+
+    function getPersonalGreeting() {
+      var p=state.appearance||experienceDefaults();
+      var base=getTimeGreeting();
+      return p.personalized && !state.privacyMode && state.viewerLabel ? base+', '+state.viewerLabel : base;
+    }
+    function updateGreeting() {
+      var el=document.getElementById('family-greeting');
+      if(el)el.textContent=getPersonalGreeting();
     }
 
     function getStageLabel(totalMonths) {
@@ -1426,12 +1459,12 @@
       var hidePersonal = state.privacyMode || Boolean(child.hidden);
       var togetherText = hidePersonal ? 'Age & DOB hidden' : (child.togetherText || 'Growing together every day');
       var stageLabel = hidePersonal ? '🔒 Privacy Mode' : getStageLabel(child.totalMonths);
-      var greeting = getTimeGreeting();
+      var greeting = getPersonalGreeting();
       var pillIcon = hidePersonal ? '🔒 ' : '💛 ';
 
       var heroCardHtml = '<div class="hero-card">' +
         '<div class="hero-top"><div>' +
-          '<h2 class="hero-greeting">' + greeting + '</h2>' +
+          '<h2 id="family-greeting" class="hero-greeting">' + escapeHtml(greeting) + '</h2>' +
           '<div id="live-datetime" class="hero-datetime"></div>' +
         '</div>' +
         '<span class="hero-age">' + escapeHtml(stageLabel) + '</span></div>' +
@@ -1566,6 +1599,7 @@
     }
 
     function openCompanion(tabKey) {
+      if (!state.hasInitialized) return;
       if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() === 'false') { showToast('info', 'Lumi is off', 'Enable the companion in Settings to use it.'); return; }
       state.companionTab = tabKey || 'story';
       document.getElementById('companion-backdrop').classList.remove('hidden');
@@ -1580,6 +1614,7 @@
     // Dynamic App Settings Studio (Live Sync with APP CONFIG, Child Plan & AI)
     // ========================================================================
     function openSettings(tabKey) {
+      if (!state.hasInitialized) return;
       state.settingsTab = tabKey || 'app';
       document.getElementById('settings-backdrop').classList.remove('hidden');
       var body = document.getElementById('settings-body');
@@ -1676,7 +1711,13 @@
         toggle('Live particles',p.particles,'App.setExperience(\'particles\',this.checked)')+
         toggle('Mouse-responsive depth',state.galaxyPointer,'App.setGalaxyPreference(\'pointer\',this.checked)')+
         toggle('Shooting stars',state.galaxyMeteors,'App.setGalaxyPreference(\'meteors\',this.checked)')+
-        '<p class="item-sub">Motion pauses when the tab is hidden or the system requests reduced motion. Silent Universe never runs a canvas loop.</p></div>';
+        '<p class="item-sub">Motion pauses when the tab is hidden or the system requests reduced motion. Silent Universe never runs a canvas loop.</p></div>'+
+        '<div class="card gt-studio"><div class="card-title">The Awakening</div><p class="item-sub">An optional welcome on first opening only. Your dashboard always appears as soon as data is ready.</p>'+
+        toggle('Cinematic welcome',p.cinematic,'App.setExperience(\'cinematic\',this.checked)')+
+        toggle('Personalized account greeting',p.personalized,'App.setExperience(\'personalized\',this.checked)')+
+        toggle('Daily welcome thoughts',p.thoughts,'App.setExperience(\'thoughts\',this.checked)')+
+        toggle('Lumi arrival animation',p.lumiArrival,'App.setExperience(\'lumiArrival\',this.checked)')+
+        '<p class="item-sub">Your Google account label is only used if available from the signed-in session. Privacy mode hides it. No sound or forced introduction.</p></div>';
     }
 
     function renderSettingsAppView(sp) {
@@ -2827,6 +2868,7 @@
     }
 
     function openQuickAdd() {
+      if (!state.hasInitialized) return;
       var modal = document.getElementById('modal-backdrop');
       var body = document.getElementById('modal-body');
       document.getElementById('modal-title').textContent = '✦ Quick Add';
@@ -3048,50 +3090,117 @@
       }
     }
 
-    function refresh() {
-      var refreshBtn = document.getElementById('btn-refresh');
-      if (refreshBtn) refreshBtn.classList.add('is-spinning');
-      invalidateScreenCache();
-      state.settingsPayload = null;
-      setLoading(true);
-      google.script.run
-        .withSuccessHandler(onInitialData)
-        .withFailureHandler(onError)
-        .refreshAppData(SESSION_TICKET);
+    // The loading experience follows the actual RPC lifecycle. No artificial
+    // percentages, minimum display duration, or second animation engine.
+    function syncReadyControls() {
+      var frame=document.getElementById('app-frame');
+      if(frame)frame.setAttribute('data-gt-ready',String(state.hasInitialized));
+      ['btn-settings','btn-privacy'].forEach(function(id){var el=document.getElementById(id);if(el)el.disabled=!state.hasInitialized;});
     }
 
+    function requestInitialData(isRefresh) {
+      var request=++state.initialRequest;
+      invalidateScreenCache();
+      state.settingsPayload=null;
+      var refreshBtn=document.getElementById('btn-refresh');
+      if(refreshBtn)refreshBtn.classList.add('is-spinning');
+      setLoading(true,state.hasInitialized?'refresh':'startup');
+      function success(res){
+        if(request!==state.initialRequest)return;
+        try {onInitialData(res);} catch(err){onError(err);}
+      }
+      function failure(err){if(request===state.initialRequest)onError(err);}
+      try {
+        var runner=google.script.run.withSuccessHandler(success).withFailureHandler(failure);
+        if(isRefresh)runner.refreshAppData(SESSION_TICKET);else runner.getInitialAppData(SESSION_TICKET);
+      } catch(err){failure(err);}
+    }
+
+    function refresh() { requestInitialData(true); }
+
+    function syncLoadingAppearance() {
+      var el=document.getElementById('loading-state');
+      if(!el)return;
+      var p=state.appearance||experienceDefaults();
+      el.classList.toggle('awakening-simple',!p.cinematic);
+      var thought=document.getElementById('awakening-thought');
+      if(thought)thought.classList.toggle('hidden',!p.thoughts || state.loadingKind!=='startup');
+    }
+    function nextAwakeningThought() {
+      state.loadingIndex=(state.loadingIndex+1)%AWAKENING_THOUGHTS.length;
+      var el=document.getElementById('awakening-thought');
+      if(el)el.textContent=AWAKENING_THOUGHTS[state.loadingIndex];
+    }
     function startLoadingMessages() {
       stopLoadingMessages();
-      var msgEl = document.getElementById('loading-message');
-      if (!msgEl) return;
-      state.loadingIndex = 0;
-      msgEl.textContent = LOADING_MESSAGES[0];
-      state.loadingTimer = setInterval(function() {
-        var el = document.getElementById('loading-message');
-        if (!el) return;
-        el.classList.add('is-fading');
-        setTimeout(function() {
-          var current = document.getElementById('loading-message');
-          if (!current) return;
-          state.loadingIndex = (state.loadingIndex + 1) % LOADING_MESSAGES.length;
-          current.textContent = LOADING_MESSAGES[state.loadingIndex];
-          current.classList.remove('is-fading');
-        }, 280);
-      }, 2600);
+      var msg=document.getElementById('loading-message'),title=document.getElementById('loading-title');
+      var retry=document.getElementById('loading-retry');
+      var startup=state.loadingKind==='startup';
+      if(title)title.textContent=startup?'Welcome home.':state.loadingKind==='refresh'?'Refreshing your family records…':'Opening your next chapter…';
+      if(msg)msg.textContent=startup?'Connecting to your family records…':'Loading the latest records…';
+      if(retry)retry.classList.add('hidden');
+      var date=new Date(), day=Math.floor(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000);
+      state.loadingIndex=Math.abs(day)%AWAKENING_THOUGHTS.length;
+      var thought=document.getElementById('awakening-thought');
+      if(thought)thought.textContent=AWAKENING_THOUGHTS[state.loadingIndex];
+      syncLoadingAppearance();
+      state.loadingSlowTimer=setTimeout(function(){
+        if(msg)msg.textContent='Still connecting. You can retry if the connection is taking too long.';
+        if(retry)retry.classList.remove('hidden');
+      },12000);
+      state.loadingTimeout=setTimeout(function(){
+        state.initialRequest++;state.navigationRequest++;
+        onError('The connection timed out. Please retry.');
+      },35000);
     }
-
     function stopLoadingMessages() {
-      if (state.loadingTimer) { clearInterval(state.loadingTimer); state.loadingTimer = null; }
+      ['loadingTimer','loadingSlowTimer','loadingTimeout'].forEach(function(k){if(state[k]!==null){clearTimeout(state[k]);state[k]=null;}});
     }
-
-    function setLoading(isLoading) {
-      document.getElementById('loading-state').classList.toggle('hidden', !isLoading);
-      if (isLoading) {
+    function setLoading(isLoading,kind) {
+      var el=document.getElementById('loading-state');
+      el.classList.toggle('hidden',!isLoading);
+      if(isLoading){
+        cancelLumiArrival();
+        state.loadingKind=kind||'screen';
+        el.setAttribute('data-loading-kind',state.loadingKind);
         document.getElementById('screen-container').classList.add('hidden');
+        document.getElementById('error-state').classList.add('hidden');
         startLoadingMessages();
       } else {
-        stopLoadingMessages();
+        state.loadingKind='';stopLoadingMessages();
       }
+      document.getElementById('content-container').setAttribute('aria-busy',String(isLoading));
+      if(SKY_CONTROLLER)SKY_CONTROLLER.sync();
+    }
+
+    function canPlayArrival() {
+      var p=state.appearance||experienceDefaults();
+      return p.cinematic && p.lumiArrival && state.ambientSkyEnabled && !prefersReducedMotion() && document.visibilityState!=='hidden';
+    }
+    function cancelLumiArrival() {
+      if(state.arrivalAnimation){state.arrivalAnimation.cancel();state.arrivalAnimation=null;}
+      var old=document.getElementById('gt-lumi-flight');if(old)old.remove();
+    }
+    function playLumiArrival(origin) {
+      if(!canPlayArrival())return;
+      var dock=document.getElementById('floating-lumi-dock');
+      if(!dock||dock.classList.contains('hidden')||typeof Element.prototype.animate!=='function')return;
+      var target=dock.querySelector('.lumi-orb-dot').getBoundingClientRect();
+      if(!target.width)return;
+      cancelLumiArrival();
+      var orb=document.createElement('span');orb.id='gt-lumi-flight';orb.className='gt-lumi-flight';
+      orb.setAttribute('aria-hidden','true');orb.textContent='✦';
+      var size=42,x=origin.left+(origin.width-size)/2,y=origin.top+(origin.height-size)/2;
+      var dx=target.left+target.width/2-(x+size/2),dy=target.top+target.height/2-(y+size/2);
+      orb.style.left=x+'px';orb.style.top=y+'px';document.body.appendChild(orb);
+      var animation=orb.animate([
+        {transform:'translate(0,0) scale(1.3)',opacity:1,offset:0},
+        {transform:'translate('+dx*.48+'px,'+(dy*.35-35)+'px) scale(.9)',opacity:.9,offset:.55},
+        {transform:'translate('+dx+'px,'+dy+'px) scale(.4)',opacity:0,offset:1}
+      ],{duration:850,easing:'cubic-bezier(.22,.61,.36,1)'});
+      state.arrivalAnimation=animation;
+      function done(){orb.remove();if(state.arrivalAnimation===animation)state.arrivalAnimation=null;}
+      animation.onfinish=done;animation.oncancel=done;
     }
 
     function updateRefreshTime(isoStr) {
@@ -3111,7 +3220,10 @@
       var refreshBtn = document.getElementById('btn-refresh');
       if (refreshBtn) refreshBtn.classList.remove('is-spinning');
       setLoading(false);
-      document.getElementById('error-msg').textContent = (err && err.message) ? err.message : String(err || 'Unknown error.');
+      var reason=String(err&&err.message||err||'');
+      document.getElementById('error-msg').textContent = /session expired/i.test(reason) ? 'Your session has expired. Reopen the web app from its original link.' : /timed out/i.test(reason) ? 'The connection took too long. Retry when ready.' : /no enabled screens/i.test(reason) ? 'No screens are enabled. Check APP CONFIG.' : 'We could not load your records. Retry the connection or check Apps Script Executions.';
+      var sync=document.getElementById('last-refresh');if(sync)sync.textContent='Not synced';
+      syncReadyControls();
       document.getElementById('error-state').classList.remove('hidden');
     }
 
@@ -3128,6 +3240,7 @@
       init: init,
       navigate: navigate,
       refresh: refresh,
+      nextAwakeningThought: nextAwakeningThought,
       nextVedicQuote: nextVedicQuote,
       toggleSection: toggleSection,
       selectChartPoint: selectChartPoint,

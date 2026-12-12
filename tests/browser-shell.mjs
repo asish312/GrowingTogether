@@ -18,12 +18,16 @@ try {
     await page.setContent(html.replace('<script>\n      window.__GT_SESSION_TICKET__',`<script>
       var screens=['HOME','CARE','EXPLORE','FUTURE','JOURNAL','ROADMAP'].map(key=>({key,displayName:key,layoutType:'LIST'}));
       var active={screen:screens[0],sections:[]};
-      var initial={success:true,timestamp:new Date().toISOString(),data:{settings:{APP_NAME:'Growing Together',DEFAULT_THEME:'dark',COMPANION_ENABLED:'true'},screens,forms:[{screenKey:'HOME',formKey:'TEST',title:'Test'}],initialScreen:active,initialScreenKey:'HOME'}};
+      var initial={success:true,timestamp:new Date().toISOString(),data:{settings:{APP_NAME:'Growing Together',DEFAULT_THEME:'dark',COMPANION_ENABLED:'true'},viewerLabel:'Test Parent',screens,forms:[{screenKey:'HOME',formKey:'TEST',title:'Test'}],initialScreen:active,initialScreenKey:'HOME'}};
       var mockRun={withSuccessHandler(fn){this.ok=fn;return this;},withFailureHandler(){return this;},getInitialAppData(){this.ok(initial);},getRemainingScreensData(){this.ok({success:true,data:{screens:{}}});},getAppSettingsPayload(){this.ok({success:true,data:{settings:initial.data.settings,profile:{},domainInsights:[]}});}};
       window.google={script:{run:mockRun}};
       </script><script>
       window.__GT_SESSION_TICKET__`));
     await page.locator('#screen-container').waitFor({state:'visible',timeout:10000});
+    assert.equal(await page.locator('#app-frame').getAttribute('data-gt-ready'),'true');
+    assert.ok((await page.locator('#family-greeting').textContent()).includes('Test Parent'));
+    assert.equal(await page.locator('#loading-state').isVisible(),false);
+    assert.equal(await page.locator('#gt-lumi-flight').count(),0,'Reduced motion suppresses Lumi flight');
     const dimensions = await page.evaluate(()=>({
       scroll:document.documentElement.scrollWidth, client:document.documentElement.clientWidth,
       nav:getComputedStyle(document.getElementById('bottom-nav')).display,
@@ -42,6 +46,11 @@ try {
     await page.getByRole('button',{name:'Living Universe',exact:true}).click();
     await page.locator('[data-gt-kind="background"][data-gt-choice="fireflies"]').click();
     assert.equal(await page.locator('html').getAttribute('data-gt-background'),'fireflies');
+    await page.getByLabel('Personalized account greeting').uncheck();
+    assert.ok(!(await page.locator('#family-greeting').textContent()).includes('Test Parent'));
+    await page.getByLabel('Cinematic welcome').uncheck();
+    await page.getByLabel('Daily welcome thoughts').uncheck();
+    await page.getByLabel('Lumi arrival animation').uncheck();
     await page.locator('#galaxy-profile').selectOption('immersive');
     await page.locator('#device-motion-btn').click();
     assert.equal(await page.locator('html').getAttribute('data-gt-motion'),'off');
