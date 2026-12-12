@@ -51,6 +51,7 @@
       loadingTimer: null,
       loadingIndex: 0,
       typingTimer: null, typingGeneration: 0,
+      narrativeWriters: {}, greetingPlayed: false, lumiIntroPlayed: false,
       loadingTimeout: null, loadingSlowTimer: null, loadingKind: 'startup',
       initialRequest: 0, hasInitialized: false, arrivalPlayed: false, arrivalAnimation: null,
       viewerLabel: '',
@@ -218,6 +219,7 @@
       updateSkyButton();
       updateGreeting();
       syncLoadingAppearance();
+      if(!canTypeNarrative())finishNarrativeWriters();
       if ((key === 'lumiArrival' || key === 'cinematic') && !canPlayArrival()) cancelLumiArrival();
       // Do not replace the settings DOM during a slider drag; update its label only.
       if (key === 'intensity' || key === 'speed') {
@@ -256,6 +258,7 @@
       state.ambientSkyEnabled = String(state.settings.AMBIENT_SKY_ENABLED || 'true').toLowerCase() !== 'false';
       state.galaxyProfile = 'balanced'; state.galaxyPointer = true; state.galaxyMeteors = true;
       state.appearance = experienceDefaults();
+      finishNarrativeWriters();
       applyExperience(); updateSkyButton(); updateGreeting(); syncLoadingAppearance();
       if (SKY_CONTROLLER) SKY_CONTROLLER.sync();
       renderSettingsTab('app');
@@ -297,8 +300,8 @@
         if (af) af.classList.add('sidebar-collapsed');
       }
       initLivingSkyCanvas();
-      if(window.matchMedia){var reduced=window.matchMedia('(prefers-reduced-motion: reduce)');if(reduced.addEventListener)reduced.addEventListener('change',function(){updateSkyButton();if(reduced.matches){cancelLumiArrival();stopAwakeningTyping(true);}});}
-      document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){cancelLumiArrival();stopAwakeningTyping(true);}});
+      if(window.matchMedia){var reduced=window.matchMedia('(prefers-reduced-motion: reduce)');if(reduced.addEventListener)reduced.addEventListener('change',function(){updateSkyButton();if(reduced.matches){cancelLumiArrival();stopAwakeningTyping(true);finishNarrativeWriters();}});}
+      document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){cancelLumiArrival();stopAwakeningTyping(true);finishNarrativeWriters();}});
       requestInitialData(false);
     }
 
@@ -513,7 +516,7 @@
       updateSkyButton();
       if (SKY_CONTROLLER) SKY_CONTROLLER.sync();
       syncLoadingAppearance();
-      if (!state.ambientSkyEnabled) cancelLumiArrival();
+      if (!state.ambientSkyEnabled) {cancelLumiArrival();finishNarrativeWriters();}
       if (!document.getElementById('settings-backdrop').classList.contains('hidden') && (state.settingsTab === 'app' || state.settingsTab === 'universe')) {
         var motionBtn = document.getElementById('device-motion-btn');
         if (motionBtn) { motionBtn.textContent = state.ambientSkyEnabled ? 'Pause live motion' : 'Resume live motion'; motionBtn.setAttribute('aria-pressed', String(state.ambientSkyEnabled)); }
@@ -657,7 +660,7 @@
       document.getElementById('error-state').classList.add('hidden');
 
       if (state.clockTimer) { clearInterval(state.clockTimer); state.clockTimer = null; }
-      if (state.welcomeTimer) { clearInterval(state.welcomeTimer); state.welcomeTimer = null; }
+      stopHomeNarration();
 
       state.chartRegistry = {};
 
@@ -713,7 +716,7 @@
 
       if (screen.layoutType === 'DASHBOARD' || screenKeyUpper === 'HOME') {
         startLiveClock();
-        startWelcomeRotator();
+        startHomeNarration(animateEntrance);
       }
     }
 
@@ -744,8 +747,10 @@
       return p.personalized && !state.privacyMode && state.viewerLabel ? base+', '+state.viewerLabel : base;
     }
     function updateGreeting() {
-      var el=document.getElementById('family-greeting');
-      if(el)el.textContent=getPersonalGreeting();
+      if(document.getElementById('family-greeting')){
+        finishNarrativeWriter('greeting');
+        setNarrativeText('family-greeting',getPersonalGreeting());
+      }
     }
 
     function getStageLabel(totalMonths) {
@@ -792,31 +797,103 @@
       return DEFAULT_WELCOME_MESSAGES.slice();
     }
 
-    function startWelcomeRotator() {
-      var textEl = document.getElementById('welcome-rotator-text');
-      if (!textEl) return;
-      var messages = getWelcomeMessages();
-      state.welcomeIndex = state.welcomeIndex % messages.length;
-      textEl.textContent = messages[state.welcomeIndex];
-
-      if (messages.length <= 1) return;
-      state.welcomeTimer = setInterval(function() {
-        cycleWelcomeMessage();
-      }, 5000);
+    // Shared narrative writer. Only decorative, short text is animated.
+    // No typing for clinical/financial values, user records, AI answers or alerts.
+    function narrativeMarkup(text) {
+      return '<span class="gt-type-slot" aria-hidden="true" data-full="'+escapeHtml(text)+'"><span class="gt-type-text">'+escapeHtml(text)+'</span></span>';
     }
-
+    function canTypeNarrative() {
+      var p=state.appearance||experienceDefaults();
+      return p.typewriter && state.ambientSkyEnabled && !prefersReducedMotion() &&
+        document.visibilityState!=='hidden' && state.resolvedBackground!=='silent';
+    }
+    function setNarrativeText(id,text,initial) {
+      var el=document.getElementById(id);
+      if(!el)return null;
+      var slot=el.querySelector('.gt-type-slot'),visual=slot&&slot.querySelector('.gt-type-text');
+      if(!visual){el.textContent=text;return null;}
+      slot.setAttribute('data-full',text);
+      // The full text is available immediately to screen readers.
+      el.setAttribute('aria-label',text);
+      if(id==='welcome-rotator-text'){
+        var button=document.getElementById('welcome-rotator');
+        if(button)button.setAttribute('aria-label',text+' — next thought');
+      }
+      visual.textContent=initial===undefined?text:initial;
+      visual.classList.remove('gt-typing');
+      return visual;
+    }
+    function finishNarrativeWriter(key) {
+      var writer=state.narrativeWriters[key];
+      if(!writer)return;
+      if(writer.timer!==null)clearTimeout(writer.timer);
+      writer.visual.classList.remove('gt-typing');
+      writer.visual.textContent=writer.text;
+      delete state.narrativeWriters[key];
+    }
+    function finishNarrativeWriters() {
+      Object.keys(state.narrativeWriters).forEach(finishNarrativeWriter);
+    }
+    function writeNarrative(key,id,text,done) {
+      finishNarrativeWriter(key);
+      text=String(text||'');
+      var chars=Array.from(text);
+      // Long configured text stays immediately readable; avoid lengthy reveals.
+      if(!canTypeNarrative() || !chars.length || chars.length>120){
+        setNarrativeText(id,text);if(done)done();return;
+      }
+      var visual=setNarrativeText(id,text,'');
+      if(!visual){if(done)done();return;}
+      var writer={visual:visual,text:text,timer:null};
+      state.narrativeWriters[key]=writer;
+      var pace=(state.appearance||experienceDefaults()).typingSpeed==='slow'?65:38;
+      var pos=0;
+      visual.classList.add('gt-typing');
+      function tick(){
+        if(state.narrativeWriters[key]!==writer)return;
+        if(!visual.isConnected || !canTypeNarrative()){finishNarrativeWriter(key);return;}
+        pos++;
+        visual.textContent=chars.slice(0,pos).join('');
+        if(pos>=chars.length){
+          finishNarrativeWriter(key);if(done)done();return;
+        }
+        writer.timer=setTimeout(tick,pace+(/[.,;!?]/.test(chars[pos-1])?160:0));
+      }
+      writer.timer=setTimeout(tick,pace);
+    }
+    function stopHomeNarration() {
+      if(state.welcomeTimer!==null){clearTimeout(state.welcomeTimer);state.welcomeTimer=null;}
+      finishNarrativeWriter('greeting');finishNarrativeWriter('thought');
+    }
+    function scheduleWelcomeNext() {
+      if(state.welcomeTimer!==null)clearTimeout(state.welcomeTimer);
+      state.welcomeTimer=null;
+      if(getWelcomeMessages().length<2 || !document.getElementById('welcome-rotator-text'))return;
+      // No perpetual rotation when motion is disabled. Manual tap still works.
+      if(!canTypeNarrative())return;
+      state.welcomeTimer=setTimeout(function(){
+        state.welcomeTimer=null;
+        if(canTypeNarrative())cycleWelcomeMessage();
+      },5500);
+    }
+    function startHomeNarration(animateEntrance) {
+      var messages=getWelcomeMessages();
+      state.welcomeIndex=state.welcomeIndex%messages.length;
+      setNarrativeText('welcome-rotator-text',messages[state.welcomeIndex]);
+      var first=!state.greetingPlayed&&animateEntrance;
+      state.greetingPlayed=true;
+      if(first){
+        writeNarrative('greeting','family-greeting',getPersonalGreeting(),scheduleWelcomeNext);
+      }else{
+        setNarrativeText('family-greeting',getPersonalGreeting());scheduleWelcomeNext();
+      }
+    }
     function cycleWelcomeMessage() {
-      var textEl = document.getElementById('welcome-rotator-text');
-      if (!textEl) return;
-      var messages = getWelcomeMessages();
-      textEl.classList.add('is-fading');
-      setTimeout(function() {
-        var currentEl = document.getElementById('welcome-rotator-text');
-        if (!currentEl) return;
-        state.welcomeIndex = (state.welcomeIndex + 1) % messages.length;
-        currentEl.textContent = messages[state.welcomeIndex];
-        currentEl.classList.remove('is-fading');
-      }, 360);
+      if(!document.getElementById('welcome-rotator-text'))return;
+      if(state.welcomeTimer!==null){clearTimeout(state.welcomeTimer);state.welcomeTimer=null;}
+      var messages=getWelcomeMessages();
+      state.welcomeIndex=(state.welcomeIndex+1)%messages.length;
+      writeNarrative('thought','welcome-rotator-text',messages[state.welcomeIndex],scheduleWelcomeNext);
     }
 
     // ========================================================================
@@ -1469,15 +1546,15 @@
 
       var heroCardHtml = '<div class="hero-card">' +
         '<div class="hero-top"><div>' +
-          '<h2 id="family-greeting" class="hero-greeting">' + escapeHtml(greeting) + '</h2>' +
+          '<h2 id="family-greeting" class="hero-greeting">' + narrativeMarkup(greeting) + '</h2>' +
           '<div id="live-datetime" class="hero-datetime"></div>' +
         '</div>' +
         '<span class="hero-age">' + escapeHtml(stageLabel) + '</span></div>' +
         '<div class="hero-together-pill">' + pillIcon + escapeHtml(togetherText) + '</div>' +
-        '<div id="welcome-rotator" class="hero-welcome-rotator" onclick="App.cycleWelcomeMessage()" title="Tap for next thought">' +
-          '<span id="welcome-rotator-text" class="hero-welcome-text"></span>' +
-          '<span style="font-size:0.72rem;opacity:0.75;white-space:nowrap;">Tap ↻</span>' +
-        '</div>' +
+        '<button type="button" id="welcome-rotator" class="hero-welcome-rotator" onclick="App.cycleWelcomeMessage()" title="Tap for next thought">' +
+          '<span id="welcome-rotator-text" class="hero-welcome-text">' + narrativeMarkup('') + '</span>' +
+          '<span aria-hidden="true" style="font-size:0.72rem;opacity:0.75;white-space:nowrap;">Tap ↻</span>' +
+        '</button>' +
       '</div>';
 
       var constellationHtml = payload.journeyConstellation
@@ -1612,6 +1689,7 @@
     }
 
     function closeCompanion() {
+      finishNarrativeWriter('lumi');
       document.getElementById('companion-backdrop').classList.add('hidden');
     }
 
@@ -1719,12 +1797,12 @@
         '<p class="item-sub">Motion pauses when the tab is hidden or the system requests reduced motion. Silent Universe never runs a canvas loop.</p></div>'+
         '<div class="card gt-studio"><div class="card-title">The Awakening</div><p class="item-sub">An optional welcome on first opening only. Your dashboard always appears as soon as data is ready.</p>'+
         toggle('Cinematic welcome',p.cinematic,'App.setExperience(\'cinematic\',this.checked)')+
-        toggle('Slow typewriter welcome',p.typewriter,'App.setExperience(\'typewriter\',this.checked)')+
+        toggle('Slow typewriter text',p.typewriter,'App.setExperience(\'typewriter\',this.checked)')+
         '<div class="form-group"><label class="form-label" for="gt-typing-speed">Writing pace</label><select id="gt-typing-speed" class="form-control" onchange="App.setExperience(\'typingSpeed\',this.value)"><option value="slow"'+(p.typingSpeed==='slow'?' selected':'')+'>Slow &amp; cinematic</option><option value="gentle"'+(p.typingSpeed==='gentle'?' selected':'')+'>Gentle &amp; quicker</option></select></div>'+
         toggle('Personalized account greeting',p.personalized,'App.setExperience(\'personalized\',this.checked)')+
         toggle('Daily welcome thoughts',p.thoughts,'App.setExperience(\'thoughts\',this.checked)')+
         toggle('Lumi arrival animation',p.lumiArrival,'App.setExperience(\'lumiArrival\',this.checked)')+
-        '<p class="item-sub">Your Google account label is only used if available from the signed-in session. Privacy mode hides it. No sound or forced introduction.</p></div>';
+        '<p class="item-sub">Your Google account label is only used if available from the signed-in session. Privacy mode hides it. No sound or forced introduction. Typewriter applies to the welcome, home greeting, reflective thoughts and Lumi’s opening line. Important records stay instantly readable.</p></div>';
     }
 
     function renderSettingsAppView(sp) {
@@ -1904,6 +1982,7 @@
     }
 
     function renderCompanionTab(tabKey) {
+      finishNarrativeWriter('lumi');
       state.companionTab = tabKey || 'story';
       var homePayload = state.screenCache.HOME || state.screenCache[state.activeScreen] || {};
       var comp = homePayload.companion || {};
@@ -1923,6 +2002,10 @@
       var body = document.getElementById('companion-body');
       if (state.companionTab === 'story') {
         body.innerHTML = renderCompanionStoryView(comp);
+        if(!state.lumiIntroPlayed && !document.getElementById('companion-backdrop').classList.contains('hidden')){
+          state.lumiIntroPlayed=true;
+          writeNarrative('lumi','lumi-intro','Every family has a story. What would you like to discover today?');
+        }
       } else if (state.companionTab === 'priorities') {
         body.innerHTML = renderCompanionPrioritiesView();
       } else if (state.companionTab === 'jar') {
@@ -1979,6 +2062,7 @@
         '<div class="card" style="margin-bottom:0;">' +
         '<div class="card-title"><span>Storyteller · Context: ' + escapeHtml(state.activeScreen || 'HOME') + '</span>' + aiBadge + '</div>' +
         chartCtxHtml +
+        '<div id="lumi-intro" class="gt-lumi-intro">'+narrativeMarkup('Every family has a story. What would you like to discover today?')+'</div>' +
         briefHtml +
         '<button type="button" id="btn-story-brief" class="btn-secondary" style="margin-top:0;margin-bottom:10px;" onclick="App.requestStoryBrief()">Generate Today\'s Family Story</button>' +
         '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">' + contextPrompts + '</div>' +
@@ -3242,6 +3326,8 @@
       var el=document.getElementById('loading-state');
       el.classList.toggle('hidden',!isLoading);
       if(isLoading){
+        stopHomeNarration();
+        finishNarrativeWriter('lumi');
         cancelLumiArrival();
         state.loadingKind=kind||'screen';
         el.setAttribute('data-loading-kind',state.loadingKind);

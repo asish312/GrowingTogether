@@ -48,7 +48,7 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-gt-background'),'fireflies');
     await page.getByLabel('Personalized account greeting').uncheck();
     assert.ok(!(await page.locator('#family-greeting').textContent()).includes('Test Parent'));
-    await page.getByLabel('Slow typewriter welcome').uncheck();
+    await page.getByLabel('Slow typewriter text').uncheck();
     await page.getByLabel('Writing pace').selectOption('gentle');
     await page.getByLabel('Cinematic welcome').uncheck();
     await page.getByLabel('Daily welcome thoughts').uncheck();
@@ -113,7 +113,16 @@ try {
   const flight=await page.evaluate(()=>{pendingGT[1](initial);return Boolean(document.getElementById('gt-lumi-flight'));});
   assert.equal(await page.locator('#screen-container').isVisible(),true,'No forced introduction after data is ready');
   assert.equal(flight,true,'Motion-enabled first render launches a nonblocking Lumi flight');
-  assert.equal(await page.locator('.gt-typing').count(),0,'Typing is cancelled on data arrival');
+  assert.equal(await page.locator('#loading-state .gt-typing').count(),0,'Startup typing is cancelled on data arrival');
+  assert.ok((await page.locator('#family-greeting').getAttribute('aria-label')).includes('Test Parent'));
+  await page.clock.runFor(1800);
+  assert.equal(await page.locator('#family-greeting .gt-type-text').textContent(),await page.locator('#family-greeting').getAttribute('aria-label'));
+  await page.locator('#welcome-rotator').click();
+  assert.equal(await page.locator('#welcome-rotator-text .gt-typing').count(),1);
+  await page.locator('#floating-lumi-dock').click();
+  assert.equal(await page.locator('#lumi-intro .gt-typing').count(),1);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#lumi-intro .gt-typing').count(),0);
   await page.locator('#bottom-nav [data-screen="CARE"]').click();
   assert.equal(await page.locator('#loading-state').getAttribute('data-loading-kind'),'screen');
   assert.equal(await page.locator('#loading-skeleton').isVisible(),true);
@@ -121,6 +130,7 @@ try {
   await page.evaluate(()=>pendingGT[2]({success:true,timestamp:new Date().toISOString(),data:{screen:screens[1],sections:[]}}));
   assert.equal(await page.locator('#screen-container').isVisible(),true);
   assert.equal(await page.locator('#gt-lumi-flight').count(),0,'No flight on subsequent screens');
+  assert.equal(await page.locator('.gt-typing').count(),0,'No narrative timer persists after navigation');
   await page.close();
   console.log('[PASS] Async startup, slow connection, timeout, late response, Lumi arrival and navigation skeleton');
 } finally { await browser.close(); }
