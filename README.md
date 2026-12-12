@@ -18,7 +18,7 @@ Server source files (`.gs`) must be created as **Script** files in the Apps Scri
 
 If raw Security source appears in the browser, check the deployed project rather than only GitHub. Restore files from one consistent revision, save, use the web app test deployment to confirm startup, then edit the existing web app deployment and choose **New version**. Open the deployment's `/exec` URL, not a raw source or editor URL. Preserve the private workbook binding, existing access settings and script properties.
 
-The server now validates the entry template and allowed HTML partials, returning a generic startup error rather than rendering mismatched source. Apps Script Executions retains the owner-facing error details.
+The server validates required backend modules, the entry template and allowed HTML partials. Startup errors show a safe stage reference (GT-START-01 through 07), recovery steps and missing Script filenames where applicable; raw exception details stay in Apps Script Executions. GT-START-01 indicates a missing or invalid backend module: restore the named file's complete source even if the filename already appears in the editor. A correct filename alone does not establish a valid module. Restore files from a consistent main revision and redeploy.
 
 ## The Living Galaxy
 

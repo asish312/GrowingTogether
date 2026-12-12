@@ -4,17 +4,26 @@
  */
 
 function doGet(e) {
+  var stage = 'modules';
+  var missing = [];
   try {
+    missing = missingStartupModules_();
+    if (missing.length) throw new Error('Missing or invalid backend modules: ' + missing.join(', '));
+    stage = 'configuration';
     var config = AppConfig.loadConfiguration_();
+    stage = 'authorization';
     Security.enforceAuthorization_(config.settings);
+    stage = 'appearance';
     var settings = config.settings || {};
     var appName = settings.APP_NAME || 'Growing Together';
     var defaultTheme = String(settings.DEFAULT_THEME || '').toLowerCase() === 'light' ? 'light' : 'dark';
     var ambientSkyEnabled = AppUtils.parseBoolean_(settings.AMBIENT_SKY_ENABLED, true);
     var aiConfigured = typeof AIAdvisor !== 'undefined' && AIAdvisor.getGeminiConfig_(settings).configured;
 
+    stage = 'html';
     var template = HtmlService.createTemplateFromFile('Index');
     validateWebShell_(template.getRawContent());
+    stage = 'session';
     template.sessionTicket = Security.issueSessionTicket_();
     template.bootConfigJson = JSON.stringify({
       defaultTheme: defaultTheme,
@@ -22,21 +31,56 @@ function doGet(e) {
       ambientSkyEnabled: ambientSkyEnabled
     }).replace(/</g, '\\u003c');
 
+    stage = 'render';
     return template.evaluate()
       .setTitle(appName)
       .addMetaTag('viewport', 'width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover')
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
   } catch (err) {
-    // Never send server source, stack traces or private configuration to the browser.
-    console.error('Growing Together startup failed: ' + String(err && err.message || err));
-    return HtmlService.createHtmlOutput(
-      '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Growing Together</title></head>' +
-      '<body style="font:16px system-ui,sans-serif;max-width:32rem;margin:12vh auto;padding:20px">' +
-      '<h1>Growing Together</h1><p>Unable to open the family app.</p>' +
-      '<p>Confirm that you are using an authorized Google account and the latest deployed version. ' +
-      'If the problem continues, ask the owner to check Apps Script Executions and the HTML file setup.</p></body></html>'
-    ).addMetaTag('viewport', 'width=device-width, initial-scale=1');
+    // Stage codes and file names are fixed application metadata, not exception text.
+    console.error('Growing Together startup failed [' + stage + ']: ' + String(err && err.message || err));
+    return startupErrorPage_(stage, missing, err);
   }
+}
+
+function missingStartupModules_() {
+  var missing = [];
+  if (typeof SpreadsheetRepository === 'undefined' || !SpreadsheetRepository || typeof SpreadsheetRepository.getSpreadsheet_ !== 'function') missing.push('SpreadsheetRepository.gs');
+  if (typeof AppConfig === 'undefined' || !AppConfig || typeof AppConfig.loadConfiguration_ !== 'function') missing.push('AppConfig.gs');
+  if (typeof AppUtils === 'undefined' || !AppUtils || typeof AppUtils.parseBoolean_ !== 'function') missing.push('Utilities.gs');
+  if (typeof Security === 'undefined' || !Security || typeof Security.enforceAuthorization_ !== 'function' || typeof Security.issueSessionTicket_ !== 'function') missing.push('Security.gs');
+  if (typeof DataService === 'undefined' || !DataService || typeof DataService.fetchScreenPayload_ !== 'function') missing.push('DataService.gs');
+  return missing;
+}
+
+function startupErrorPage_(stage, missing, err) {
+  var issues = {
+    modules: ['GT-START-01', 'An application component is missing or incomplete.', 'Ask the owner to restore the named Script files from the same GitHub revision, save, and deploy a new version.'],
+    configuration: ['GT-START-02', 'The family workbook could not be opened or its configuration could not be loaded.', 'Ask the owner to verify the workbook connection and existing Script Properties. Do not change access permissions to bypass this check.'],
+    authorization: ['GT-START-03', 'This account could not be authorized.', 'Sign in with the authorized Google account or contact the owner.'],
+    appearance: ['GT-START-04', 'Application settings could not be initialized.', 'Ask the owner to check the current deployment and configuration.'],
+    html: ['GT-START-05', 'The application HTML files are incomplete or mismatched.', 'Ask the owner to restore Index, Styles, Galaxy and JavaScript from the same GitHub revision.'],
+    session: ['GT-START-06', 'A secure session could not be started.', 'Reload the web app or sign in again. If this continues, contact the owner.'],
+    render: ['GT-START-07', 'The application interface could not be rendered.', 'Ask the owner to check the deployed HTML files and Apps Script Executions.']
+  };
+  // Do not echo arbitrary exception content or user data.
+  var issue = issues[stage] || issues.render;
+  var allowed = ['SpreadsheetRepository.gs','AppConfig.gs','Utilities.gs','Security.gs','DataService.gs'];
+  var files = (missing || []).filter(function(name) { return allowed.indexOf(name) !== -1; });
+  // A known missing dependency during startup is safe to name, even if a module
+  // raised the ReferenceError after the initial presence check.
+  if (stage === 'configuration' && err && err.name === 'ReferenceError' && /^SpreadsheetRepository is not defined$/.test(String(err.message))) {
+    issue = issues.modules; files = ['SpreadsheetRepository.gs'];
+  }
+  var fileList = files.length ? '<p class="files"><strong>Required files:</strong> ' + files.join(', ') + '</p>' : '';
+  return HtmlService.createHtmlOutput(
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Growing Together</title>' +
+    '<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:24px;display:grid;place-items:center;background:radial-gradient(ellipse at top,#24345c,#080d1c 70%);color:#edf1fa;font:16px/1.6 system-ui,sans-serif}.panel{max-width:36rem;width:100%;padding:clamp(20px,5vw,36px);border:1px solid #354469;border-radius:20px;background:#111c34}h1{font-size:1.6rem;margin:4px 0;color:#ffe1a4}p{margin:12px 0}.muted{color:#bdcbe5}.files{overflow-wrap:anywhere;color:#ffe1a4}.code{font:13px ui-monospace,monospace;color:#bdcbe5}button{border:1px solid #8a9fc7;background:#253759;color:#fff;border-radius:10px;padding:12px 18px;font:inherit;cursor:pointer}button:focus-visible{outline:2px solid #ffe1a4;outline-offset:3px}</style></head>' +
+    '<body><main class="panel"><span aria-hidden="true" style="color:#ffe1a4">✦</span><h1>Growing Together</h1><h2 style="font-size:1.15rem">Unable to open the family app</h2>' +
+    '<p>' + issue[1] + '</p>' + fileList + '<p class="muted">' + issue[2] + '</p>' +
+    '<p class="code">Reference: ' + issue[0] + '</p><button type="button" onclick="location.reload()">Try again</button>' +
+    '<p class="muted" style="font-size:.82rem">No family records were changed. The owner can review Apps Script Executions for technical details.</p></main></body></html>'
+  ).addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 // Keep the template loader private: Apps Script excludes underscore-suffixed

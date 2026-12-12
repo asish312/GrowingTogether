@@ -73,6 +73,8 @@ function testWebShellBoundary() {
   const sandbox = {
     console: {error(){}},
     AppConfig: {loadConfiguration_:()=>({settings:{}})},
+    SpreadsheetRepository: {getSpreadsheet_:()=>({})},
+    DataService: {fetchScreenPayload_:()=>({})},
     AppUtils: {parseBoolean_:(_,fallback)=>fallback},
     Security: {enforceAuthorization_:()=>{},issueSessionTicket_:()=>'mock-ticket'},
     HtmlService: {
@@ -98,8 +100,24 @@ function testWebShellBoundary() {
     assert.ok(!response.includes('var Security ='), 'Never echo server code');
     files[name] = original;
   }
+  const repo = sandbox.SpreadsheetRepository;
+  delete sandbox.SpreadsheetRepository;
+  let response = sandbox.doGet().content;
+  assert.ok(response.includes('GT-START-01') && response.includes('SpreadsheetRepository.gs'));
+  assert.ok(response.includes('Try again'));
+  sandbox.SpreadsheetRepository = {};
+  assert.ok(sandbox.doGet().content.includes('SpreadsheetRepository.gs'));
+  sandbox.SpreadsheetRepository = repo;
+  const load = sandbox.AppConfig.loadConfiguration_;
+  sandbox.AppConfig.loadConfiguration_=()=>{throw new Error('private spreadsheet identifier');};
+  response=sandbox.doGet().content;
+  assert.ok(response.includes('GT-START-02'));
+  assert.ok(!response.includes('private spreadsheet identifier'));
+  sandbox.AppConfig.loadConfiguration_=load;
   sandbox.Security.enforceAuthorization_=()=>{throw new Error('private account detail');};
-  assert.ok(!sandbox.doGet().content.includes('private account detail'));
+  response=sandbox.doGet().content;
+  assert.ok(response.includes('GT-START-03'));
+  assert.ok(!response.includes('private account detail'));
   console.log('[PASS] Web shell file boundaries and safe startup errors');
 }
 
