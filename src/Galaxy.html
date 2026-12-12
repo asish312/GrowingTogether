@@ -136,7 +136,7 @@ var GTGalaxy = (function () {
       pointer.x+=(target.x-pointer.x)*ease;pointer.y+=(target.y-pointer.y)*ease;
       mouseInfluence+=(mouseTarget-mouseInfluence)*ease;
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;ctx.clearRect(0,0,w,h);
-      if(tex){ctx.globalAlpha=profile.glow*intensity;ctx.drawImage(texture,-24+pointer.x*12,-24+pointer.y*12,w+48,h+48);}
+      if(tex){ctx.globalAlpha=profile.glow*intensity*(settings.palette==='starlight'?.52:1);ctx.drawImage(texture,-24+pointer.x*12,-24+pointer.y*12,w+48,h+48);}
       paintAtmosphere(clock,intensity);
       var count=settings.particles===false?0:Math.max(1,Math.floor((w<768?profile.mobile:profile.stars)*quality));
       var prev=null;
@@ -152,11 +152,25 @@ var GTGalaxy = (function () {
           var distance=Math.sqrt(dx*dx+dy*dy), influence=Math.max(0,1-distance/145)*mouseInfluence;
           if(distance>1){p.x+=dx/distance*influence*14;p.y+=dy/distance*influence*14;}
         }
-        var alpha=(.2+.55*(1-star.z))*(.76+.24*Math.sin(clock*1.25+star.phase));
+        var black=settings.palette==='starlight';
+        var alpha=(black?.42:.2)+.55*(1-star.z);
+        alpha*=.76+.24*Math.sin(clock*1.25+star.phase);
         var particleColor=mode==='fireflies'?'#E8BF65':settings.theme==='light'?'#63728F':star.color;
         ctx.globalAlpha=alpha*intensity;ctx.fillStyle=particleColor;ctx.strokeStyle=particleColor;
-        var size=star.size*(1.15-star.z*.45);
+        var size=star.size*(1.15-star.z*.45)*(black?1.25:1);
         ctx.beginPath();ctx.arc(p.x,p.y,size,0,TAU);ctx.fill();
+        // A bounded subset of stars gently blooms; no shadowBlur or new
+        // gradients per frame, no additional canvas or animation loop.
+        if(settings.sparkle!==false && settings.theme!=='light' && (mode==='galaxy'||mode==='constellation') && i%11===0 && quality>.6){
+          var wave=.5+.5*Math.sin(clock*.9+star.phase);
+          var bloom=Math.pow(wave,4);
+          ctx.globalAlpha=intensity*(.07+.13*bloom);ctx.beginPath();ctx.arc(p.x,p.y,size*(2.8+bloom),0,TAU);ctx.fill();
+          if(bloom>.22){
+            var reach=2+3*bloom;
+            ctx.globalAlpha=intensity*bloom*(black?.75:.48);ctx.lineWidth=.65;
+            ctx.beginPath();ctx.moveTo(p.x-reach,p.y);ctx.lineTo(p.x+reach,p.y);ctx.moveTo(p.x,p.y-reach);ctx.lineTo(p.x,p.y+reach);ctx.stroke();
+          }
+        }
         if(mode==='fireflies'){ctx.globalAlpha=alpha*intensity*.14;ctx.beginPath();ctx.arc(p.x,p.y,size*4,0,TAU);ctx.fill();}
         if(mode==='constellation' && prev && i%3!==0 && Math.hypot(prev.x-p.x,prev.y-p.y)<Math.min(w,h)*.24){ctx.globalAlpha=intensity*.19;ctx.lineWidth=.7;ctx.beginPath();ctx.moveTo(prev.x,prev.y);ctx.lineTo(p.x,p.y);ctx.stroke();}
         prev=p;

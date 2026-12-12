@@ -33,6 +33,7 @@
       activeScreen: null,
       screenCache: {},
       collapsedSections: {},
+      visualFolds: Object.create(null), idleFoldTimer: null, idleLastActivity: 0,
       chartRegistry: {},
       constellationRegistry: null,
       selectedConstellationId: 'CARE',
@@ -173,18 +174,20 @@
     // - Zero touchmove/pointermove listeners so scrolling stays silky smooth
     // - Auto-pauses in Light Mode, hidden tabs, or prefers-reduced-motion
     // ========================================================================
-    var APPEARANCE_THEMES = [["midnight","Midnight Galaxy","dark","#080d20","#18274d","#f5d68e"],["aurora","Aurora Dream","dark","#091e24","#17423f","#a2f6ca"],["nebula","Purple Nebula","dark","#180e30","#3a2458","#e2b9ff"],["gold","Celestial Gold","dark","#21180f","#49351f","#ffe0a0"],["ocean","Deep Ocean","dark","#061c32","#164060","#a8e5ff"],["daylight","Frosted Daylight","light","#f6f3eb","#e5eadd","#79551a"],["forest","Enchanted Forest","dark","#10241e","#254735","#bce7aa"],["rose","Rose Dawn","light","#f8e6e9","#f2d9e3","#894362"],["obsidian","Pure Obsidian","dark","#08090c","#24272e","#d5dce8"]];
+    var APPEARANCE_THEMES = [["midnight","Midnight Galaxy","dark","#080d20","#18274d","#f5d68e"],["aurora","Aurora Dream","dark","#091e24","#17423f","#a2f6ca"],["nebula","Purple Nebula","dark","#180e30","#3a2458","#e2b9ff"],["gold","Celestial Gold","dark","#21180f","#49351f","#ffe0a0"],["ocean","Deep Ocean","dark","#061c32","#164060","#a8e5ff"],["daylight","Frosted Daylight","light","#f6f3eb","#e5eadd","#79551a"],["forest","Enchanted Forest","dark","#10241e","#254735","#bce7aa"],["rose","Rose Dawn","light","#f8e6e9","#f2d9e3","#894362"],["obsidian","Pure Obsidian","dark","#08090c","#24272e","#d5dce8"],["starlight","Black Starlight","dark","#000000","#101018","#f5dca5"]];
     var APPEARANCE_BACKGROUNDS = [["galaxy","Living Galaxy","✦","Spiral dust and travelling stars"],["fluid","Cosmic Fluid","≈","Slow flowing luminous ribbons"],["constellation","Living Constellation","⋈","Connected moving star points"],["aurora","Aurora Waves","≋","Soft curtains of celestial light"],["fireflies","Firefly Dreams","✧","Warm floating lights"],["planetary","Planetary Journey","◉","Quiet orbital motion"],["silent","Silent Universe","○","Static atmosphere, no canvas motion"]];
     var SKY_CONTROLLER = null;
 
     function experienceDefaults() {
-      return { palette: '', background: 'galaxy', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true, typewriter: true, typingSpeed: 'slow' };
+      return { palette: '', background: 'galaxy', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true, typewriter: true, typingSpeed: 'slow', starlight: true, glass: true, idleFold: false, idleSeconds: 60 };
     }
     function normalizeExperience(raw) {
       var d = experienceDefaults(); raw = raw && typeof raw === 'object' ? raw : {};
       if (APPEARANCE_THEMES.some(function(t){return t[0] === raw.palette;})) d.palette = raw.palette;
       if (APPEARANCE_BACKGROUNDS.some(function(t){return t[0] === raw.background;})) d.background = raw.background;
       ['intensity','speed'].forEach(function(k){if (typeof raw[k] === 'number' && isFinite(raw[k])) d[k] = Math.max(0,Math.min(100,Math.round(raw[k])));});
+      d.starlight = raw.starlight !== false; d.glass = raw.glass !== false; d.idleFold = raw.idleFold === true;
+      if([30,60,120,300].indexOf(raw.idleSeconds)!==-1)d.idleSeconds=raw.idleSeconds;
       d.followTime = raw.followTime === true; d.particles = raw.particles !== false;
       ['cinematic','personalized','thoughts','lumiArrival','typewriter'].forEach(function(k){d[k]=raw[k]!==false;});
       if (['slow','gentle'].indexOf(raw.typingSpeed)!==-1) d.typingSpeed=raw.typingSpeed;
@@ -204,6 +207,7 @@
       state.resolvedPalette = palette; state.resolvedBackground = background;
       [document.documentElement,document.body].forEach(function(el){
         el.setAttribute('data-gt-palette',palette); el.setAttribute('data-gt-background',background);
+        el.setAttribute('data-gt-glass',p.glass?'on':'off');
         el.style.setProperty('--gt-atmosphere',String(p.intensity/100));
       });
       applyTheme(theme ? theme[2] : state.theme);
@@ -215,11 +219,13 @@
       }
       next[key] = value;
       state.appearance = normalizeExperience(next);
+      if(key==='idleFold' && !state.appearance.idleFold)restoreIdleFolds();
       writeStorage(STORAGE_KEYS.EXPERIENCE,state.appearance);
       applyExperience();
       updateSkyButton();
       updateGreeting();
       syncLoadingAppearance();
+      resetIdleFold();
       if(!canTypeNarrative())finishNarrativeWriters();
       if ((key === 'lumiArrival' || key === 'cinematic') && !canPlayArrival()) cancelLumiArrival();
       // Do not replace the settings DOM during a slider drag; update its label only.
@@ -247,7 +253,8 @@
           background: state.resolvedBackground || 'galaxy', intensity: (state.appearance || experienceDefaults()).intensity,
           speed: state.loadingKind==='startup' && (state.appearance || experienceDefaults()).cinematic && state.resolvedBackground==='galaxy' && (state.appearance || experienceDefaults()).speed>0
             ? Math.min(100,(state.appearance || experienceDefaults()).speed*2.2) : (state.appearance || experienceDefaults()).speed,
-          particles: (state.appearance || experienceDefaults()).particles };
+          particles: (state.appearance || experienceDefaults()).particles,
+          sparkle: (state.appearance || experienceDefaults()).starlight, palette: state.resolvedPalette };
       });
     }
 
@@ -259,6 +266,7 @@
       state.ambientSkyEnabled = String(state.settings.AMBIENT_SKY_ENABLED || 'true').toLowerCase() !== 'false';
       state.galaxyProfile = 'balanced'; state.galaxyPointer = true; state.galaxyMeteors = true;
       state.appearance = experienceDefaults();
+      restoreIdleFolds();resetIdleFold();
       finishNarrativeWriters();
       applyExperience(); updateSkyButton(); updateGreeting(); syncLoadingAppearance();
       if (SKY_CONTROLLER) SKY_CONTROLLER.sync();
@@ -301,6 +309,7 @@
         if (af) af.classList.add('sidebar-collapsed');
       }
       initLivingSkyCanvas();
+      installIdleFold();
       if(window.matchMedia){var reduced=window.matchMedia('(prefers-reduced-motion: reduce)');if(reduced.addEventListener)reduced.addEventListener('change',function(){updateSkyButton();if(reduced.matches){cancelLumiArrival();stopAwakeningTyping(true);finishNarrativeWriters();}});}
       document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){cancelLumiArrival();stopAwakeningTyping(true);finishNarrativeWriters();}});
       requestInitialData(false);
@@ -449,7 +458,7 @@
     }
     function updateWisdomCard() {
       var slot=document.getElementById('daily-wisdom-slot');
-      if(slot)slot.innerHTML=renderWisdomCard();
+      if(slot){slot.innerHTML=renderWisdomCard();installCardFolds(slot);}
     }
     function loadDailyWisdom(next) {
       if(state.quoteBusy)return;
@@ -478,11 +487,99 @@
       var card = titleEl.closest('.card');
       if (!card) return;
       var isCollapsed = card.classList.toggle('is-collapsed');
-      if (sourceKey) {
-        state.collapsedSections[sourceKey] = isCollapsed;
-      }
+      delete card.dataset.gtIdleFolded;
+      if (sourceKey) state.collapsedSections[sourceKey] = isCollapsed;
+      syncFoldControl(card);
+      resetIdleFold();
     }
 
+    // Existing cards retain their own section state. New disclosure controls
+    // enhance the rendered DOM without duplicating data or rebuilding charts.
+    function syncFoldControl(card) {
+      var body=Array.from(card.children).find(function(el){return el.classList.contains('card-body')||el.classList.contains('gt-fold-body');});
+      var button=card.querySelector(':scope > .gt-fold-head > .gt-fold-toggle, :scope > .card-title > .gt-fold-toggle, :scope > .quote-header > .gt-fold-toggle, :scope > .constellation-head > .gt-fold-toggle');
+      var collapsed=card.classList.contains('is-collapsed');
+      if(body){body.inert=collapsed;body.setAttribute('aria-hidden',String(collapsed));}
+      if(button){button.setAttribute('aria-expanded',String(!collapsed));button.textContent=collapsed?'▸':'▾';}
+    }
+    function installCardFolds(root) {
+      var cards=Array.from(root.querySelectorAll('.card,.quote-card,.constellation-card,.wins-card,.mindful-dim-card,.hero-card'));
+      var screen=String(state.activeScreen||'HOME');
+      var occurrence=Object.create(null);
+      cards.forEach(function(card){
+        if(card.dataset.gtFoldReady)return;
+        var head=Array.from(card.children).find(function(el){return el.matches('.card-title,.quote-header,.constellation-head,.hero-top');});
+        if(!head && card.matches('.mindful-dim-card,.wins-card'))head=card.firstElementChild;
+        if(!head)return;
+        var body=Array.from(card.children).find(function(el){return el.classList.contains('card-body');});
+        var label=(head.textContent||'Section').trim().replace(/\s+/g,' ').slice(0,100);
+        // Titles containing live counts can change. The explicit card class or
+        // stable source-key handler is preferred when available.
+        var keyBase=screen+'|'+(card.id||head.getAttribute('onclick')||label);
+        var n=occurrence[keyBase]||0;occurrence[keyBase]=n+1;
+        var key=keyBase+'|'+n;
+        card.dataset.gtFoldReady='true';
+        card.dataset.gtFoldKey=key;
+        if(!body){
+          body=document.createElement('div');body.className='card-body gt-fold-body';
+          var inner=document.createElement('div');inner.className='card-body-inner';
+          Array.from(card.childNodes).forEach(function(node){if(node!==head)inner.appendChild(node);});
+          body.appendChild(inner);card.appendChild(body);
+        }
+        var existing=head.classList.contains('is-collapsible');
+        // Keep existing section click handlers, but replace their decorative
+        // arrow with a real keyboard-accessible control.
+        var arrow=head.querySelector('.collapse-chevron');if(arrow)arrow.remove();
+        head.classList.add('gt-fold-head');
+        var button=document.createElement('button');button.type='button';button.className='gt-fold-toggle';
+        button.setAttribute('aria-label','Toggle '+label);
+        button.addEventListener('click',function(event){
+          event.stopPropagation();
+          delete card.dataset.gtIdleFolded;
+          if(existing){head.click();}
+          else {card.classList.toggle('is-collapsed');state.visualFolds[key]=card.classList.contains('is-collapsed');syncFoldControl(card);resetIdleFold();}
+        });
+        head.appendChild(button);
+        if(!existing && Object.prototype.hasOwnProperty.call(state.visualFolds,key))card.classList.toggle('is-collapsed',state.visualFolds[key]);
+        syncFoldControl(card);
+      });
+    }
+    function idleFoldAllowed() {
+      var p=state.appearance||experienceDefaults();
+      return p.idleFold && state.hasInitialized && !state.loadingKind && !state.searchQuery &&
+        document.visibilityState!=='hidden' && !document.querySelector('.modal-backdrop:not(.hidden)');
+    }
+    function restoreIdleFolds() {
+      document.querySelectorAll('#screen-container [data-gt-idle-folded]').forEach(function(card){
+        delete card.dataset.gtIdleFolded;card.classList.remove('is-collapsed');syncFoldControl(card);
+      });
+    }
+    function resetIdleFold() {
+      if(state.idleFoldTimer!==null){clearTimeout(state.idleFoldTimer);state.idleFoldTimer=null;}
+      if(!idleFoldAllowed())return;
+      state.idleFoldTimer=setTimeout(function(){
+        state.idleFoldTimer=null;
+        if(!idleFoldAllowed())return;
+        // Do not shift a reader's scroll position or hide focused/draft inputs.
+        if(window.scrollY>120 || (document.activeElement&&document.activeElement.closest('#screen-container')))return;
+        // Only explicitly nonessential reflective cards are eligible. Care,
+        // due tasks, alerts, records, charts and input forms never auto-fold.
+        document.querySelectorAll('#screen-container .living-story-card[data-gt-fold-ready],#screen-container .mindful-dim-card[data-gt-fold-ready],#screen-container .quote-card[data-gt-fold-ready],#screen-container .constellation-card[data-gt-fold-ready]').forEach(function(card){
+          if(card.classList.contains('is-collapsed')||card.querySelector('input,textarea,select,[contenteditable="true"]'))return;
+          card.dataset.gtIdleFolded='true';card.classList.add('is-collapsed');syncFoldControl(card);
+        });
+      },(state.appearance||experienceDefaults()).idleSeconds*1000);
+    }
+    function installIdleFold() {
+      ['pointerdown','keydown','focusin','input','wheel','touchstart'].forEach(function(name){
+        document.addEventListener(name,function(){resetIdleFold();},{passive:true,capture:true});
+      });
+      // Throttle pointer movement so there is no timer churn on every frame.
+      document.addEventListener('pointermove',function(){
+        var now=Date.now();if(now-state.idleLastActivity>1000){state.idleLastActivity=now;resetIdleFold();}
+      },{passive:true});
+      document.addEventListener('visibilitychange',resetIdleFold);
+    }
     function applyTheme(theme) {
       state.theme = theme;
       document.documentElement.setAttribute('data-theme', theme);
@@ -726,6 +823,8 @@
 
       container.classList.remove('animate-screen');
       container.innerHTML = html;
+      installCardFolds(container);
+      resetIdleFold();
       if (animateEntrance) {
         void container.offsetWidth;
         container.classList.add('animate-screen');
@@ -1522,7 +1621,7 @@
           '</div></div>';
       }).join('');
 
-      return '<div class="card">' +
+      return '<div class="card" data-gt-essential="true">' +
         '<div class="card-title"><span>✅ Finish What You Start · Next Closures</span><span class="badge">' + items.length + '</span></div>' +
         rowsHtml +
       '</div>';
@@ -1731,6 +1830,7 @@
 
     function closeSettings() {
       document.getElementById('settings-backdrop').classList.add('hidden');
+      resetIdleFold();
     }
 
     function renderSettingsTab(tabKey) {
@@ -1800,9 +1900,14 @@
         '<div class="form-group"><label class="form-label" for="galaxy-profile">Performance profile</label><select id="galaxy-profile" class="form-control" onchange="App.setGalaxyPreference(\'profile\',this.value)">'+['quiet','balanced','immersive'].map(function(v){return '<option value="'+v+'"'+(state.galaxyProfile===v?' selected':'')+'>'+v.charAt(0).toUpperCase()+v.slice(1)+'</option>';}).join('')+'</select></div>'+
         range('intensity','Visual intensity')+range('speed','Animation speed')+
         toggle('Live particles',p.particles,'App.setExperience(\'particles\',this.checked)')+
+        toggle('Soft star sparkles',p.starlight,'App.setExperience(\'starlight\',this.checked)')+
+        toggle('Transparent galaxy glass',p.glass,'App.setExperience(\'glass\',this.checked)')+
         toggle('Mouse-responsive depth',state.galaxyPointer,'App.setGalaxyPreference(\'pointer\',this.checked)')+
         toggle('Shooting stars',state.galaxyMeteors,'App.setGalaxyPreference(\'meteors\',this.checked)')+
         '<p class="item-sub">Motion pauses when the tab is hidden or the system requests reduced motion. Silent Universe never runs a canvas loop.</p></div>'+
+        '<div class="card gt-studio"><div class="card-title">Quiet view</div><p class="item-sub">Fold reflective cards after inactivity. Due tasks, care alerts and record sections stay visible. Reopen any folded card using its arrow.</p>'+
+        toggle('Auto-collapse reflective cards',p.idleFold,'App.setExperience(\'idleFold\',this.checked)')+
+        '<div class="form-group"><label class="form-label" for="gt-idle-seconds">Idle delay</label><select id="gt-idle-seconds" class="form-control" onchange="App.setExperience(\'idleSeconds\',Number(this.value))">'+[30,60,120,300].map(function(v){return '<option value="'+v+'"'+(p.idleSeconds===v?' selected':'')+'>'+(v<60?v+' seconds':v/60+' minute'+(v>60?'s':''))+'</option>';}).join('')+'</select></div></div>'+
         '<div class="card gt-studio"><div class="card-title">The Awakening</div><p class="item-sub">An optional welcome on first opening only. Your dashboard always appears as soon as data is ready.</p>'+
         toggle('Cinematic welcome',p.cinematic,'App.setExperience(\'cinematic\',this.checked)')+
         toggle('Slow typewriter text',p.typewriter,'App.setExperience(\'typewriter\',this.checked)')+

@@ -62,7 +62,12 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-gt-background'),'fireflies');
     await page.locator('[data-gt-kind="palette"][data-gt-choice="rose"]').click();
     assert.equal(await page.locator('html').getAttribute('data-gt-palette'),'rose');
-    assert.equal(await page.locator('[data-gt-kind="palette"]').count(),9);
+    assert.equal(await page.locator('[data-gt-kind="palette"]').count(),10);
+    await page.locator('[data-gt-kind="palette"][data-gt-choice="starlight"]').click();
+    assert.equal(await page.locator('html').getAttribute('data-gt-palette'),'starlight');
+    assert.equal(await page.locator('.sidebar-footer button[aria-label="Settings"]').count(),0);
+    const layout=await page.evaluate(()=>{const h=document.querySelector('#settings-backdrop .modal-header').getBoundingClientRect(),t=document.getElementById('settings-tabs').getBoundingClientRect(),b=document.getElementById('settings-body').getBoundingClientRect();return h.bottom<=t.top+1&&t.bottom<=b.top+1;});
+    assert.ok(layout,'Settings header, tabs and scrolling body must not overlap');
     await page.getByRole('button',{name:'Living Universe',exact:true}).click();
     assert.equal(await page.locator('[data-gt-kind="background"]').count(),7);
     await page.locator('[data-gt-kind="background"][data-gt-choice="silent"]').click();
