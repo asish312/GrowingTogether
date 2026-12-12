@@ -622,6 +622,24 @@ function testStoryGraphics() {
   console.log('[PASS] Correct denominator-based story graphics');
 }
 testStoryGraphics();
+function testIntentionalLiving() {
+  const source=read('src/JavaScript.html').match(/<script[^>]*>([\s\S]*?)<\/script>/i)[1];
+  const exposed=source.replace('      init: init,','      init: init, __name:experienceName, __day:dailyOxygenState, __prefs:normalizeExperience, __invite:careInvitationForDay,');
+  const sandbox={window:{},document:{addEventListener(){}}};
+  vm.createContext(sandbox);vm.runInContext(exposed,sandbox);
+  const app=sandbox.App;
+  assert.equal(app.__name('HOME','Home',true),'Together');
+  assert.equal(app.__name('CARE','Our Health',true),'Our Health');
+  assert.equal(app.__name('ROADMAP','Roadmap',false),'Roadmap');
+  assert.equal(app.__name('CUSTOM','Custom',true),'Custom');
+  assert.equal(app.__day('2026-12-12',{date:'2026-12-11',done:['awaken']}).done.length,0);
+  assert.equal(Array.from(app.__day('2026-12-12',{date:'2026-12-12',done:['awaken','awaken','bad']}).done).join(','),'awaken');
+  assert.equal(Array.from(app.__prefs({ritualKeys:['reflect','invalid']}).ritualKeys).join(','),'reflect');
+  assert.equal(app.__prefs({dailyOxygen:false}).dailyOxygen,false);
+  assert.equal(app.__invite('2026-12-12'),app.__invite('2026-12-12'));
+  console.log('[PASS] Experience names, custom overrides, optional daily rhythm and day rollover');
+}
+testIntentionalLiving();
 testGalaxyLifecycle();
 testBackendContracts();
 testFrontendContracts();

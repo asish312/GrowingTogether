@@ -13,6 +13,7 @@
       GALAXY_POINTER: 'gt_galaxy_pointer_v1',
       GALAXY_METEORS: 'gt_galaxy_meteors_v1',
       EXPERIENCE: 'gt_appearance_studio_v1',
+      DAILY_OXYGEN: 'gt_daily_oxygen_v1',
       PRIORITIES: 'gt_daily_priorities_v2',
       BATCH_TASKS: 'gt_batch_tasks_v2',
       THUMBS_UP_JAR: 'gt_thumbs_up_jar_v2',
@@ -57,6 +58,7 @@
       loadingTimeout: null, loadingSlowTimer: null, loadingKind: 'startup',
       initialRequest: 0, hasInitialized: false, arrivalPlayed: false, arrivalAnimation: null,
       viewerLabel: '',
+      dailyOxygen: null,
       companionTab: 'story',
       advisorBrief: null,
       advisorHistory: [],
@@ -73,12 +75,40 @@
       selectedDomainEdit: 'FINANCIAL'
     };
 
+    var EXPERIENCE_NAMES = {HOME:['Home','Together'],CARE:['Care','Vitality'],EXPLORE:['Explore','Discovery'],FUTURE:['Future','Possibilities'],JOURNAL:['Journal','Memories'],ROADMAP:['Roadmap','Journey']};
+    var DAILY_RITUALS = [
+      ['awaken','☀','Morning','Awaken','Move and meditate'],
+      ['nourish','✿','Mid-morning','Nourish','Fruit and mindful eating'],
+      ['refuel','◉','Lunch','Refuel','A nourishing meal, without scrolling'],
+      ['reconnect','♡','Evening','Reconnect','Movement, outdoors and family'],
+      ['reflect','☾','Night','Reflect','Journal, gratitude and rest']
+    ];
+    var CARE_INVITATIONS = [
+      'Listen to someone without preparing your reply.',
+      'Thank someone for a quiet thing they do for you.',
+      'Put the phone away during one shared moment.',
+      'Offer help before someone needs to ask.',
+      'Notice something you already have that brings you joy.',
+      'If you spoke harshly, acknowledge it and make a repair.',
+      'Include someone who might be feeling left out.'
+    ];
+    var FAMILY_PILLARS = [
+      ['Awareness','Indriya Nigraha · pause, notice and choose','Notice a feeling or urge without automatically acting on it.'],
+      ['Vitality','Strength · nourishment · rest','Model movement, nutritious food and age-appropriate self-care.'],
+      ['Attention','Digital freedom · presence','Protect time for people, outdoor play and focused work.'],
+      ['Character','Empathy · respectful speech','Listen, validate feelings, set kind boundaries and repair mistakes.'],
+      ['Connection','Belonging · contribution','Everyone deserves a place in the family, independent of achievement. Give care and receive it.'],
+      ['Purpose','Essential priorities · closure','Finish meaningful work; batch small tasks and restart without guilt.'],
+      ['Reflection','Contentment · gratitude · small wins','Appreciate what exists today while allowing room for change and growth.']
+    ];
     var AWAKENING_THOUGHTS = [
       'Every little moment belongs to a bigger story.',
       'Childhood is made of ordinary days, held with love.',
       'Small moments become lifelong memories.',
       'Growing together means making room for wonder.',
-      'There is no race. Today is enough.'
+      'There is no race. Today is enough.',
+      'You belong here, just as you are.',
+      'Be present for the people already in your life.'
     ];
 
     var ICON_EMOJIS = {
@@ -96,7 +126,9 @@
       'Choose two or three meaningful priorities; let the rest wait calmly.',
       'Collect small wins in the jar — a small recovery beats prolonged guilt.',
       'Put something thoughtful into the Empty Box today for the people you love.',
-      'Measure progress, not perfection. Show up gently and steadily.'
+      'Measure progress, not perfection. Show up gently and steadily.',
+      'Be grateful for what is here, while making room for what may come.',
+      'Listen with empathy; people matter more than being right.'
     ];
 
     function getTimeZone() {
@@ -179,7 +211,7 @@
     var SKY_CONTROLLER = null;
 
     function experienceDefaults() {
-      return { palette: '', background: 'galaxy', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true, typewriter: true, typingSpeed: 'slow', starlight: true, glass: true, idleFold: false, idleSeconds: 60 };
+      return { palette: '', background: 'galaxy', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true, typewriter: true, typingSpeed: 'slow', starlight: true, glass: true, idleFold: false, idleSeconds: 60, dailyOxygen: true, experienceNames: true, careInvitation: true, ritualKeys: DAILY_RITUALS.map(function(r){return r[0];}) };
     }
     function normalizeExperience(raw) {
       var d = experienceDefaults(); raw = raw && typeof raw === 'object' ? raw : {};
@@ -188,6 +220,8 @@
       ['intensity','speed'].forEach(function(k){if (typeof raw[k] === 'number' && isFinite(raw[k])) d[k] = Math.max(0,Math.min(100,Math.round(raw[k])));});
       d.starlight = raw.starlight !== false; d.glass = raw.glass !== false; d.idleFold = raw.idleFold === true;
       if([30,60,120,300].indexOf(raw.idleSeconds)!==-1)d.idleSeconds=raw.idleSeconds;
+      d.dailyOxygen=raw.dailyOxygen!==false;d.experienceNames=raw.experienceNames!==false;d.careInvitation=raw.careInvitation!==false;
+      if(Array.isArray(raw.ritualKeys))d.ritualKeys=DAILY_RITUALS.map(function(r){return r[0];}).filter(function(k){return raw.ritualKeys.indexOf(k)!==-1;});
       d.followTime = raw.followTime === true; d.particles = raw.particles !== false;
       ['cinematic','personalized','thoughts','lumiArrival','typewriter'].forEach(function(k){d[k]=raw[k]!==false;});
       if (['slow','gentle'].indexOf(raw.typingSpeed)!==-1) d.typingSpeed=raw.typingSpeed;
@@ -221,6 +255,8 @@
       state.appearance = normalizeExperience(next);
       if(key==='idleFold' && !state.appearance.idleFold)restoreIdleFolds();
       writeStorage(STORAGE_KEYS.EXPERIENCE,state.appearance);
+      if(key==='experienceNames' && state.hasInitialized){renderNavigation(state.screens);syncExperienceNav();}
+      if(['dailyOxygen','careInvitation','ritualKeys','experienceNames'].indexOf(key)!==-1)refreshIntentionalLiving();
       applyExperience();
       updateSkyButton();
       updateGreeting();
@@ -676,6 +712,26 @@
       }
     }
 
+    function experienceName(key,configured,enabled) {
+      var k=String(key||'').toUpperCase(), pair=EXPERIENCE_NAMES[k];
+      var name=String(configured||'').trim();
+      var use=enabled===undefined?(state.appearance||experienceDefaults()).experienceNames:enabled;
+      if(!pair)return name||k;
+      if(!use)return name||pair[0];
+      // Upgrade only stock/legacy labels; preserve explicit workbook customizations.
+      return !name||name.toLowerCase()===pair[0].toLowerCase()?pair[1]:name;
+    }
+    function currentExperienceName(key) {
+      var scr=state.screens.find(function(s){return s.key===key;});
+      return experienceName(key,scr&&scr.displayName);
+    }
+    function syncExperienceNav() {
+      document.querySelectorAll('[data-screen]').forEach(function(el){
+        var on=el.getAttribute('data-screen')===state.activeScreen;
+        el.classList.toggle('active',on);
+        if(on)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');
+      });
+    }
     function renderNavigation(screens) {
       var mobileNav = document.getElementById('bottom-nav');
       var desktopNav = document.getElementById('desktop-nav');
@@ -684,16 +740,16 @@
         var emoji = getEmojiForIcon(scr.iconKey, scr.displayName);
         return '<button class="nav-item" data-screen="' + escapeHtml(scr.key) + '" onclick="App.navigate(\'' + escapeHtml(scr.key) + '\')">' +
           '<span class="nav-emoji">' + emoji + '</span>' +
-          '<span>' + escapeHtml(scr.displayName) + '</span>' +
+          '<span>' + escapeHtml(experienceName(scr.key,scr.displayName)) + '</span>' +
           '</button>';
       }).join('');
 
       if (desktopNav) {
         desktopNav.innerHTML = screens.map(function(scr) {
           var emoji = getEmojiForIcon(scr.iconKey, scr.displayName);
-          return '<button class="sidebar-nav-btn" data-screen="' + escapeHtml(scr.key) + '" onclick="App.navigate(\'' + escapeHtml(scr.key) + '\')" title="' + escapeHtml(scr.displayName) + '">' +
+          return '<button class="sidebar-nav-btn" data-screen="' + escapeHtml(scr.key) + '" onclick="App.navigate(\'' + escapeHtml(scr.key) + '\')" title="' + escapeHtml(experienceName(scr.key,scr.displayName)) + '">' +
             '<span style="font-size:1.05rem;">' + emoji + '</span>' +
-            '<span class="sidebar-nav-lbl">' + escapeHtml(scr.displayName) + '</span>' +
+            '<span class="sidebar-nav-lbl">' + escapeHtml(experienceName(scr.key,scr.displayName)) + '</span>' +
             '</button>';
         }).join('');
       }
@@ -796,7 +852,7 @@
       }
       var dockLabel = document.getElementById('floating-lumi-label');
       if (dockLabel) {
-        dockLabel.textContent = 'Ask Lumi · ' + (screen.displayName || 'Guide');
+        dockLabel.textContent = 'Ask Lumi · ' + (experienceName(screen.key,screen.displayName) || 'Guide');
       }
       var hdrTitle = document.getElementById('app-title');
       if (hdrTitle) hdrTitle.textContent = state.settings.APP_NAME || 'Growing Together';
@@ -854,14 +910,14 @@
     }
     function renderChapterIntro(key) {
       var chapters={
-        CARE:['01 · Care','A safe place to grow'],
+        CARE:['01 · Vitality','A safe place to grow'],
         EXPLORE:['02 · Discovery','A world worth discovering'],
         FUTURE:['03 · Possibilities','Give tomorrow room to grow'],
         JOURNAL:['04 · Memories','The moments that make a childhood'],
         ROADMAP:['05 · Journey','Every chapter has its own time']
       };
       var c=chapters[key];if(!c)return '';
-      return '<section class="gt-chapter-intro"><div class="gt-chapter-symbol" aria-hidden="true">✦</div><div><div class="gt-chapter-kicker">'+escapeHtml(c[0])+'</div><h2>'+escapeHtml(c[1])+'</h2></div></section>';
+      return '<section class="gt-chapter-intro"><div class="gt-chapter-symbol" aria-hidden="true">✦</div><div><div class="gt-chapter-kicker">'+escapeHtml(c[0].split(' · ')[0]+' · '+currentExperienceName(key))+'</div><h2>'+escapeHtml(c[1])+'</h2></div></section>';
     }
 
     function getIstHour() {
@@ -1681,6 +1737,64 @@
       renderFormFields(formDef, targetRow);
     }
 
+    function dailyOxygenState(day,raw) {
+      var done=raw&&raw.date===day&&Array.isArray(raw.done)?raw.done:[];
+      return {date:day,done:DAILY_RITUALS.map(function(r){return r[0];}).filter(function(k){return done.indexOf(k)!==-1;})};
+    }
+    function ritualToday() {
+      var day=getTodayIso();
+      if(!state.dailyOxygen||state.dailyOxygen.date!==day)state.dailyOxygen=dailyOxygenState(day,readStorage(STORAGE_KEYS.DAILY_OXYGEN,null));
+      return state.dailyOxygen;
+    }
+    function careInvitationForDay(day) {
+      var parsed=Date.parse(day+'T00:00:00Z');
+      return CARE_INVITATIONS[isFinite(parsed)?Math.abs(Math.floor(parsed/86400000))%CARE_INVITATIONS.length:0];
+    }
+    function renderIntentionalLiving() {
+      var p=state.appearance||experienceDefaults(),today=ritualToday();
+      var rituals=DAILY_RITUALS.filter(function(r){return p.ritualKeys.indexOf(r[0])!==-1;});
+      var html='';
+      if(p.dailyOxygen&&rituals.length){
+        html+='<div class="card gt-oxygen"><div class="card-title"><span>✦ Daily Oxygen</span><span class="gt-quiet-label">A rhythm, not a race</span></div>'+
+          '<div class="gt-oxygen-grid">'+rituals.map(function(r){
+            var on=today.done.indexOf(r[0])!==-1;
+            return '<button type="button" class="gt-ritual" data-ritual="'+r[0]+'" aria-pressed="'+on+'" aria-label="'+escapeHtml(r[2]+' — '+r[3]+': '+r[4])+'" onclick="App.toggleRitual(\''+r[0]+'\')">'+
+              '<span class="gt-ritual-star" aria-hidden="true">'+(on?'✓':r[1])+'</span><small>'+r[2]+'</small><strong>'+r[3]+'</strong><span class="gt-ritual-detail">'+r[4]+'</span></button>';
+          }).join('')+'</div><p class="gt-quiet-label">Optional adult practices · marks stay on this browser · no streaks or targets</p></div>';
+      }
+      if(p.careInvitation)html+='<div class="gt-care-invitation"><span class="gt-care-light" aria-hidden="true">♡</span><div><strong>One act of care</strong><p>'+escapeHtml(careInvitationForDay(today.date))+'</p></div></div>';
+      return html;
+    }
+    function refreshIntentionalLiving() {
+      var slot=document.getElementById('intentional-living-slot');
+      if(!slot)return;
+      slot.innerHTML=renderIntentionalLiving();installCardFolds(slot);
+    }
+    function toggleRitual(key) {
+      if(!DAILY_RITUALS.some(function(r){return r[0]===key;}))return;
+      var today=ritualToday(), index=today.done.indexOf(key);
+      if(index<0)today.done.push(key);else today.done.splice(index,1);
+      writeStorage(STORAGE_KEYS.DAILY_OXYGEN,today);
+      // Update just the chosen control, keeping focus, card state and charts intact.
+      var button=document.querySelector('[data-ritual="'+key+'"]');
+      if(button){
+        var on=today.done.indexOf(key)!==-1;
+        button.setAttribute('aria-pressed',String(on));
+        button.querySelector('.gt-ritual-star').textContent=on?'✓':DAILY_RITUALS.find(function(r){return r[0]===key;})[1];
+      }
+    }
+    function toggleRitualPreference(key,on) {
+      var p=state.appearance||experienceDefaults(), keys=p.ritualKeys.filter(function(k){return k!==key;});
+      if(on&&DAILY_RITUALS.some(function(r){return r[0]===key;}))keys.push(key);
+      setExperience('ritualKeys',keys);
+    }
+    function renderIntentionalSettings() {
+      var p=state.appearance||experienceDefaults();
+      function option(label,key){return '<label class="gt-setting-row"><span>'+label+'</span><input type="checkbox"'+(p[key]?' checked':'')+' onchange="App.setExperience(\''+key+'\',this.checked)"></label>';}
+      return '<div class="card"><div class="card-title">Make the rhythm yours</div><p class="item-sub">These preferences and daily ritual marks are stored only in this browser, not shared family records.</p>'+
+        option('Experience page names','experienceNames')+option('Daily Oxygen','dailyOxygen')+option('One act of care','careInvitation')+
+        DAILY_RITUALS.map(function(r){return '<label class="gt-setting-row"><span>'+r[2]+' · '+r[3]+'</span><input type="checkbox"'+(p.ritualKeys.indexOf(r[0])!==-1?' checked':'')+' onchange="App.toggleRitualPreference(\''+r[0]+'\',this.checked)"></label>';}).join('')+'</div>';
+    }
     function renderDashboard(payload) {
       var child = payload.child || {};
       var hidePersonal = state.privacyMode || Boolean(child.hidden);
@@ -1711,6 +1825,7 @@
       if (payload.actionQueue && payload.actionQueue.length > 0) {
         html += renderActionQueue(payload.actionQueue);
       }
+      html += '<div id="intentional-living-slot">'+renderIntentionalLiving()+'</div>';
       html += '<div class="family-chapter-label">✦ Our growing world</div>';
       var story = renderLivingStoryCard(payload);
       if(constellationHtml && story) html += '<div class="gt-home-story-grid">'+constellationHtml+story+'</div>';
@@ -1740,7 +1855,7 @@
         payload.highlights.forEach(function(h) {
           var emoji = getEmojiForIcon(h.iconKey, h.screenName);
           html += '<div class="item-row" style="cursor:pointer;" onclick="App.navigate(\'' + escapeHtml(h.screenKey) + '\')">' +
-            '<div class="item-top"><div class="item-main">' + emoji + ' ' + escapeHtml(h.screenName) + '</div>' +
+            '<div class="item-top"><div class="item-main">' + emoji + ' ' + escapeHtml(experienceName(h.screenKey,h.screenName)) + '</div>' +
             '<span class="badge">' + h.totalRecords + '</span></div>' +
             '<div class="item-sub">' + escapeHtml(h.sourceTitle) + '</div>' +
             '</div>';
@@ -1764,7 +1879,7 @@
       if (k === 'EXPLORE') return ['Suggest a 5-minute joyful sensory play idea today', 'How should we balance language & screen-free habits?'];
       if (k === 'JOURNAL') return ['Help turn today\'s quiet routine into a meaningful memory', 'Celebrate recent small wins in our family book'];
       if (k === 'ROADMAP') return ['What matters most between Birth and Year 1?', 'Connect today\'s habits to Age 18 independence'];
-      return ['What 2 things bring the calmest progress today?', 'Remind me of something we have already done well'];
+      return ['What small act of care can I offer today?', 'How can I respond rather than react?', 'Help me notice what I already have and choose two meaningful priorities'];
     }
 
     function renderFourPillarSpectrum(payload) {
@@ -1894,15 +2009,22 @@
       body.scrollTop=0;
     }
 
+    function renderFamilyPrinciples() {
+      return '<div class="card gt-family-principles"><div class="card-title">Our way of living</div><p class="item-sub">Grow with awareness. Live with intention. Love through action.</p>'+
+        FAMILY_PILLARS.map(function(p){return '<details class="gt-principle"><summary><strong>'+p[0]+'</strong><span>'+escapeHtml(p[1])+'</span></summary><p>'+escapeHtml(p[2])+'</p></details>';}).join('')+
+        '<details class="gt-principle"><summary><strong>Digital freedom</strong><span>Be social, not scroll-driven</span></summary><p>Family preference: avoid routine screen entertainment and reels before age two. After two, choose purposeful, supervised use, with an optional 30-minute family limit. Adults model phone-free meals, movement and conversations. Child routines follow age, development and care needs.</p></details>'+
+        '<details class="gt-principle"><summary><strong>Return to stillness</strong><span>Night reflection</span></summary><p>What mattered today? What did I finish? What small wins can I acknowledge? Where did I lose focus? Did I restart? What did I contribute to my relationships? What is one thing to improve tomorrow?</p><button class="btn-secondary" onclick="App.closeSettings();App.openCompanion(\'reflection\')">Open reflection</button></details>'+
+        '<p class="gt-quiet-label">No child, relationship or happiness scores. Feeling upset is human; peace includes honest emotions, boundaries and seeking help when needed.</p></div>';
+    }
     function renderFamilyGuide() {
       var descriptions = { HOME: 'See what matters today and the next recorded actions.', CARE: 'Review care records and prepare for appointments.', EXPLORE: 'Discover gentle, age-appropriate activities.', FUTURE: 'Review plans and actual contributions.', JOURNAL: 'Revisit saved memories and family reflections.', ROADMAP: 'Explore flexible chapters, not deadlines.' };
       var cards = state.screens.map(function(screen) {
-        return '<div class="item-row"><div class="item-main">' + escapeHtml(screen.displayName) + '</div><div class="item-sub">' + escapeHtml(descriptions[String(screen.key).toUpperCase()] || 'Open this configured family view.') + '</div></div>';
+        return '<div class="item-row"><div class="item-main">' + escapeHtml(experienceName(screen.key,screen.displayName)) + '</div><div class="item-sub">' + escapeHtml(descriptions[String(screen.key).toUpperCase()] || 'Open this configured family view.') + '</div></div>';
       }).join('');
       var prompts = getContextPromptsForScreen(state.activeScreen).map(function(q) {
         return '<div class="item-row"><div class="item-sub">' + escapeHtml(q) + '</div></div>';
       }).join('');
-      return '<div class="card"><div class="card-title">A little guide to your world</div><p class="item-sub">Record what matters, revisit it with love, and prepare without pressure. Use the + button for configured entry forms.</p>' + cards + '</div>' +
+      return renderIntentionalSettings()+renderFamilyPrinciples()+'<div class="card"><div class="card-title">A little guide to your world</div><p class="item-sub">Record what matters, revisit it with love, and prepare without pressure. Use the + button for configured entry forms.</p>' + cards + '</div>' +
         '<div class="card"><div class="card-title">Things to ask Lumi</div><p class="item-sub">Try these from the current screen. AI is optional; never use it for diagnosis or to rank a child.</p>' + prompts +
         '<button type="button" class="btn-secondary" onclick="App.closeSettings();App.openContextualLumi()">Open Lumi</button></div>';
     }
@@ -2151,7 +2273,7 @@
         body.innerHTML = renderCompanionStoryView(comp);
         if(!state.lumiIntroPlayed && !document.getElementById('companion-backdrop').classList.contains('hidden')){
           state.lumiIntroPlayed=true;
-          writeNarrative('lumi','lumi-intro','Every family has a story. What would you like to discover today?');
+          writeNarrative('lumi','lumi-intro','You belong here. What would help you live with more care today?');
         }
       } else if (state.companionTab === 'priorities') {
         body.innerHTML = renderCompanionPrioritiesView();
@@ -2207,9 +2329,9 @@
         remindersHtml +
         '</div>' +
         '<div class="card" style="margin-bottom:0;">' +
-        '<div class="card-title"><span>Storyteller · Context: ' + escapeHtml(state.activeScreen || 'HOME') + '</span>' + aiBadge + '</div>' +
+        '<div class="card-title"><span>Storyteller · Context: ' + escapeHtml(currentExperienceName(state.activeScreen || 'HOME')) + '</span>' + aiBadge + '</div>' +
         chartCtxHtml +
-        '<div id="lumi-intro" class="gt-lumi-intro">'+narrativeMarkup('Every family has a story. What would you like to discover today?')+'</div>' +
+        '<div id="lumi-intro" class="gt-lumi-intro">'+narrativeMarkup('You belong here. What would help you live with more care today?')+'</div>' +
         briefHtml +
         '<button type="button" id="btn-story-brief" class="btn-secondary" style="margin-top:0;margin-bottom:10px;" onclick="App.requestStoryBrief()">Generate Today\'s Family Story</button>' +
         '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">' + contextPrompts + '</div>' +
@@ -3570,6 +3692,8 @@
 
     return {
       init: init,
+      toggleRitual:toggleRitual,
+      toggleRitualPreference:toggleRitualPreference,
       navigate: navigate,
       refresh: refresh,
       nextAwakeningThought: nextAwakeningThought,
