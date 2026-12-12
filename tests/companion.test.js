@@ -640,6 +640,24 @@ function testIntentionalLiving() {
   console.log('[PASS] Experience names, custom overrides, optional daily rhythm and day rollover');
 }
 testIntentionalLiving();
+function testConsentBoundary() {
+  let calls=[];
+  const sandbox={console:{warn(){}},AppUtils:{parseBoolean_:(v,d)=>v==null?d:String(v).toLowerCase()==='true'},PropertiesService:{getScriptProperties:()=>({getProperty:k=>k==='GEMINI_API_KEY'?'fake-key':null})},DataService:{buildAdvisorSnapshot_:()=>({livingStory:{memoryEcho:'PRIVATE_MEMORY',livingMomentText:'Private invitation'},celebrations:['PRIVATE_HEALTH'],gentleReminders:[]}),buildDomainSnapshot_:()=>({domain:{domainKey:'HEALTH',label:'PRIVATE_DOMAIN',factSummary:'PRIVATE_FACT',dynamicPrompt:'PRIVATE_PROMPT'}})},UrlFetchApp:{fetch:(url,opts)=>{calls.push(JSON.parse(opts.payload));return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({candidates:[{content:{parts:[{text:'Listen with care.'}]}}]})};}}};
+  vm.createContext(sandbox);vm.runInContext(read('src/AIAdvisor.gs'),sandbox);
+  const ai=sandbox.AIAdvisor;
+  assert.equal(ai.generateStoryBrief_({settings:{AI_ENABLED:'true'}}).aiAvailable,false);
+  assert.equal(calls.length,0);
+  const cfg={settings:{AI_ENABLED:'true',AI_EXTERNAL_PROCESSING_CONSENT:'true'}};
+  assert.equal(ai.generateStoryBrief_(cfg).aiAvailable,true);
+  ai.askStoryAdvisor_('How can I listen better?',[{text:'PRIVATE_HISTORY'}],cfg,'HOME');
+  ai.askDomainInsight_('HEALTH',cfg);
+  assert.equal(calls.length,3);
+  assert.ok(!JSON.stringify(calls).includes('PRIVATE_'),'Automatic private records must not leave the app');
+  assert.equal(ai.generateStoryBrief_({settings:{...cfg.settings,HIDE_PERSONAL_DATA:'true'}}).aiAvailable,false);
+  assert.equal(calls.length,3);
+  console.log('[PASS] AI consent and outbound data boundary');
+}
+testConsentBoundary();
 testGalaxyLifecycle();
 testBackendContracts();
 testFrontendContracts();

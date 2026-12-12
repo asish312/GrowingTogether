@@ -2245,7 +2245,7 @@ var DataService = (function() {
         'APP_NAME', 'APP_SUBTITLE', 'DEFAULT_THEME', 'AMBIENT_SKY_ENABLED',
         'HIDE_PERSONAL_DATA', 'COMPANION_ENABLED', 'AI_ENABLED',
         'LITTLE_WINS_ENABLED', 'LITTLE_WINS_TITLE', 'DAILY_QUOTE_ENDPOINT',
-        'CACHE_TTL_SECONDS', 'WELCOME_MESSAGES'
+        'CACHE_TTL_SECONDS', 'WELCOME_MESSAGES', 'AI_EXTERNAL_PROCESSING_CONSENT'
       ];
       var filtered = {};
       allowedSettingKeys.forEach(function(k) {

@@ -66,7 +66,7 @@
       simState: { push: null, stepUp: null, startToday: false, baseReality: null },
       comebackGapDays: 0,
       comebackDismissed: false,
-      inlineStoryData: null,
+      inlineStoryData: null, inlineStoryBusy:false, inlineStoryRequest:0,
       proactiveAlerts: [],
       roadmapEraIndex: null,
       activeChartContext: '',
@@ -350,10 +350,9 @@
       applyExperience();
       updateSkyButton();
       setInterval(function(){if(state.appearance && state.appearance.followTime && document.visibilityState !== 'hidden'){applyExperience();updateExperienceSelection();}},60000);
-      if (readStorage(STORAGE_KEYS.SIDEBAR_COLLAPSED, false)) {
-        var af = document.getElementById('app-frame');
-        if (af) af.classList.add('sidebar-collapsed');
-      }
+      var af = document.getElementById('app-frame');
+      if(af)af.classList.add('sidebar-collapsed');
+      syncSidebarDisclosure();
       initLivingSkyCanvas();
       installIdleFold();
       if(window.matchMedia){var reduced=window.matchMedia('(prefers-reduced-motion: reduce)');if(reduced.addEventListener)reduced.addEventListener('change',function(){updateSkyButton();if(reduced.matches){cancelLumiArrival();stopAwakeningTyping(true);finishNarrativeWriters();}});}
@@ -466,6 +465,7 @@
       state.navigationRequest += 1;
       state.quoteRequest += 1; state.quoteBusy=false;
       if(state.quoteTimer!==null){clearTimeout(state.quoteTimer);state.quoteTimer=null;}
+      state.inlineStoryRequest++;state.inlineStoryBusy=false;state.inlineStoryData=null;state.advisorBrief=null;
       state.screenCache = {};
       state.prefetchInFlight = false;
     }
@@ -716,6 +716,7 @@
         return;
       }
       state.privacyMode = !state.privacyMode;
+      state.inlineStoryRequest++;state.inlineStoryBusy=false;state.inlineStoryData=null;state.advisorBrief=null;
       updatePrivacyButton();
       if (state.screenCache[state.activeScreen]) {
         renderActiveScreen(state.screenCache[state.activeScreen], false);
@@ -765,11 +766,17 @@
       }
     }
 
+    function syncSidebarDisclosure() {
+      var af=document.getElementById('app-frame'),btn=document.getElementById('btn-sidebar-collapse');
+      if(!af||!btn)return;
+      var expanded=!af.classList.contains('sidebar-collapsed');
+      btn.setAttribute('aria-expanded',String(expanded));btn.setAttribute('aria-label',expanded?'Collapse navigation':'Expand navigation');
+    }
     function toggleSidebarCollapse() {
       var af = document.getElementById('app-frame');
       if (!af) return;
       var collapsed = af.classList.toggle('sidebar-collapsed');
-      writeStorage(STORAGE_KEYS.SIDEBAR_COLLAPSED, collapsed);
+      syncSidebarDisclosure();
     }
 
     function pickDefaultGroupBy(screenKey, payload) {
@@ -1081,13 +1088,13 @@
     function scheduleWelcomeNext() {
       if(state.welcomeTimer!==null)clearTimeout(state.welcomeTimer);
       state.welcomeTimer=null;
-      if(getWelcomeMessages().length<2 || !document.getElementById('welcome-rotator-text'))return;
+      if(getWelcomeMessages().length<2 || !document.getElementById('welcome-rotator-text') || !(state.appearance||experienceDefaults()).thoughts)return;
       // No perpetual rotation when motion is disabled. Manual tap still works.
       if(!canTypeNarrative())return;
       state.welcomeTimer=setTimeout(function(){
         state.welcomeTimer=null;
         if(canTypeNarrative())cycleWelcomeMessage();
-      },5500);
+      },12000);
     }
     function startHomeNarration(animateEntrance) {
       var messages=getWelcomeMessages();
@@ -1129,23 +1136,32 @@
       dropJarWin('Returned calmly after ' + state.comebackGapDays + ' days (Restart Without Guilt)', 'Restart');
     }
 
+    function storyAIEnabled() {
+      return !state.privacyMode && state.aiStatus && state.aiStatus.configured && state.aiStatus.enabled &&
+        String(state.settings.AI_EXTERNAL_PROCESSING_CONSENT||'false').toLowerCase()==='true';
+    }
+    function updateInlineReflection() {
+      var slot=document.getElementById('gt-story-reflection'),btn=document.getElementById('btn-inline-story');
+      if(slot)slot.innerHTML=state.inlineStoryData&&state.inlineStoryData.aiAvailable&&!state.privacyMode
+        ? '<div class="gt-story-label">Lumi · AI suggestion</div><p>'+escapeHtml(state.inlineStoryData.story)+'</p>':'';
+      if(btn){btn.disabled=state.inlineStoryBusy;btn.textContent=state.inlineStoryBusy?'Reflecting…':state.inlineStoryData&&state.inlineStoryData.aiAvailable?'Refresh reflection':'✦ Reflect with Lumi';}
+    }
     function refreshInlineStory() {
-      var btn = document.getElementById('btn-inline-story');
-      if (btn) { btn.disabled = true; btn.textContent = 'Weaving...'; }
-      google.script.run
-        .withSuccessHandler(function(res) {
-          if (res && res.success && res.data) {
-            state.inlineStoryData = res.data;
-            state.advisorBrief = res.data;
-          }
-          if (state.screenCache[state.activeScreen]) {
-            renderActiveScreen(state.screenCache[state.activeScreen], false);
-          }
-        })
-        .withFailureHandler(function() {
-          if (btn) { btn.disabled = false; btn.textContent = '✦ Weave Story'; }
-        })
-        .getCompanionStoryBrief(SESSION_TICKET);
+      if(!storyAIEnabled()||state.inlineStoryBusy)return;
+      state.inlineStoryBusy=true;var request=++state.inlineStoryRequest,epoch=state.cacheEpoch;
+      updateInlineReflection();
+      var timer=setTimeout(function(){finish(null);},20000);
+      function finish(res){
+        if(request!==state.inlineStoryRequest||epoch!==state.cacheEpoch){clearTimeout(timer);return;}
+        clearTimeout(timer);state.inlineStoryRequest++;state.inlineStoryBusy=false;
+        if(res&&res.success&&res.data&&res.data.aiAvailable&&!state.privacyMode){
+          state.inlineStoryData=res.data;state.advisorBrief=res.data;
+        }else if(res&&!res.success&&/access restricted|session expired/i.test(String(res.error||''))){onError(res.error);return;}
+        else showToast('info','Local story is ready','AI reflection is unavailable. Your recorded story is unchanged.');
+        updateInlineReflection();
+      }
+      try{google.script.run.withSuccessHandler(finish).withFailureHandler(function(){finish(null);}).getCompanionStoryBrief(SESSION_TICKET);}
+      catch(e){finish(null);}
     }
 
     function updateHeaderAlertPill() {
@@ -1296,50 +1312,28 @@
     }
 
     function renderLivingStoryCard(payload) {
-      var ls = payload.livingStory;
-      if (!ls) return '';
-      var comebackHtml = (state.comebackGapDays >= 2 && !state.comebackDismissed)
-        ? '<div class="comeback-banner">' +
-            '<span>🌅 <strong>Welcome back after ' + state.comebackGapDays + ' days.</strong> Do not turn missed days into guilt — returning today is Win #1.</span>' +
-            '<button type="button" class="inline-edit-btn" onclick="App.dropComebackWin()">👍 Drop Comeback Win</button>' +
-          '</div>'
-        : '';
-
-      var wovenHtml = state.inlineStoryData && state.inlineStoryData.story
-        ? '<div class="story-thread" style="margin-top:8px;margin-bottom:0;border-left-color:var(--gold);background:var(--gold-soft);">' +
-            '<strong>' + (state.inlineStoryData.aiAvailable ? '✦ Gemini Storyteller: ' : '✦ Today\'s Story: ') + '</strong>' +
-            escapeHtml(state.inlineStoryData.story) +
-          '</div>'
-        : '';
-
-      return '<div class="card living-story-card">' +
-        '<div class="card-title">' +
-          '<span>📖 ' + escapeHtml(ls.chapterLabel || 'Living Story') + '</span>' +
-          
-        '</div>' +
-        comebackHtml +
-        '<div class="item-sub" style="margin-bottom:12px;color:var(--text-primary);font-size:0.86rem;">' + escapeHtml(ls.chapterSubtitle || '') + '</div>' +
-        '<div class="story-grid-2col">' +
-          '<div class="story-memory-bookmark">' +
-            '<div><div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--lavender-text);margin-bottom:4px;">📸 Memory Echo · Lived Story</div>' +
-            '<div style="font-size:0.86rem;line-height:1.48;">' + escapeHtml(ls.memoryEcho || '') + '</div></div>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-              '<button type="button" class="inline-edit-btn" onclick="App.openQuickForm(\'ADD_MEMORY\')">📸 Capture a Moment</button>' +
-              '<button type="button" class="quote-refresh-btn" onclick="App.navigate(\'ROADMAP\')">🗺️ Time Roadmap →</button>' +
-            '</div>' +
-          '</div>' +
-          '<div class="story-ritual-panel">' +
-            '<div><div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--sage-text);margin-bottom:4px;">✦ Today\'s 2-Min Ritual · ' + escapeHtml(ls.livingMomentTitle || 'Presence') + '</div>' +
-            '<div style="font-size:0.85rem;line-height:1.48;margin-bottom:6px;">' + escapeHtml(ls.livingMomentText || '') + '</div>' +
-            '<div class="item-sub" style="color:var(--text-muted);">🌱 ' + escapeHtml(ls.horizonLine || '') + '</div></div>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-              '<button type="button" id="btn-inline-story" class="quote-refresh-btn" onclick="App.refreshInlineStory()">✦ Weave Story</button>' +
-              '<button type="button" class="quote-refresh-btn" onclick="App.openContextualLumi()">💬 Ask Lumi</button>' +
-            '</div>' +
-          '</div>' +
-        '</div>' +
-        wovenHtml +
-      '</div>';
+      var ls=payload.livingStory;
+      if(!ls)return '';
+      var hidden=state.privacyMode||Boolean(payload.child&&payload.child.hidden);
+      var memory=hidden?'':String(ls.memoryEcho||'');
+      var invitation=hidden?'Make room for one quiet moment together.':String(ls.livingMomentText||'Make room for one quiet moment together.');
+      var chapter=hidden?'Our current chapter':String(ls.chapterLabel||'Our current chapter');
+      var subtitle=hidden?'Every day is a chance to be present.':String(ls.chapterSubtitle||'');
+      var reflection=state.inlineStoryData&&state.inlineStoryData.aiAvailable&&!hidden
+        ? '<div class="gt-story-label">Lumi · AI suggestion</div><p>'+escapeHtml(state.inlineStoryData.story)+'</p>':'';
+      var canAI=storyAIEnabled()&&!hidden;
+      var comeback=(state.comebackGapDays>=2&&!state.comebackDismissed)
+        ? '<div class="comeback-banner"><span>Welcome back. Returning is enough.</span><button type="button" class="inline-edit-btn" onclick="App.dropComebackWin()">Acknowledge a small win</button></div>':'';
+      return '<div class="card living-story-card gt-present-story"><div class="card-title"><span>✦ Today’s chapter</span></div>'+
+        comeback+'<div class="gt-story-chapter">'+escapeHtml(chapter)+'</div>'+
+        '<p class="gt-story-intro">'+escapeHtml(subtitle)+'</p>'+
+        '<div class="gt-story-thread">'+(memory?'<div class="gt-story-moment"><span aria-hidden="true">✧</span><div><div class="gt-story-label">A moment remembered</div><p>'+escapeHtml(memory)+'</p></div></div>':'')+
+        '<div class="gt-story-moment"><span aria-hidden="true">♡</span><div><div class="gt-story-label">One gentle invitation</div><p>'+escapeHtml(invitation)+'</p></div></div></div>'+
+        '<div id="gt-story-reflection" class="gt-story-reflection" aria-live="polite">'+reflection+'</div>'+
+        '<div class="gt-story-actions">'+(!hidden?'<button type="button" class="inline-edit-btn" onclick="App.openQuickForm(\'ADD_MEMORY\')">Capture a moment</button>':'')+
+        '<button type="button" class="quote-refresh-btn" onclick="App.navigate(\'ROADMAP\')">Our journey →</button>'+
+        (canAI?'<button type="button" id="btn-inline-story" class="quote-refresh-btn" onclick="App.refreshInlineStory()"'+(state.inlineStoryBusy?' disabled':'')+'>'+(state.inlineStoryBusy?'Reflecting…':reflection?'Refresh reflection':'✦ Reflect with Lumi')+'</button>':'')+
+        '</div></div>';
     }
 
     function renderExploreAgeFocus(stream) {
@@ -1588,7 +1582,7 @@
       var pill = document.getElementById('constellation-detail-pill');
       if (!pill || !node) return;
       pill.innerHTML = '<div><strong>' + escapeHtml(node.label) + '</strong> · <span style="opacity:0.85;">' + escapeHtml(node.detail) + '</span></div>' +
-        '<button type="button" class="quote-refresh-btn" onclick="App.navigate(\'' + escapeHtml(node.screenKey) + '\')">Open ' + escapeHtml(node.screenKey) + ' →</button>';
+        '<button type="button" class="quote-refresh-btn" onclick="App.navigate(\'' + escapeHtml(node.screenKey) + '\')">Open ' + escapeHtml(currentExperienceName(node.screenKey)) + ' →</button>';
     }
 
     function renderJourneyConstellation(constellation) {
@@ -1650,7 +1644,7 @@
         '</div>' +
         '<div id="constellation-detail-pill" class="constellation-detail-pill">' +
           '<div><strong>' + escapeHtml(activeNode.label) + '</strong> · <span style="opacity:0.85;">' + escapeHtml(activeNode.detail) + '</span></div>' +
-          '<button type="button" class="quote-refresh-btn" onclick="App.navigate(\'' + escapeHtml(activeNode.screenKey) + '\')">Open ' + escapeHtml(activeNode.screenKey) + ' →</button>' +
+          '<button type="button" class="quote-refresh-btn" onclick="App.navigate(\'' + escapeHtml(activeNode.screenKey) + '\')">Open ' + escapeHtml(currentExperienceName(activeNode.screenKey)) + ' →</button>' +
         '</div>' +
       '</div>';
     }
@@ -1718,7 +1712,7 @@
       }).join('');
 
       return '<div class="card" data-gt-essential="true">' +
-        '<div class="card-title"><span>✅ Finish What You Start · Next Closures</span><span class="badge">' + items.length + '</span></div>' +
+        '<div class="card-title"><span>✓ Next actions</span><span class="badge">' + items.length + '</span></div>' +
         rowsHtml +
       '</div>';
     }
@@ -1887,10 +1881,10 @@
     // ========================================================================
     function getContextPromptsForScreen(screenKey) {
       var k = String(screenKey || 'HOME').toUpperCase();
-      if (k === 'CARE') return ['List recorded upcoming care appointments', 'Help me prepare questions for the pediatrician'];
-      if (k === 'FUTURE') return ['Summarize recorded contributions and planned amounts', 'Explain the assumptions in our education forecast'];
+      if (k === 'CARE') return ['How can we prepare calmly for a pediatrician visit?', 'What questions can I ask about everyday care?'];
+      if (k === 'FUTURE') return ['How can we plan for the future without sacrificing today?', 'What assumptions matter in an education forecast?'];
       if (k === 'EXPLORE') return ['Suggest a 5-minute joyful sensory play idea today', 'How should we balance language & screen-free habits?'];
-      if (k === 'JOURNAL') return ['Help turn today\'s quiet routine into a meaningful memory', 'Celebrate recent small wins in our family book'];
+      if (k === 'JOURNAL') return ['Help turn a quiet routine into a meaningful memory', 'How can we acknowledge small wins without comparison?'];
       if (k === 'ROADMAP') return ['What matters most between Birth and Year 1?', 'Connect today\'s habits to Age 18 independence'];
       return ['What small act of care can I offer today?', 'How can I respond rather than react?', 'Help me notice what I already have and choose two meaningful priorities'];
     }
@@ -2110,6 +2104,7 @@
           '<div class="form-group"><label class="form-label">Hide Personal Data Default</label><select class="form-control" name="HIDE_PERSONAL_DATA">' + boolOpt(s.HIDE_PERSONAL_DATA, false) + '</select></div>' +
           '<div class="form-group"><label class="form-label">Stage 1 Living Companion (Lumi)</label><select class="form-control" name="COMPANION_ENABLED">' + boolOpt(s.COMPANION_ENABLED, true) + '</select></div>' +
           '<div class="form-group"><label class="form-label">Stage 2 Gemini AI Enabled</label><select class="form-control" name="AI_ENABLED">' + boolOpt(s.AI_ENABLED, false) + '</select></div>' +
+          '<div class="form-group"><label class="form-label">Allow external AI processing</label><select class="form-control" name="AI_EXTERNAL_PROCESSING_CONSENT">' + boolOpt(s.AI_EXTERNAL_PROCESSING_CONSENT, false) + '</select><small class="item-sub">Only generic reflection prompts and questions you submit are sent to Gemini. Workbook records stay local to the app.</small></div>' +
           '<div class="form-group"><label class="form-label">Little Wins Jar Card</label><select class="form-control" name="LITTLE_WINS_ENABLED">' + boolOpt(s.LITTLE_WINS_ENABLED, true) + '</select></div>' +
           '<div class="form-group"><label class="form-label">Daily Gita Verse Path</label><input class="form-control" name="DAILY_QUOTE_ENDPOINT" value="' + escapeHtml(s.DAILY_QUOTE_ENDPOINT || 'slok') + '"></div>' +
         '</div>' +
@@ -2196,6 +2191,7 @@
           HIDE_PERSONAL_DATA: String(fd.get('HIDE_PERSONAL_DATA') || 'FALSE'),
           COMPANION_ENABLED: String(fd.get('COMPANION_ENABLED') || 'TRUE'),
           AI_ENABLED: String(fd.get('AI_ENABLED') || 'FALSE'),
+          AI_EXTERNAL_PROCESSING_CONSENT: String(fd.get('AI_EXTERNAL_PROCESSING_CONSENT') || 'FALSE'),
           LITTLE_WINS_ENABLED: String(fd.get('LITTLE_WINS_ENABLED') || 'TRUE'),
           DAILY_QUOTE_ENDPOINT: String(fd.get('DAILY_QUOTE_ENDPOINT') || 'slok').trim(),
           WELCOME_MESSAGES: rawWelcome || DEFAULT_WELCOME_MESSAGES.join('|')
@@ -2325,7 +2321,7 @@
       }).join('');
 
       var contextPrompts = getContextPromptsForScreen(state.activeScreen).map(function(qp) {
-        return '<button type="button" class="pill-tab" onclick="var i=document.getElementById(\'lumi-question-input\');if(i){i.value=\'' + escapeHtml(qp) + '\';i.form.dispatchEvent(new Event(\'submit\', {cancelable:true}));}">✦ ' + escapeHtml(qp) + '</button>';
+        return '<button type="button" class="pill-tab" onclick="var i=document.getElementById(\'lumi-question-input\');if(i){i.value=\'' + escapeHtml(qp) + '\';i.focus();}">✦ ' + escapeHtml(qp) + '</button>';
       }).join('');
 
       var chartCtxHtml = state.activeChartContext
@@ -2349,6 +2345,7 @@
         '<button type="button" id="btn-story-brief" class="btn-secondary" style="margin-top:0;margin-bottom:10px;" onclick="App.requestStoryBrief()">Generate Today\'s Family Story</button>' +
         '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">' + contextPrompts + '</div>' +
         chatHistoryHtml +
+        '<p class="item-sub">'+(storyAIEnabled()?'Gemini receives only the question you submit. Leave out names, health and financial details.':'Local guide · no external AI request.')+'</p>' +
         '<form style="display:flex;gap:8px;margin-top:8px;" onsubmit="event.preventDefault(); App.submitAdvisorQuestion(this);">' +
           '<input id="lumi-question-input" class="form-control" name="question" type="text" placeholder="Ask about this page, a milestone, or balance..." required>' +
           '<button type="submit" id="btn-ask-advisor" class="inline-edit-btn" style="padding:0 16px;min-height:44px;">Ask</button>' +
@@ -2357,6 +2354,7 @@
     }
 
     function requestStoryBrief() {
+      if(state.privacyMode){showToast('info','Privacy mode','Turn off visual privacy mode before using the story advisor.');return;}
       var btn = document.getElementById('btn-story-brief');
       if (btn) { btn.disabled = true; btn.textContent = 'Weaving story...'; }
       google.script.run
@@ -2377,6 +2375,7 @@
       var inp = formEl.elements.question;
       var q = String(inp.value || '').trim();
       if (!q) return;
+      if(state.privacyMode){showToast('info','Privacy mode','Turn off visual privacy mode before using the story advisor.');return;}
       inp.value = '';
       state.advisorHistory.push({ role: 'user', text: q });
       renderCompanionTab('story');

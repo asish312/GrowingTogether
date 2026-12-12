@@ -14,7 +14,7 @@
     <!-- Adaptive 24-30 FPS Midnight Blue Living Sky Canvas (Dark Mode Only) -->
     <canvas id="livingSkyCanvas" aria-hidden="true"></canvas>
 
-    <div id="app-frame" class="app-frame" data-gt-ready="false">
+    <div id="app-frame" class="app-frame sidebar-collapsed" data-gt-ready="false">
       <!-- Desktop Persistent Sidebar (>= 1024px) -->
       <aside class="desktop-sidebar" aria-label="Primary Navigation">
         <div>
@@ -24,7 +24,7 @@
               <div id="sidebar-title" class="sidebar-brand-title">Growing Together</div>
               <div id="sidebar-subtitle" class="sidebar-brand-sub">Care, Discovery &amp; Future</div>
             </div>
-            <button id="btn-sidebar-collapse" type="button" class="sidebar-collapse-btn" onclick="App.toggleSidebarCollapse()" aria-label="Toggle Sidebar" title="Collapse / Expand Sidebar">⇄</button>
+            <button id="btn-sidebar-collapse" type="button" class="sidebar-collapse-btn" onclick="App.toggleSidebarCollapse()" aria-label="Expand navigation" aria-expanded="false" aria-controls="desktop-nav" title="Collapse / Expand Sidebar">⇄</button>
           </div>
           <nav id="desktop-nav" class="sidebar-nav"></nav>
         </div>
