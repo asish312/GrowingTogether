@@ -1,0 +1,34 @@
+/* Public preview: entirely fictional records. No Apps Script or network API. */
+(function(root){
+  'use strict';
+  const screens=[['HOME','Together','DASHBOARD'],['CARE','Vitality','LIST'],['EXPLORE','Discovery','LIST'],['FUTURE','Future','LIST'],['JOURNAL','Memories','LIST'],['ROADMAP','Journey','ROADMAP']].map(([key,displayName,layoutType])=>({key,displayName,layoutType}));
+  const settings={APP_NAME:'Growing Together',DEFAULT_THEME:'dark',COMPANION_ENABLED:'true',AMBIENT_SKY_ENABLED:'true'};
+  const section=(key,title,rows)=>({sourceKey:key,title,primaryHeader:'Title',statusHeader:'Status',fields:[{headerName:'Title',displayLabel:'Title'},{headerName:'Detail',displayLabel:'Detail'},{headerName:'Status',displayLabel:'Status'}],rows:rows.map(([Title,Detail,Status])=>({Title,Detail,Status})),writeMode:'READ_ONLY'});
+  const payloads=Object.fromEntries(screens.map(screen=>[screen.key,{screen,sections:[]}]));
+  payloads.HOME.child={totalMonths:12,togetherText:'One year together'};
+  payloads.HOME.actionQueue=[{title:'Make time for a family walk',category:'Together',dueText:'Today',screenKey:'CARE',tone:'info'}];
+  payloads.CARE.sections=[section('demo-care','Care and everyday wellbeing',[['Family walk','Enjoy time outdoors together','Planned'],['Care appointment','Example routine check-in','Upcoming']])];
+  payloads.EXPLORE.sections=[section('demo-explore','Discover through play',[['Picture books','Read together and notice curiosity','Active'],['Nature discovery','Explore textures and sounds','Planned']])];
+  payloads.FUTURE.sections=[section('demo-future','Intentional future',[['Family emergency fund','Review the fictional goal together','In progress'],['Learning experiences','Make space for curiosity','Planned']])];
+  payloads.JOURNAL.sections=[section('demo-journal','Moments to remember',[['A quiet morning','A fictional memory of reading together','Completed'],['Little kindness','An example of gratitude','Completed']])];
+  payloads.ROADMAP.roadmap={currentIndex:1,eras:[{title:'First moments',eraTag:'Past',emoji:'✧',ageRange:'Early days',status:'past',facts:['Celebrate the small beginnings.'],screenKey:'JOURNAL',actionLabel:'Memories'},{title:'Together today',eraTag:'Present',emoji:'🌱',ageRange:'Now',status:'current',facts:['Make room for care, play and connection.'],screenKey:'HOME',actionLabel:'Together'},{title:'Growing gently',eraTag:'Future',emoji:'✦',ageRange:'Ahead',status:'future',facts:['Build habits that support curiosity and belonging.'],screenKey:'FUTURE',actionLabel:'Future'}]};
+  const initial=()=>({settings,viewerLabel:'Demo Parent',childDisplayName:'Demo Child',screens,forms:[],initialScreenKey:'HOME',initialScreen:payloads.HOME,allScreens:payloads,aiStatus:{configured:false,enabled:false}});
+  const readOnly={
+    getInitialAppData:initial,refreshAppData:initial,getScreenData:key=>payloads[key],
+    getRemainingScreensData:()=>({screens:payloads}),
+    getAppSettingsPayload:()=>({settings,profile:{},domainInsights:[],aiStatus:{enabled:false,configured:false}})
+  };
+  function runner(ok=()=>{},fail=()=>{}){
+    return new Proxy({}, {get(_,key){
+      if(key==='withSuccessHandler')return fn=>runner(fn,fail);
+      if(key==='withFailureHandler')return fn=>runner(ok,fn);
+      return (...args)=>Promise.resolve().then(()=>{
+        if(!Object.prototype.hasOwnProperty.call(readOnly,key))throw Error('Public preview: this feature requires your own private installation.');
+        const data=readOnly[key](...args);if(!data)throw Error('Unknown demo screen');
+        return {success:true,timestamp:new Date().toISOString(),data:JSON.parse(JSON.stringify(data))};
+      }).then(ok,fail);
+    }});
+  }
+  if(typeof module==='object'&&module.exports)module.exports={runner,initial};
+  else{const values=new Map();root.GT_DEMO_STORAGE={getItem:k=>values.has(k)?values.get(k):null,setItem:(k,v)=>values.set(k,String(v)),removeItem:k=>values.delete(k)};root.google={script:{run:runner()}};}
+})(typeof window==='undefined'?null:window);
