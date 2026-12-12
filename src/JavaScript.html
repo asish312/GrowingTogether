@@ -1264,13 +1264,17 @@
     function renderProactiveSpotlight(alerts,items) {
       if(!alerts||!alerts.length)return '';
       var urgent=alerts.filter(function(a){return a.severity==='urgent';}).length;
-      var open=alerts.some(function(a){return a.severity==='urgent'||!alertHasAction(a,items);});
-      var rows=alerts.map(function(a,i){
-        return '<div class="gt-alert-row"><div><strong>'+escapeHtml(a.title||'Family reminder')+'</strong><p class="item-sub">'+escapeHtml(a.detail||'')+'</p></div>'+
+      var visible=[],duplicate=[];
+      alerts.forEach(function(a,i){
+        var row='<div class="gt-alert-row"><div><strong>'+escapeHtml(a.title||'Family reminder')+'</strong><p class="item-sub">'+escapeHtml(a.detail||'')+'</p></div>'+
           '<div class="item-actions-right"><button type="button" class="inline-edit-btn" onclick="App.triggerProactiveAction('+i+')">'+escapeHtml(a.ctaLabel||'Open')+'</button>'+
           '<button type="button" class="quote-refresh-btn" onclick="App.askLumiContextPrompt('+i+')">Ask Lumi</button></div></div>';
-      }).join('');
-      return '<details class="proactive-spotlight gt-attention-summary"'+(open?' open':'')+'><summary><span>✦ '+alerts.length+' family reminder'+(alerts.length===1?'':'s')+(urgent?' · '+urgent+' urgent':'')+'</span><span class="gt-attention-review">Review details</span></summary><div class="gt-alert-list">'+rows+'</div></details>';
+        if(a.severity==='urgent'||!alertHasAction(a,items))visible.push(row);else duplicate.push(row);
+      });
+      var title='✦ '+alerts.length+' family reminder'+(alerts.length===1?'':'s')+(urgent?' · '+urgent+' urgent':'');
+      return '<section class="proactive-spotlight gt-attention-summary" aria-label="Family reminders">'+
+        (visible.length?'<div class="gt-attention-heading">'+title+'</div><div class="gt-alert-list gt-visible-alerts">'+visible.join('')+'</div>':'')+
+        (duplicate.length?'<details class="gt-duplicate-alerts"><summary><span>'+(visible.length?duplicate.length+' also in Next actions':title)+'</span><span class="gt-attention-review">Review details</span></summary><div class="gt-alert-list">'+duplicate.join('')+'</div></details>':'')+'</section>';
     }
 
     function askLumiContextPrompt(alertIdxOrText) {

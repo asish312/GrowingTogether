@@ -659,9 +659,12 @@ function testFinalHomePolish(){
   assert.equal((app.__render().match(/aria-current="time"/g)||[]).length,1);
   const matching={sourceKey:'VACCINES',rowIndex:5,title:'Care',severity:'soon'};
   const items=[{sourceKey:'VACCINES',rowIndex:5}];
-  assert.ok(!app.__alert([matching],items).includes('gt-attention-summary" open'));
-  assert.ok(app.__alert([{...matching,severity:'urgent'}],items).includes('gt-attention-summary" open'));
-  assert.ok(app.__alert([matching],[]).includes('gt-attention-summary" open'));
+  assert.ok(!app.__alert([matching],items).includes('gt-visible-alerts'));
+  assert.ok(app.__alert([{...matching,severity:'urgent'}],items).includes('gt-visible-alerts'));
+  assert.ok(app.__alert([matching],[]).includes('gt-visible-alerts'));
+  const mixed=app.__alert([matching,{title:'Independent',severity:'soon'}],items);
+  assert.ok(mixed.includes('gt-visible-alerts')&&mixed.includes('gt-duplicate-alerts'));
+  assert.ok(mixed.indexOf('Independent')<mixed.indexOf('gt-duplicate-alerts'));
   assert.equal(app.__constellation({nodes:[]}), '');
   console.log('[PASS] Time-aware rituals, safe reminder disclosure and empty constellation');
 }

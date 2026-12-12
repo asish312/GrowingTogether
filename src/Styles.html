@@ -2118,7 +2118,9 @@
   .gt-attention-summary summary::-webkit-details-marker{display:none;}
   .gt-attention-review {font-size:.73rem;color:var(--text-muted);white-space:nowrap;}
   .gt-attention-review::after {content:" ▾";}
-  .gt-attention-summary[open] .gt-attention-review::after {content:" ▴";}
+  .gt-duplicate-alerts[open] .gt-attention-review::after {content:" ▴";}
+  .gt-attention-heading{font-size:.82rem;font-weight:600;color:var(--gold-text);padding:5px 0;}
+  .gt-visible-alerts + .gt-duplicate-alerts{border-top:1px solid var(--border-color);}
   .gt-alert-list{display:grid;gap:6px;}
   .gt-alert-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--border-color);}
   .gt-alert-row>div:first-child{flex:1;min-width:150px;}
