@@ -50,19 +50,19 @@ function include_(filename) {
   var spec = expected[filename];
   var opening = new RegExp('^\\s*<' + spec[0] + '(?:\\s[^>]*)?>', 'i');
   var closing = new RegExp('</' + spec[0] + '>\\s*$', 'i');
-  if (!opening.test(raw) || !closing.test(raw) || raw.indexOf(spec[1]) === -1 || /\\bvar\\s+Security\\s*=|function\\s+enforceAuthorization_\\s*\\(/.test(raw)) {
+  if (!opening.test(raw) || !closing.test(raw) || raw.indexOf(spec[1]) === -1 || /\bvar\s+Security\s*=|function\s+enforceAuthorization_\s*\(/.test(raw)) {
     throw new Error('Invalid client HTML partial: ' + filename + '. Check file type and contents.');
   }
   return raw;
 }
 
 function validateWebShell_(raw) {
-  if (!/^\\s*<!doctype html>/i.test(raw) || !/<html\\b/i.test(raw) ||
+  if (!/^\s*<!doctype html>/i.test(raw) || !/<html\b/i.test(raw) ||
       raw.indexOf('id="app-frame"') === -1 ||
       raw.indexOf("include_('Styles')") === -1 ||
       raw.indexOf("include_('Galaxy')") === -1 ||
       raw.indexOf("include_('JavaScript')") === -1 ||
-      /\\bvar\\s+Security\\s*=|function\\s+enforceAuthorization_\\s*\\(/.test(raw)) {
+      /\bvar\s+Security\s*=|function\s+enforceAuthorization_\s*\(/.test(raw)) {
     throw new Error('Invalid Index HTML shell. Check the deployed Apps Script HTML file.');
   }
 }
