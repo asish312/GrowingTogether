@@ -1,6 +1,6 @@
 /**
  * Growing Together — Privacy, Authorization, Session Ticket & Write-Validation Guard
- * Enforces family-only access, session tickets for web RPCs, redacts sensitive identifiers,
+ * Supports optional account restrictions, session tickets for web RPCs, redacts sensitive identifiers,
  * and validates server-side writes against formula injection and duplicate submissions.
  */
 
@@ -9,7 +9,8 @@ var Security = (function() {
   var SESSION_TICKET_TTL_SEC = 21600; // 6 hours
 
   // Read the security policy live; never cache it with workbook appearance settings.
-  // A configured Script Property (even if blank) takes precedence over the legacy row.
+  // Script Properties are the single authority. An absent/blank list adds no
+  // application-level restriction; Google deployment permissions still apply.
   function getAuthorizationPolicy_(settings) {
     var raw = null;
     try {
@@ -17,9 +18,13 @@ var Security = (function() {
         raw = PropertiesService.getScriptProperties().getProperty('ALLOWED_USERS');
       }
     } catch (err) {
-      return { valid: false, users: [], issue: 'Unable to read ALLOWED_USERS from Script Properties.' };
+      return { valid: false, restricted: true, users: [], issue: 'Unable to read ALLOWED_USERS from Script Properties.' };
     }
-    if (raw === null || raw === undefined) raw = (settings && settings.ALLOWED_USERS) || '';
+    // The legacy APP CONFIG row is deliberately ignored. Do not cache or
+    // synchronize account policy through the workbook.
+    if (raw === null || raw === undefined || !String(raw).trim()) {
+      return { valid: true, restricted: false, users: [], issue: '' };
+    }
     var entries = String(raw).split(',').map(function(email) {
       return email.trim().toLowerCase();
     }).filter(Boolean);
@@ -28,6 +33,7 @@ var Security = (function() {
     });
     return {
       valid: valid,
+      restricted: true,
       users: valid ? entries.filter(function(email, i) { return entries.indexOf(email) === i; }) : [],
       issue: valid ? '' : 'ALLOWED_USERS requires valid comma-separated Google account emails in Script Properties.'
     };
@@ -41,7 +47,8 @@ var Security = (function() {
 
   function enforceAuthorization_(settings) {
     var policy = getAuthorizationPolicy_(settings);
-    if (!policy.valid) throw new Error('Access restricted. The authorized family account list is missing or invalid.');
+    if (!policy.valid) throw new Error('Access restricted. The configured account list is invalid or unavailable.');
+    if (!policy.restricted) return;
     var activeEmail = '';
     try {
       if (typeof Session !== 'undefined') activeEmail = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();

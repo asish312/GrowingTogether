@@ -333,11 +333,19 @@ function testBackendContracts() {
   identity='';
   assert.throws(()=>sandbox.Security.enforceAuthorization_(staleSettings),/could not be verified/);
   property='';
-  assert.throws(()=>sandbox.Security.enforceAuthorization_(staleSettings),/missing or invalid/);
+  assert.equal(sandbox.Security.getAuthorizationPolicy_(staleSettings).restricted,false);
+  assert.doesNotThrow(()=>sandbox.Security.enforceAuthorization_(staleSettings));
+  assert.ok(!sandbox.AppConfig.validateConfiguration_({hasConfigSheet:true,settings:staleSettings}).issues.some(x=>x.includes('ALLOWED_USERS')));
   property='family@example.test,invalid';
   assert.equal(sandbox.Security.getAuthorizationPolicy_(staleSettings).valid,false);
-  property=null;identity='old@example.test';
+  assert.throws(()=>sandbox.Security.enforceAuthorization_(staleSettings),/invalid or unavailable/);
+  property=null;identity='another@example.test';
+  assert.equal(sandbox.Security.getAuthorizationPolicy_(staleSettings).restricted,false);
   assert.doesNotThrow(()=>sandbox.Security.enforceAuthorization_(staleSettings));
+  property=' , ';
+  assert.equal(sandbox.Security.getAuthorizationPolicy_(staleSettings).valid,false);
+  sandbox.PropertiesService.getScriptProperties=()=>{throw new Error('Unavailable');};
+  assert.throws(()=>sandbox.Security.enforceAuthorization_(staleSettings),/invalid or unavailable/);
   sandbox.PropertiesService.getScriptProperties=()=>({getProperty:()=>null});
   delete sandbox.Session;
 

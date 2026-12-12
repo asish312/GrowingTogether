@@ -78,8 +78,12 @@ See [docs/AI_INTEGRATION.md](docs/AI_INTEGRATION.md) for provider and privacy de
 3. Enable the manifest in Apps Script project settings and use `src/appsscript.json`.
 4. Set `DEFAULT_SPREADSHEET_ID` in Script Properties if the script is not bound to the workbook.
 5. Run `setupAppConfig()` for a new workbook, or `syncMissingAppSettings()` for an existing configuration.
-6. Set `ALLOWED_USERS` in Apps Script Project Settings → Script Properties to the exact comma-separated Google account emails permitted to use the app. This is the primary live allowlist; a legacy APP CONFIG row is used only when the property is absent. Empty or invalid lists and unverifiable identities are denied. Do not duplicate the list in the workbook.
-7. Deploy to execute as the user accessing the app. Require signed-in Google users and ensure each user can access the backing Sheet; do not enable anonymous access.
+6. Optional: set `ALLOWED_USERS` in Apps Script Project Settings → Script Properties to comma-separated Google account emails. If the property is absent or blank, the app adds no email restriction and the Google deployment's access policy still applies. A nonempty list enables account restriction; invalid lists, unreadable properties, unverified identities and unlisted accounts are denied in restricted mode. Any old APP CONFIG allowlist row is ignored; migrate any intended restrictions to Script Properties.
+7. Keep deployment access private for real family records. For multi-user testing, use a synthetic workbook, deploy to execute as the user accessing the app, require signed-in Google users, and grant each tester appropriate Sheet access. Do not enable anonymous access to real family records. The repository manifest remains owner-only; changing access is a deliberate deployment decision.
+
+### Future role-based access
+
+If role-based layouts are introduced, permissions must be enforced by server-side data and mutation checks, not merely by hiding navigation. A simple role mapping (owner, caregiver, viewer) can be added after the access model and test workbook are validated. Roles are not implemented in the current release.
 8. Re-authorize the project when Google requests updated scopes.
 
 ### Enable AI only when ready
