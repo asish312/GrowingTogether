@@ -4,6 +4,10 @@
 
 *Life is here. Live it.*
 
+**[Explore the public preview](https://asish312.github.io/GrowingTogether/)** — fictional family records and the shared interface. Available after GitHub Pages deployment. No Google Sheet, sign-in or AI credentials required.
+
+The preview is read-only for server actions; device experiences can be explored in memory. To build locally: `node scripts/build-demo.mjs`, then `python -m http.server 8000 --directory dist/growing-together-demo`.
+
 ---
 
 It began with a little light entering our lives.
