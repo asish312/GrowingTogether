@@ -61,3 +61,7 @@ There is no build step. Manual checks and live deployment validation are describ
 ---
 
 **A peaceful mind. A strong body. A compassionate heart. A grateful life.**
+
+## License
+
+Current project releases are licensed under [GNU GPL-3.0-only](LICENSE). Earlier MIT-licensed releases retain their original permissions; their copyright and permission notice is preserved in [LICENSES/previous-MIT.txt](LICENSES/previous-MIT.txt). Separately licensed third-party components retain their own terms.
