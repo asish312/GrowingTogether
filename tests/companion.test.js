@@ -97,7 +97,16 @@ function testWebShellBoundary() {
   sandbox.Session.getActiveUser=()=>({getEmail:()=>''});
   assert.equal(sandbox.getViewerLabel_({},'mock-ticket'),'');
   sandbox.Session.getActiveUser=()=>({getEmail:()=> 'parent123@example.test'});
+  assert.equal(sandbox.getViewerLabel_({},'mock-ticket'),'Parent');
+  sandbox.Session.getActiveUser=()=>({getEmail:()=> '123@example.test'});
   assert.equal(sandbox.getViewerLabel_({},'mock-ticket'),'');
+  let nameReads=0;
+  sandbox.SpreadsheetRepository.readRangeGrid_=(sheet,range)=>{nameReads++;assert.equal(sheet,'SETUP & MASTER DATA');assert.equal(range,'B5');return [['  Test Child  ']];};
+  assert.equal(sandbox.getChildDisplayName_({}),'Test Child');
+  assert.equal(sandbox.getChildDisplayName_({HIDE_PERSONAL_DATA:true}),'');
+  assert.equal(nameReads,1,'Shared privacy must not read child display name');
+  sandbox.SpreadsheetRepository.readRangeGrid_=()=>{throw Error('unavailable');};
+  assert.equal(sandbox.getChildDisplayName_({}),'');
   assert.strictEqual(typeof sandbox.include, 'undefined', 'No public arbitrary HTML loader');
   assert.throws(()=>sandbox.include_('Security'), /Unrecognized/);
   for (const name of ['Index','Styles','Galaxy','JavaScript']) {

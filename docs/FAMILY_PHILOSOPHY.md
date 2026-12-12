@@ -55,3 +55,7 @@ No engagement targets, compulsory streaks, shame, child rankings or relationship
 ## Implementation status
 
 Experience labels, optional device-local Daily Oxygen marks, daily care invitation, expandable principles and Lumi prompt guidance are implemented in the first identity and rhythm pass. Shared family routines, actual-data memory constellations, dedicated Digital Freedom and Inner Ocean experiences are future work; do not claim they are implemented. No new spreadsheet schema is needed for this pass.
+
+## Our identity
+
+**Live Fully. Love Deeply. Grow Gently.** Life is here. Live it. Each family's little light is personal: the dedication draws its name from the existing workbook child profile rather than a fixed name or a claim about the meaning of every child's name. Bring warmth to others, hope to new beginnings, and grace to ordinary moments.

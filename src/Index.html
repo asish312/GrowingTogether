@@ -4,7 +4,7 @@
     <base target="_top">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
-    <title>Growing Together — A Journey of Care, Discovery &amp; Possibilities</title>
+    <title>Growing Together — Live Fully. Love Deeply. Grow Gently.</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -22,7 +22,7 @@
             <div class="brand-badge" aria-hidden="true">✦</div>
             <div class="sidebar-brand-text">
               <div id="sidebar-title" class="sidebar-brand-title">Growing Together</div>
-              <div id="sidebar-subtitle" class="sidebar-brand-sub">Care, Discovery &amp; Future</div>
+              <div id="sidebar-subtitle" class="sidebar-brand-sub">Live Fully. Love Deeply. Grow Gently.</div>
             </div>
             <button id="btn-sidebar-collapse" type="button" class="sidebar-collapse-btn" onclick="App.toggleSidebarCollapse()" aria-label="Expand navigation" aria-expanded="false" aria-controls="desktop-nav" title="Collapse / Expand Sidebar">⇄</button>
           </div>
@@ -51,7 +51,7 @@
             <div class="header-brand">
               <h1 id="app-title">Growing Together</h1>
               <p>
-                <span id="app-subtitle">A Journey of Care, Discovery &amp; Possibilities</span>
+                <span id="app-subtitle">Live Fully. Love Deeply. Grow Gently.</span>
                 
               </p>
             </div>
@@ -68,6 +68,10 @@
                 <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
               </svg>
             </button>
+            <div id="viewer-chip" class="gt-viewer-chip hidden" title="Display label derived from the active Google account, not a verified profile name">
+              <span id="viewer-initial" class="gt-viewer-initial" aria-hidden="true"></span>
+              <span id="viewer-label" class="gt-viewer-label"></span>
+            </div>
             <button id="btn-settings" disabled class="icon-btn" onclick="App.openSettings('app')" aria-label="App Settings" title="Dynamic App Settings">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="3"></circle>
@@ -99,7 +103,7 @@
                 <div class="star-ring-inner"></div><div class="star-core">✦</div>
               </div>
             </div>
-            <div class="awakening-kicker">YOUR LITTLE UNIVERSE</div>
+            <div class="awakening-kicker">LIFE IS HERE. LIVE IT.</div>
             <h2 id="loading-title" class="loading-title" aria-label="Welcome home."><span class="gt-type-slot" aria-hidden="true" data-full="Welcome home."><span class="gt-type-text">Welcome home.</span></span></h2>
             <p id="loading-message" class="loading-sub" role="status" aria-live="polite">Connecting to your family records…</p>
             <button type="button" id="awakening-thought" class="awakening-thought" onclick="App.nextAwakeningThought()" title="Show another thought"><span class="gt-type-slot" aria-hidden="true"><span class="gt-type-text"></span></span></button>

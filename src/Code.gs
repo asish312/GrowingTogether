@@ -166,6 +166,7 @@ function getInitialAppData(sessionTicket) {
       initialScreenKey: firstScreenKey,
       initialScreen: initialScreen,
       viewerLabel: getViewerLabel_(config.settings, sessionTicket),
+      childDisplayName: getChildDisplayName_(config.settings),
       dailyQuote: null,
       aiStatus: { configured: aiStatus.configured, enabled: aiStatus.enabled }
     });
@@ -173,6 +174,19 @@ function getInitialAppData(sessionTicket) {
     console.error('getInitialAppData failed: ' + err.message);
     return AppUtils.buildErrorPayload_(err.message || 'Failed to initialize app configuration.');
   }
+}
+
+/**
+ * Read the existing editable family profile cell once on initial load/refresh.
+ * Personalization is optional: a missing sheet/cell must never prevent startup.
+ */
+function getChildDisplayName_(settings) {
+  try {
+    if (AppUtils.parseBoolean_(settings && settings.HIDE_PERSONAL_DATA, false)) return '';
+    var grid = SpreadsheetRepository.readRangeGrid_('SETUP & MASTER DATA', 'B5');
+    var raw = grid && grid[0] && grid[0][0];
+    return Array.from(String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim()).slice(0,60).join('');
+  } catch (err) { return ''; }
 }
 
 /**
@@ -185,9 +199,12 @@ function getViewerLabel_(settings, sessionTicket) {
     if (AppUtils.parseBoolean_(settings && settings.HIDE_PERSONAL_DATA, false)) return '';
     if (!sessionTicket || !Security.verifySessionTicket_(sessionTicket) || typeof Session === 'undefined') return '';
     var email = String(Session.getActiveUser().getEmail() || '').trim();
-    var match = /^([A-Za-z][A-Za-z._-]{0,31})@[^@\s]+$/.exec(email);
+    var match = /^([A-Za-z][A-Za-z0-9._-]{0,63})@[^@\s]+$/.exec(email);
     if (!match) return '';
-    var alias = match[1].replace(/[._-]+/g, ' ').trim();
+    // Common account suffixes (e.g. parent123) are not part of the greeting.
+    // This is a display alias, never a verified profile name or access identity.
+    var alias = match[1].replace(/[._-]*\d+$/,'').replace(/[._-]+/g,' ').trim();
+    if (!/^[A-Za-z][A-Za-z ]{0,31}$/.test(alias)) return '';
     return alias.replace(/\b[a-z]/g, function(ch){return ch.toUpperCase();});
   } catch (err) { return ''; }
 }

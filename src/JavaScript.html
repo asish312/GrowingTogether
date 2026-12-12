@@ -57,7 +57,7 @@
       narrativeWriters: {}, greetingPlayed: false, lumiIntroPlayed: false,
       loadingTimeout: null, loadingSlowTimer: null, loadingKind: 'startup',
       initialRequest: 0, hasInitialized: false, arrivalPlayed: false, arrivalAnimation: null,
-      viewerLabel: '',
+      viewerLabel: '', childDisplayName: '',
       dailyOxygen: null,
       companionTab: 'story',
       advisorBrief: null, advisorRequest:0, advisorBusy:false,
@@ -75,6 +75,7 @@
       selectedDomainEdit: 'FINANCIAL'
     };
 
+    var FAMILY_TAGLINE = 'Live Fully. Love Deeply. Grow Gently.';
     var EXPERIENCE_NAMES = {HOME:['Home','Together'],CARE:['Care','Vitality'],EXPLORE:['Explore','Discovery'],FUTURE:['Future','Possibilities'],JOURNAL:['Journal','Memories'],ROADMAP:['Roadmap','Journey']};
     var DAILY_RITUALS = [
       ['awaken','☀','Morning','Awaken','Move and meditate'],
@@ -213,13 +214,14 @@
     var SKY_CONTROLLER = null;
 
     function experienceDefaults() {
-      return { palette: '', background: 'galaxy', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true, typewriter: true, typingSpeed: 'slow', starlight: true, glass: true, idleFold: false, idleSeconds: 60, dailyOxygen: true, experienceNames: true, careInvitation: true, ritualKeys: DAILY_RITUALS.map(function(r){return r[0];}) };
+      return { palette: '', background: 'galaxy', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true, typewriter: true, typingSpeed: 'slow', starlight: true, glass: true, idleFold: false, idleSeconds: 60, sectionGuidance: true, dailyOxygen: true, experienceNames: true, careInvitation: true, ritualKeys: DAILY_RITUALS.map(function(r){return r[0];}) };
     }
     function normalizeExperience(raw) {
       var d = experienceDefaults(); raw = raw && typeof raw === 'object' ? raw : {};
       if (APPEARANCE_THEMES.some(function(t){return t[0] === raw.palette;})) d.palette = raw.palette;
       if (APPEARANCE_BACKGROUNDS.some(function(t){return t[0] === raw.background;})) d.background = raw.background;
       ['intensity','speed'].forEach(function(k){if (typeof raw[k] === 'number' && isFinite(raw[k])) d[k] = Math.max(0,Math.min(100,Math.round(raw[k])));});
+      d.sectionGuidance = raw.sectionGuidance !== false;
       d.starlight = raw.starlight !== false; d.glass = raw.glass !== false; d.idleFold = raw.idleFold === true;
       if([30,60,120,300].indexOf(raw.idleSeconds)!==-1)d.idleSeconds=raw.idleSeconds;
       d.dailyOxygen=raw.dailyOxygen!==false;d.experienceNames=raw.experienceNames!==false;d.careInvitation=raw.careInvitation!==false;
@@ -244,6 +246,7 @@
       [document.documentElement,document.body].forEach(function(el){
         el.setAttribute('data-gt-palette',palette); el.setAttribute('data-gt-background',background);
         el.setAttribute('data-gt-glass',p.glass?'on':'off');
+        el.setAttribute('data-gt-guidance',p.sectionGuidance?'on':'off');
         el.style.setProperty('--gt-atmosphere',String(p.intensity/100));
       });
       applyTheme(theme ? theme[2] : state.theme);
@@ -255,6 +258,7 @@
       }
       next[key] = value;
       state.appearance = normalizeExperience(next);
+      if(key==='sectionGuidance'&&!state.appearance.sectionGuidance)clearSectionGuidance();
       if(key==='idleFold' && !state.appearance.idleFold)restoreIdleFolds();
       writeStorage(STORAGE_KEYS.EXPERIENCE,state.appearance);
       if(key==='experienceNames' && state.hasInitialized){
@@ -355,8 +359,8 @@
       syncSidebarDisclosure();
       initLivingSkyCanvas();
       installIdleFold();
-      if(window.matchMedia){var reduced=window.matchMedia('(prefers-reduced-motion: reduce)');if(reduced.addEventListener)reduced.addEventListener('change',function(){updateSkyButton();if(reduced.matches){cancelLumiArrival();stopAwakeningTyping(true);finishNarrativeWriters();}});}
-      document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){cancelLumiArrival();stopAwakeningTyping(true);finishNarrativeWriters();}});
+      if(window.matchMedia){var reduced=window.matchMedia('(prefers-reduced-motion: reduce)');if(reduced.addEventListener)reduced.addEventListener('change',function(){updateSkyButton();if(reduced.matches){cancelLumiArrival();stopAwakeningTyping(true);finishNarrativeWriters();clearSectionGuidance();}});}
+      document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){cancelLumiArrival();stopAwakeningTyping(true);finishNarrativeWriters();clearSectionGuidance();}});
       requestInitialData(false);
     }
 
@@ -380,6 +384,7 @@
       }
       state.settings = data.settings || {};
       state.viewerLabel = typeof data.viewerLabel==='string' && /^[A-Za-z][A-Za-z ._-]{0,31}$/.test(data.viewerLabel) ? data.viewerLabel : '';
+      state.childDisplayName = normalizeChildDisplayName(data.childDisplayName);
       state.screens = data.screens || [];
       state.forms = data.forms || [];
       state.dailyQuote = data.dailyQuote || null;
@@ -405,7 +410,7 @@
       detectComebackDays();
 
       var title = state.settings.APP_NAME || 'Growing Together';
-      var subtitle = state.settings.APP_SUBTITLE || 'A Journey of Care, Discovery & Possibilities';
+      var subtitle = resolveFamilyTagline(state.settings.APP_SUBTITLE);
       document.getElementById('app-title').textContent = title;
       document.getElementById('app-subtitle').textContent = subtitle;
       var sbTitle = document.getElementById('sidebar-title');
@@ -680,7 +685,7 @@
       updateSkyButton();
       if (SKY_CONTROLLER) SKY_CONTROLLER.sync();
       syncLoadingAppearance();
-      if (!state.ambientSkyEnabled) {cancelLumiArrival();finishNarrativeWriters();}
+      if (!state.ambientSkyEnabled) {cancelLumiArrival();finishNarrativeWriters();clearSectionGuidance();}
       if (!document.getElementById('settings-backdrop').classList.contains('hidden') && (state.settingsTab === 'app' || state.settingsTab === 'universe')) {
         var motionBtn = document.getElementById('device-motion-btn');
         if (motionBtn) { motionBtn.textContent = state.ambientSkyEnabled ? 'Pause live motion' : 'Resume live motion'; motionBtn.setAttribute('aria-pressed', String(state.ambientSkyEnabled)); }
@@ -688,6 +693,7 @@
     }
 
     function updatePrivacyButton() {
+      syncViewerIdentity();
       var toggle = document.getElementById('gt-device-privacy');
       if(toggle){toggle.checked=state.privacyMode;toggle.disabled=String(state.settings.HIDE_PERSONAL_DATA||'').toLowerCase()==='true';}
       var btn = document.getElementById('btn-privacy');
@@ -908,6 +914,7 @@
       resetIdleFold();
       if (animateEntrance) {
         container.classList.add('animate-screen');
+        installSectionGuidance(container);
       }
 
       if (screen.layoutType === 'DASHBOARD' || screenKeyUpper === 'HOME') {
@@ -916,6 +923,27 @@
       }
     }
 
+    // A finite reading cue: at most three visible headings, once per page entry.
+    // It never scrolls, changes focus, blocks actions or starts a continuous loop.
+    function clearSectionGuidance() {
+      document.querySelectorAll('.gt-guide-flare').forEach(function(el){el.remove();});
+    }
+    function installSectionGuidance(root) {
+      var p=state.appearance||experienceDefaults();
+      if(!p.sectionGuidance||!state.ambientSkyEnabled||prefersReducedMotion()||state.resolvedBackground==='silent'||document.visibilityState==='hidden')return;
+      var count=0,viewport=window.innerHeight||document.documentElement.clientHeight;
+      Array.from(root.querySelectorAll('.gt-fold-head')).some(function(head){
+        var rect=head.getBoundingClientRect();
+        if(rect.width<=0||rect.height<=0||rect.top<0||rect.bottom>viewport)return false;
+        var flare=document.createElement('span');
+        flare.className='gt-guide-flare';
+        flare.setAttribute('aria-hidden','true');
+        flare.style.setProperty('--gt-guide-order',String(count));
+        flare.addEventListener('animationend',function(){flare.remove();},{once:true});
+        head.appendChild(flare);
+        return ++count>=3;
+      });
+    }
     function installGraphInteractions(root) {
       root.querySelectorAll('.constellation-node,.growth-point-group').forEach(function(node){
         node.setAttribute('tabindex','0');node.setAttribute('role','button');
@@ -958,12 +986,35 @@
       return '🌙 Good Evening';
     }
 
-    function getPersonalGreeting() {
+    function resolveFamilyTagline(value) {
+      var s=String(value||'').trim();
+      return !s||s==='A Journey of Care, Discovery & Possibilities'?FAMILY_TAGLINE:s;
+    }
+    function normalizeChildDisplayName(value) {
+      return typeof value==='string'?Array.from(value.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim()).slice(0,60).join(''):'';
+    }
+    function visibleChildName(hidden) {
+      return hidden||state.privacyMode?'':normalizeChildDisplayName(state.childDisplayName);
+    }
+    function visibleViewerLabel() {
       var p=state.appearance||experienceDefaults();
-      var base=getTimeGreeting();
-      return p.personalized && !state.privacyMode && state.viewerLabel ? base+', '+state.viewerLabel : base;
+      return p.personalized&&!state.privacyMode?state.viewerLabel:'';
+    }
+    function syncViewerIdentity() {
+      var chip=document.getElementById('viewer-chip');
+      if(!chip)return;
+      var alias=state.hasInitialized?visibleViewerLabel():'';
+      chip.classList.toggle('hidden',!alias);
+      chip.setAttribute('aria-label',alias?'Google account display label: '+alias:'');
+      document.getElementById('viewer-initial').textContent=alias?alias.charAt(0).toUpperCase():'';
+      document.getElementById('viewer-label').textContent=alias;
+    }
+    function getPersonalGreeting() {
+      var base=getTimeGreeting(),alias=visibleViewerLabel();
+      return alias?base+', '+alias:base;
     }
     function updateGreeting() {
+      syncViewerIdentity();
       if(document.getElementById('family-greeting')){
         finishNarrativeWriter('greeting');
         setNarrativeText('family-greeting',getPersonalGreeting());
@@ -1637,8 +1688,8 @@
             '<circle cx="60" cy="52" r="34" fill="none" stroke="rgba(147,197,253,0.14)" stroke-width="0.5"/>' +
             linesSvg +
             '<circle cx="60" cy="52" r="13" fill="rgba(245, 181, 68, 0.16)" stroke="rgba(253, 230, 138, 0.45)" stroke-width="0.6"/>' +
-            '<text x="60" y="51" text-anchor="middle" font-size="4.1" font-weight="700" fill="#FDE68A">' + escapeHtml(center.label) + '</text>' +
-            '<text x="60" y="56.5" text-anchor="middle" font-size="3.0" fill="rgba(243,246,252,0.78)">Home Star</text>' +
+            '<text x="60" y="51" text-anchor="middle" font-size="4.1" font-weight="700" fill="#FDE68A">' + escapeHtml('Live Fully') + '</text>' +
+            '<text x="60" y="56.5" text-anchor="middle" font-size="3.0" fill="rgba(243,246,252,0.78)">Our family</text>' +
             nodesSvg +
           '</svg>' +
         '</div>' +
@@ -1808,13 +1859,14 @@
       var togetherText = hidePersonal ? 'Age & DOB hidden' : (child.togetherText || 'Growing together every day');
       var stageLabel = hidePersonal ? '🔒 Privacy Mode' : getStageLabel(child.totalMonths);
       var greeting = getPersonalGreeting();
+      var childName=visibleChildName(hidePersonal);
 
       var heroCardHtml = '<div class="hero-card gt-home-welcome">' +
         '<div class="hero-top"><div class="gt-welcome-main">' +
           '<div class="gt-chapter-kicker">✦ Today, together</div>'+
           '<h2 id="family-greeting" class="hero-greeting">' + narrativeMarkup(greeting) + '</h2>' +
           '<div id="live-datetime" class="hero-datetime"></div>' +
-        '</div><div class="gt-journey-meta"><span class="gt-journey-label">Our time together</span>'+
+        '</div><div class="gt-journey-meta"><span class="gt-journey-label">'+escapeHtml(childName?'Growing with '+childName:'Our time together')+'</span>'+
           '<strong class="gt-journey-age">' + escapeHtml(togetherText.replace(/ passed together$/i,'')) + '</strong>'+
           '<span class="gt-journey-stage">' + escapeHtml(stageLabel) + '</span></div></div>' +
         '<button type="button" id="welcome-rotator" class="hero-welcome-rotator" onclick="App.cycleWelcomeMessage()" title="Tap for next thought">' +
@@ -2017,7 +2069,9 @@
     }
 
     function renderFamilyPrinciples() {
-      return '<div class="card gt-family-principles"><div class="card-title">Our way of living</div><p class="item-sub">Grow with awareness. Live with intention. Love through action.</p>'+
+      var name=visibleChildName(false);
+      return '<div class="card gt-family-principles"><div class="card-title">Our way of living</div><p class="gt-family-mantra">'+escapeHtml(resolveFamilyTagline(state.settings.APP_SUBTITLE))+'</p>'+
+        '<div class="gt-family-dedication"><strong>✦ '+escapeHtml(name?'Inspired by '+name+' — our little light.':'Inspired by our little light.')+'</strong><p>A reminder to bring warmth to others, hope to new beginnings, and grace to ordinary moments.</p></div>'+
         FAMILY_PILLARS.map(function(p){return '<details class="gt-principle"><summary><strong>'+p[0]+'</strong><span>'+escapeHtml(p[1])+'</span></summary><p>'+escapeHtml(p[2])+'</p></details>';}).join('')+
         '<details class="gt-principle"><summary><strong>Digital freedom</strong><span>Be social, not scroll-driven</span></summary><p>Family preference: avoid routine screen entertainment and reels before age two. After two, choose purposeful, supervised use, with an optional 30-minute family limit. Adults model phone-free meals, movement and conversations. Child routines follow age, development and care needs.</p></details>'+
         '<details class="gt-principle"><summary><strong>Return to stillness</strong><span>Night reflection</span></summary><p>What mattered today? What did I finish? What small wins can I acknowledge? Where did I lose focus? Did I restart? What did I contribute to my relationships? What is one thing to improve tomorrow?</p><button class="btn-secondary" onclick="App.closeSettings();App.openCompanion(\'reflect\')">Open reflection</button></details>'+
@@ -2064,6 +2118,7 @@
         range('intensity','Visual intensity')+range('speed','Animation speed')+
         toggle('Live particles',p.particles,'App.setExperience(\'particles\',this.checked)')+
         toggle('Soft star sparkles',p.starlight,'App.setExperience(\'starlight\',this.checked)')+
+        toggle('Gentle section guidance',p.sectionGuidance,'App.setExperience(\'sectionGuidance\',this.checked)')+
         toggle('Transparent galaxy glass',p.glass,'App.setExperience(\'glass\',this.checked)')+
         toggle('Mouse-responsive depth',state.galaxyPointer,'App.setGalaxyPreference(\'pointer\',this.checked)')+
         toggle('Shooting stars',state.galaxyMeteors,'App.setGalaxyPreference(\'meteors\',this.checked)')+
@@ -2094,7 +2149,7 @@
         '<form onsubmit="event.preventDefault(); App.submitDynamicSettings(\'app\', this);">' +
         '<div class="analytics-charts-grid" style="margin-bottom:10px;gap:10px;">' +
           '<div class="form-group"><label class="form-label">App Title</label><input class="form-control" name="APP_NAME" value="' + escapeHtml(s.APP_NAME || 'Growing Together') + '" required></div>' +
-          '<div class="form-group"><label class="form-label">App Subtitle</label><input class="form-control" name="APP_SUBTITLE" value="' + escapeHtml(s.APP_SUBTITLE || '') + '"></div>' +
+          '<div class="form-group"><label class="form-label">App Subtitle</label><input class="form-control" name="APP_SUBTITLE" value="' + escapeHtml(resolveFamilyTagline(s.APP_SUBTITLE)) + '"></div>' +
           '<div class="form-group"><label class="form-label">Default Theme</label><select class="form-control" name="DEFAULT_THEME">' +
             '<option value="dark"' + (String(s.DEFAULT_THEME || 'dark').toLowerCase() === 'dark' ? ' selected' : '') + '>Midnight Blue Living Sky (Dark)</option>' +
             '<option value="light"' + (String(s.DEFAULT_THEME || 'dark').toLowerCase() === 'light' ? ' selected' : '') + '>Frosted Daylight (Light)</option>' +
@@ -3464,6 +3519,7 @@
     function syncReadyControls() {
       var frame=document.getElementById('app-frame');
       if(frame)frame.setAttribute('data-gt-ready',String(state.hasInitialized));
+      syncViewerIdentity();
       ['btn-settings','btn-privacy'].forEach(function(id){var el=document.getElementById(id);if(el)el.disabled=!state.hasInitialized;});
     }
 
@@ -3605,6 +3661,7 @@
       el.classList.toggle('hidden',!isLoading);
       if(isLoading){
         stopHomeNarration();
+        clearSectionGuidance();
         finishNarrativeWriter('lumi');
         cancelLumiArrival();
         state.loadingKind=kind||'screen';
@@ -3671,7 +3728,7 @@
       setLoading(false);
       var reason=String(err&&err.message||err||'');
       if(/access restricted|session expired/i.test(reason)){
-        invalidateScreenCache();state.hasInitialized=false;state.settingsPayload=null;state.proactiveAlerts=[];state.viewerLabel='';state.dailyQuote=null;
+        invalidateScreenCache();state.hasInitialized=false;state.settingsPayload=null;state.proactiveAlerts=[];state.viewerLabel='';state.childDisplayName='';state.dailyQuote=null;
         state.screens=[];state.forms=[];state.advisorHistory=[];state.settings={};
         if(state.clockTimer){clearInterval(state.clockTimer);state.clockTimer=null;}
         stopHomeNarration();finishNarrativeWriters();

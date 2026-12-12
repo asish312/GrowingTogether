@@ -18,7 +18,7 @@ try {
     await page.setContent(html.replace('<script>\n      window.__GT_SESSION_TICKET__',`<script>
       var screens=['HOME','CARE','EXPLORE','FUTURE','JOURNAL','ROADMAP'].map(key=>({key,displayName:key,layoutType:'LIST'}));
       var active={screen:screens[0],sections:[],actionQueue:[{title:'Example care reminder',category:'Care',dueText:'Today',screenKey:'CARE',tone:'warning'}]};
-      var initial={success:true,timestamp:new Date().toISOString(),data:{settings:{APP_NAME:'Growing Together',DEFAULT_THEME:'dark',COMPANION_ENABLED:'true'},viewerLabel:'Test Parent',screens,forms:[{screenKey:'HOME',formKey:'TEST',title:'Test'}],initialScreen:active,initialScreenKey:'HOME'}};
+      var initial={success:true,timestamp:new Date().toISOString(),data:{settings:{APP_NAME:'Growing Together',DEFAULT_THEME:'dark',COMPANION_ENABLED:'true'},viewerLabel:'Test Parent',childDisplayName:'Test Child',screens,forms:[{screenKey:'HOME',formKey:'TEST',title:'Test'}],initialScreen:active,initialScreenKey:'HOME'}};
       var mockRun={withSuccessHandler(fn){this.ok=fn;return this;},withFailureHandler(){return this;},getInitialAppData(){this.ok(initial);},getDailyVedicQuote(){this.ok({success:true,data:{dailyQuote:{reference:'Test verse',translation:'Test wisdom'}}});},getRemainingScreensData(){this.ok({success:true,data:{screens:{}}});},getAppSettingsPayload(){this.ok({success:true,data:{settings:initial.data.settings,profile:{},domainInsights:[]}});}};
       window.google={script:{run:mockRun}};
       </script><script>
@@ -79,6 +79,13 @@ try {
     await page.locator('#settings-backdrop').waitFor({state:'hidden'});
     assert.equal(await page.locator('#btn-privacy,#btn-theme,#btn-sky-motion,#btn-lumi').count(),0);
     assert.equal(await page.locator('.gt-journey-meta').count(),1);
+    assert.equal(await page.locator('#viewer-label').textContent(),'Test Parent');
+    assert.ok((await page.locator('.gt-journey-label').textContent()).includes('Test Child'));
+    assert.equal(await page.locator('#app-subtitle').textContent(),'Live Fully. Love Deeply. Grow Gently.');
+    await page.evaluate(()=>App.togglePrivacy());
+    assert.equal(await page.locator('#viewer-chip').isVisible(),false);
+    assert.ok(!(await page.locator('.gt-journey-label').textContent()).includes('Test Child'));
+    await page.evaluate(()=>App.togglePrivacy());
     const disclosure=page.locator('.hero-card .gt-fold-toggle');
     await disclosure.click();
     assert.equal(await disclosure.getAttribute('aria-expanded'),'false');
@@ -98,7 +105,7 @@ try {
   await page.setContent(html.replace('<script>\n      window.__GT_SESSION_TICKET__',`<script>
       var screens=['HOME','CARE'].map(key=>({key,displayName:key,layoutType:'LIST'}));
       var active={screen:screens[0],sections:[]};
-      var initial={success:true,timestamp:new Date().toISOString(),data:{settings:{APP_NAME:'Growing Together',DEFAULT_THEME:'dark',COMPANION_ENABLED:'true'},viewerLabel:'Test Parent',screens,forms:[],initialScreen:active,initialScreenKey:'HOME'}};
+      var initial={success:true,timestamp:new Date().toISOString(),data:{settings:{APP_NAME:'Growing Together',DEFAULT_THEME:'dark',COMPANION_ENABLED:'true'},viewerLabel:'Test Parent',childDisplayName:'Test Child',screens,forms:[],initialScreen:active,initialScreenKey:'HOME'}};
       window.pendingGT=[];
       var mockRun={withSuccessHandler(fn){this.ok=fn;return this;},withFailureHandler(fn){this.fail=fn;return this;},getInitialAppData(){pendingGT.push(this.ok);},refreshAppData(){pendingGT.push(this.ok);},getDailyVedicQuote(){this.ok({success:true,data:{dailyQuote:{reference:'Test verse',translation:'Test wisdom'}}});},getRemainingScreensData(){this.ok({success:true,data:{screens:{}}});},getScreenData(){pendingGT.push(this.ok);}};
       window.google={script:{run:mockRun}};

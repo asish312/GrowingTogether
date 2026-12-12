@@ -2066,5 +2066,20 @@
   .gt-story-actions{display:flex;gap:8px;flex-wrap:wrap;}
   .gt-story-actions button{min-height:36px;}
   @media(max-width:520px){.gt-story-actions button{min-height:44px;}}
+  /* Identity and finite section guidance: no extra canvas or repeating timer. */
+  .gt-viewer-chip{display:flex;align-items:center;gap:7px;max-width:150px;min-width:0;padding:4px 8px 4px 4px;border:1px solid var(--border-color);border-radius:999px;background:color-mix(in srgb,var(--surface-solid) 55%,transparent);}
+  .gt-viewer-initial{display:grid;place-items:center;width:28px;height:28px;flex:none;border-radius:50%;background:var(--gold-soft);color:var(--gold-text);font-weight:700;font-size:.8rem;}
+  .gt-viewer-label{font-size:.73rem;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .gt-family-mantra{font-family:var(--font-display);color:var(--gold-text);font-size:1.05rem;margin:6px 0 10px;}
+  .gt-family-dedication{padding:10px 12px;margin:0 0 10px;border-left:2px solid var(--gold);background:var(--gold-soft);border-radius:8px;}
+  .gt-family-dedication strong{font-size:.86rem;color:var(--gold-text);}
+  .gt-family-dedication p{font-size:.78rem;line-height:1.5;margin:5px 0 0;color:var(--text-muted);}
+  #screen-container .gt-fold-head{position:relative;}
+  .gt-guide-flare{position:absolute;left:0;right:0;bottom:-3px;height:2px;border-radius:2px;pointer-events:none;background:linear-gradient(90deg,transparent,var(--gold),transparent);box-shadow:0 0 9px var(--gold-soft);opacity:0;transform-origin:left center;animation:gt-reading-light 1.65s ease-in-out both;animation-delay:calc(var(--gt-guide-order,0)*1.65s);}
+  @keyframes gt-reading-light{0%{opacity:0;transform:scaleX(.12)}40%{opacity:.75;transform:scaleX(1)}75%{opacity:.45;transform:scaleX(1)}100%{opacity:0;transform:scaleX(1)}}
+  html[data-gt-guidance="off"] .gt-guide-flare,html[data-gt-motion="off"] .gt-guide-flare,html[data-gt-background="silent"] .gt-guide-flare{display:none!important;animation:none!important;}
+  @media(hover:hover) and (pointer:fine){html[data-gt-guidance="on"] #screen-container .gt-fold-head:hover{box-shadow:0 1px 0 var(--gold-border);}}
+  @media(prefers-reduced-motion:reduce){.gt-guide-flare{display:none!important;animation:none!important;}}
+  @media(max-width:600px){.gt-viewer-chip{max-width:100px;padding:3px 5px 3px 3px;gap:4px;}.gt-viewer-initial{width:24px;height:24px;}.gt-viewer-label{font-size:.68rem;}.gt-journey-label{overflow-wrap:anywhere;}}
   .hidden { display: none !important; }
 </style>
