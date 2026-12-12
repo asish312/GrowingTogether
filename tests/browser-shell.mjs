@@ -17,7 +17,7 @@ try {
     await page.route('https://fonts.gstatic.com/**',route=>route.abort());
     await page.setContent(html.replace('<script>\n      window.__GT_SESSION_TICKET__',`<script>
       var screens=['HOME','CARE','EXPLORE','FUTURE','JOURNAL','ROADMAP'].map(key=>({key,displayName:key,layoutType:'LIST'}));
-      var active={screen:screens[0],sections:[]};
+      var active={screen:screens[0],sections:[],actionQueue:[{title:'Example care reminder',category:'Care',dueText:'Today',screenKey:'CARE',tone:'warning'}]};
       var initial={success:true,timestamp:new Date().toISOString(),data:{settings:{APP_NAME:'Growing Together',DEFAULT_THEME:'dark',COMPANION_ENABLED:'true'},viewerLabel:'Test Parent',screens,forms:[{screenKey:'HOME',formKey:'TEST',title:'Test'}],initialScreen:active,initialScreenKey:'HOME'}};
       var mockRun={withSuccessHandler(fn){this.ok=fn;return this;},withFailureHandler(){return this;},getInitialAppData(){this.ok(initial);},getDailyVedicQuote(){this.ok({success:true,data:{dailyQuote:{reference:'Test verse',translation:'Test wisdom'}}});},getRemainingScreensData(){this.ok({success:true,data:{screens:{}}});},getAppSettingsPayload(){this.ok({success:true,data:{settings:initial.data.settings,profile:{},domainInsights:[]}});}};
       window.google={script:{run:mockRun}};
@@ -77,6 +77,14 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-gt-background'),'galaxy');
     await page.keyboard.press('Escape');
     await page.locator('#settings-backdrop').waitFor({state:'hidden'});
+    const disclosure=page.locator('.hero-card .gt-fold-toggle');
+    await disclosure.click();
+    assert.equal(await disclosure.getAttribute('aria-expanded'),'false');
+    assert.equal(await page.locator('.hero-card > .card-body').getAttribute('aria-hidden'),'true');
+    await disclosure.click();
+    assert.equal(await disclosure.getAttribute('aria-expanded'),'true');
+    const boxes=await page.evaluate(()=>[...document.querySelectorAll('#screen-container > .hero-card,#screen-container > .card,#screen-container > #daily-wisdom-slot')].map(el=>({top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom})));
+    assert.ok(boxes.every((b,i)=>i===0||b.top>=boxes[i-1].bottom-1),'Top-level cards do not overlap');
     await page.close();
     console.log('[PASS] Responsive shell '+width+'px');
   }
@@ -130,6 +138,12 @@ try {
   assert.equal(await page.locator('#lumi-intro .gt-typing').count(),1);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#lumi-intro .gt-typing').count(),0);
+  await page.evaluate(()=>{App.setExperience('idleSeconds',30);App.setExperience('idleFold',true);document.activeElement.blur();window.scrollTo(0,0);});
+  await page.clock.fastForward(31000);
+  assert.equal(await page.locator('#daily-wisdom-slot .quote-card').getAttribute('data-gt-idle-folded'),'true');
+  assert.equal(await page.locator('.hero-card').getAttribute('data-gt-idle-folded'),null);
+  await page.evaluate(()=>App.setExperience('idleFold',false));
+  assert.equal(await page.locator('#daily-wisdom-slot .quote-card').getAttribute('data-gt-idle-folded'),null);
   await page.locator('#bottom-nav [data-screen="CARE"]').click();
   assert.equal(await page.locator('#loading-state').getAttribute('data-loading-kind'),'screen');
   assert.equal(await page.locator('#loading-skeleton').isVisible(),true);

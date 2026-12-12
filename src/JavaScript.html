@@ -33,7 +33,7 @@
       activeScreen: null,
       screenCache: {},
       collapsedSections: {},
-      visualFolds: Object.create(null), idleFoldTimer: null, idleLastActivity: 0,
+      visualFolds: Object.create(null), foldSequence: 0, idleFoldTimer: null, idleLastActivity: 0,
       chartRegistry: {},
       constellationRegistry: null,
       selectedConstellationId: 'CARE',
@@ -512,10 +512,12 @@
         if(!head && card.matches('.mindful-dim-card,.wins-card'))head=card.firstElementChild;
         if(!head)return;
         var body=Array.from(card.children).find(function(el){return el.classList.contains('card-body');});
-        var label=(head.textContent||'Section').trim().replace(/\s+/g,' ').slice(0,100);
+        var labelEl=head.querySelector(':scope > .quote-title,:scope > .constellation-title,:scope > span:first-child,:scope > div:first-child');
+        var label=((labelEl||head).textContent||'Section').trim().replace(/\s+/g,' ').slice(0,100);
         // Titles containing live counts can change. The explicit card class or
         // stable source-key handler is preferred when available.
-        var keyBase=screen+'|'+(card.id||head.getAttribute('onclick')||label);
+        var special=['hero-card','quote-card','constellation-card','living-story-card','mindful-dim-card','wins-card'].find(function(cls){return card.classList.contains(cls);});
+        var keyBase=screen+'|'+(card.id||head.getAttribute('onclick')||special||(card.dataset.gtEssential?'action-queue':label));
         var n=occurrence[keyBase]||0;occurrence[keyBase]=n+1;
         var key=keyBase+'|'+n;
         card.dataset.gtFoldReady='true';
@@ -532,7 +534,9 @@
         var arrow=head.querySelector('.collapse-chevron');if(arrow)arrow.remove();
         head.classList.add('gt-fold-head');
         var button=document.createElement('button');button.type='button';button.className='gt-fold-toggle';
-        button.setAttribute('aria-label','Toggle '+label);
+        if(!body.id)body.id='gt-fold-panel-'+(++state.foldSequence);
+        button.setAttribute('aria-controls',body.id);
+        button.setAttribute('aria-label','Toggle '+(special==='hero-card'?'Welcome details':label));
         button.addEventListener('click',function(event){
           event.stopPropagation();
           delete card.dataset.gtIdleFolded;
@@ -1798,6 +1802,7 @@
     function closeCompanion() {
       finishNarrativeWriter('lumi');
       document.getElementById('companion-backdrop').classList.add('hidden');
+      resetIdleFold();
     }
 
     // ========================================================================
@@ -1858,6 +1863,7 @@
       else if (state.settingsTab === 'profile') body.innerHTML = renderSettingsProfileView(sp);
       else if (state.settingsTab === 'guide') body.innerHTML = renderFamilyGuide();
       else body.innerHTML = renderSettingsDomainsView(sp);
+      body.scrollTop=0;
     }
 
     function renderFamilyGuide() {
@@ -3278,6 +3284,7 @@
 
     function closeModal() {
       document.getElementById('modal-backdrop').classList.add('hidden');
+      resetIdleFold();
     }
 
     function onSearch(val) {
@@ -3454,6 +3461,7 @@
       document.getElementById('app-frame').setAttribute('data-gt-loading',isLoading?state.loadingKind:'');
       document.querySelectorAll('.nav-item,.sidebar-nav-btn').forEach(function(btn){btn.disabled=isLoading&&state.loadingKind==='refresh';});
       if(SKY_CONTROLLER)SKY_CONTROLLER.sync();
+      resetIdleFold();
     }
 
     function canPlayArrival() {
