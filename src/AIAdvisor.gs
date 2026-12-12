@@ -4,8 +4,8 @@
  * Cleanly separated from the Stage 1 Living Companion personality layer:
  * - Stage 1 (Lumi Living Companion) always works without any API key or network call.
  * - Stage 2 (Gemini Story Advisor) activates only when GEMINI_API_KEY (or compatible property)
- *   is configured in Script Properties and AI_ENABLED !== 'false'.
- * - Non-technical, warm family storyteller grounded in verified workbook facts and the
+ *   is configured in Script Properties, AI_ENABLED and explicit external consent are true, and shared privacy mode is off.
+ * - Local story grounded in workbook facts; external reflection uses only generic prompts or the explicitly submitted question, guided by the
  *   Personal Philosophy & Life Principles (Finish What You Start, 2-3 Priorities,
  *   Thumbs-Up-in-the-Jar, The Empty Box Philosophy, Consistency over Perfection).
  * - Strictly read-only on spreadsheet data.
@@ -63,7 +63,7 @@ var AIAdvisor = (function() {
     var nextStep = ls.livingMomentText || (reminders[0] ? reminders[0].text : 'Pick two or three meaningful priorities for today and put one small win in your Thumbs-Up Jar.');
     var chapterTitle = ls.chapterLabel || 'Your Family Journey Story';
 
-    var answer = question ? 'Local reflection (not an AI answer): '+nextStep : leadFact+' '+nextStep;
+    var answer = question ? 'Local reflection for '+chapterTitle+' (not an AI answer): '+nextStep : leadFact+' '+nextStep;
 
     return {
       mode: 'stage1_offline',
@@ -112,11 +112,11 @@ var AIAdvisor = (function() {
   }
 
   function generateStoryBrief_(config) {
-    var snapshot = DataService.buildAdvisorSnapshot_(config);
+    function fallback(){return buildStage1FallbackStory_(DataService.buildAdvisorSnapshot_(config),'');}
     var gemCfg = getGeminiConfig_(config && config.settings);
 
     if (!gemCfg.configured) {
-      return buildStage1FallbackStory_(snapshot, '');
+      return fallback();
     }
 
     // External enrichment is deliberately independent of workbook content.
@@ -124,11 +124,11 @@ var AIAdvisor = (function() {
     var prompt = 'Offer a fresh reflection for adults cultivating empathy, belonging, gratitude and mindful attention. Give one simple offline action for today. No assumed facts, names, ages, health or finances. At most 35 words.';
     try {
       var text=callGeminiApi_(gemCfg,prompt,180);
-      if(!text)return buildStage1FallbackStory_(snapshot,'');
+      if(!text)return fallback();
       return {mode:'stage2_gemini',aiAvailable:true,headline:'A gentle reflection',story:text,factsUsed:[],suggestedNextStep:''};
     } catch(err) {
       console.warn('Gemini reflection unavailable.');
-      return buildStage1FallbackStory_(snapshot,'');
+      return fallback();
     }
   }
 
@@ -138,10 +138,10 @@ var AIAdvisor = (function() {
       throw new Error('Please enter a question or reflection to explore.');
     }
 
-    var snapshot = DataService.buildAdvisorSnapshot_(config, screenContext);
+    function fallback(){return buildStage1FallbackStory_(DataService.buildAdvisorSnapshot_(config,screenContext),cleanQuestion);}
     var gemCfg = getGeminiConfig_(config && config.settings);
     if (!gemCfg.configured) {
-      return buildStage1FallbackStory_(snapshot, cleanQuestion);
+      return fallback();
     }
 
     // The user explicitly submits this question. Never append sheet records or chat history.
@@ -149,7 +149,7 @@ var AIAdvisor = (function() {
 
     try {
       var reply = callGeminiApi_(gemCfg, prompt, 650);
-      if (!reply) return buildStage1FallbackStory_(snapshot, cleanQuestion);
+      if (!reply) return fallback();
       return {
         mode: 'stage2_gemini',
         aiAvailable: true,
@@ -160,7 +160,7 @@ var AIAdvisor = (function() {
       };
     } catch (err) {
       console.warn('askStoryAdvisor_ failed safely: ' + err.message);
-      return buildStage1FallbackStory_(snapshot, cleanQuestion);
+      return fallback();
     }
   }
 

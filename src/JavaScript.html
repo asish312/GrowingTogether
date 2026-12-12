@@ -60,7 +60,7 @@
       viewerLabel: '',
       dailyOxygen: null,
       companionTab: 'story',
-      advisorBrief: null,
+      advisorBrief: null, advisorRequest:0, advisorBusy:false,
       advisorHistory: [],
       domainAiComments: {},
       simState: { push: null, stepUp: null, startToday: false, baseReality: null },
@@ -465,7 +465,7 @@
       state.navigationRequest += 1;
       state.quoteRequest += 1; state.quoteBusy=false;
       if(state.quoteTimer!==null){clearTimeout(state.quoteTimer);state.quoteTimer=null;}
-      state.inlineStoryRequest++;state.inlineStoryBusy=false;state.inlineStoryData=null;state.advisorBrief=null;
+      state.inlineStoryRequest++;state.inlineStoryBusy=false;state.inlineStoryData=null;state.advisorBrief=null;state.advisorRequest++;state.advisorBusy=false;state.advisorHistory=[];
       state.screenCache = {};
       state.prefetchInFlight = false;
     }
@@ -716,7 +716,7 @@
         return;
       }
       state.privacyMode = !state.privacyMode;
-      state.inlineStoryRequest++;state.inlineStoryBusy=false;state.inlineStoryData=null;state.advisorBrief=null;
+      state.inlineStoryRequest++;state.inlineStoryBusy=false;state.inlineStoryData=null;state.advisorBrief=null;state.advisorRequest++;state.advisorBusy=false;state.advisorHistory=[];
       updatePrivacyButton();
       if (state.screenCache[state.activeScreen]) {
         renderActiveScreen(state.screenCache[state.activeScreen], false);
@@ -2342,58 +2342,50 @@
         chartCtxHtml +
         '<div id="lumi-intro" class="gt-lumi-intro">'+narrativeMarkup('You belong here. What would help you live with more care today?')+'</div>' +
         briefHtml +
-        '<button type="button" id="btn-story-brief" class="btn-secondary" style="margin-top:0;margin-bottom:10px;" onclick="App.requestStoryBrief()">Generate Today\'s Family Story</button>' +
+        '<button type="button" id="btn-story-brief" class="btn-secondary" style="margin-top:0;margin-bottom:10px;" onclick="App.requestStoryBrief()"'+(state.advisorBusy?' disabled':'')+'>'+(state.advisorBusy?'Reflecting…':storyAIEnabled()?'Reflect with Lumi':'Read local reflection')+'</button>' +
         '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">' + contextPrompts + '</div>' +
         chatHistoryHtml +
         '<p class="item-sub">'+(storyAIEnabled()?'Gemini receives only the question you submit. Leave out names, health and financial details.':'Local guide · no external AI request.')+'</p>' +
         '<form style="display:flex;gap:8px;margin-top:8px;" onsubmit="event.preventDefault(); App.submitAdvisorQuestion(this);">' +
           '<input id="lumi-question-input" class="form-control" name="question" type="text" placeholder="Ask about this page, a milestone, or balance..." required>' +
-          '<button type="submit" id="btn-ask-advisor" class="inline-edit-btn" style="padding:0 16px;min-height:44px;">Ask</button>' +
+          '<button type="submit" id="btn-ask-advisor" class="inline-edit-btn" style="padding:0 16px;min-height:44px;"'+(state.advisorBusy?' disabled':'')+'>Ask</button>' +
         '</form>' +
         '</div>';
     }
 
+    function runCompanionRequest(question) {
+      if(state.privacyMode||state.advisorBusy)return;
+      state.advisorBusy=true;
+      var request=++state.advisorRequest,epoch=state.cacheEpoch;
+      if(question)state.advisorHistory.push({role:'user',text:question});
+      renderCompanionTab('story');
+      var timer=setTimeout(function(){finish(null);},20000);
+      function finish(res){
+        clearTimeout(timer);
+        if(request!==state.advisorRequest||epoch!==state.cacheEpoch)return;
+        state.advisorRequest++;state.advisorBusy=false;
+        if(res&&!res.success&&/access restricted|session expired/i.test(String(res.error||''))){onError(res.error);return;}
+        var data=res&&res.success&&res.data;
+        if(question)state.advisorHistory.push({role:'guide',text:data?data.story:'The guide is unavailable. Return to your local story when ready.'});
+        else if(data)state.advisorBrief=data;
+        else showToast('info','Reflection unavailable','Your local story is unchanged.');
+        if(!document.getElementById('companion-backdrop').classList.contains('hidden')&&state.companionTab==='story')renderCompanionTab('story');
+      }
+      try{
+        var runner=google.script.run.withSuccessHandler(finish).withFailureHandler(function(){finish(null);});
+        if(question)runner.askCompanionAdvisor(question,[],SESSION_TICKET,state.activeScreen||'HOME');
+        else runner.getCompanionStoryBrief(SESSION_TICKET);
+      }catch(e){finish(null);}
+    }
     function requestStoryBrief() {
       if(state.privacyMode){showToast('info','Privacy mode','Turn off visual privacy mode before using the story advisor.');return;}
-      var btn = document.getElementById('btn-story-brief');
-      if (btn) { btn.disabled = true; btn.textContent = 'Weaving story...'; }
-      google.script.run
-        .withSuccessHandler(function(res) {
-          if (res && res.success && res.data) {
-            state.advisorBrief = res.data;
-          }
-          renderCompanionTab('story');
-        })
-        .withFailureHandler(function(err) {
-          if (btn) { btn.disabled = false; btn.textContent = 'Generate Today\'s Family Story'; }
-          showToast('err', 'Story Unavailable', (err && err.message) || String(err));
-        })
-        .getCompanionStoryBrief(SESSION_TICKET);
+      runCompanionRequest('');
     }
-
     function submitAdvisorQuestion(formEl) {
-      var inp = formEl.elements.question;
-      var q = String(inp.value || '').trim();
-      if (!q) return;
+      var inp=formEl.elements.question,q=String(inp.value||'').trim();
+      if(!q||state.advisorBusy)return;
       if(state.privacyMode){showToast('info','Privacy mode','Turn off visual privacy mode before using the story advisor.');return;}
-      inp.value = '';
-      state.advisorHistory.push({ role: 'user', text: q });
-      renderCompanionTab('story');
-
-      google.script.run
-        .withSuccessHandler(function(res) {
-          if (res && res.success && res.data) {
-            state.advisorHistory.push({ role: 'guide', text: res.data.story });
-          } else {
-            state.advisorHistory.push({ role: 'guide', text: (res && res.error) || 'Unable to reach Story Guide right now.' });
-          }
-          renderCompanionTab('story');
-        })
-        .withFailureHandler(function(err) {
-          state.advisorHistory.push({ role: 'guide', text: err.message || 'Could not complete request.' });
-          renderCompanionTab('story');
-        })
-        .askCompanionAdvisor(q, state.advisorHistory.slice(-4), SESSION_TICKET, state.activeScreen || 'HOME');
+      runCompanionRequest(q);
     }
 
     function renderCompanionPrioritiesView() {

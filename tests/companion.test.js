@@ -641,8 +641,8 @@ function testIntentionalLiving() {
 }
 testIntentionalLiving();
 function testConsentBoundary() {
-  let calls=[];
-  const sandbox={console:{warn(){}},AppUtils:{parseBoolean_:(v,d)=>v==null?d:String(v).toLowerCase()==='true'},PropertiesService:{getScriptProperties:()=>({getProperty:k=>k==='GEMINI_API_KEY'?'fake-key':null})},DataService:{buildAdvisorSnapshot_:()=>({livingStory:{memoryEcho:'PRIVATE_MEMORY',livingMomentText:'Private invitation'},celebrations:['PRIVATE_HEALTH'],gentleReminders:[]}),buildDomainSnapshot_:()=>({domain:{domainKey:'HEALTH',label:'PRIVATE_DOMAIN',factSummary:'PRIVATE_FACT',dynamicPrompt:'PRIVATE_PROMPT'}})},UrlFetchApp:{fetch:(url,opts)=>{calls.push(JSON.parse(opts.payload));return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({candidates:[{content:{parts:[{text:'Listen with care.'}]}}]})};}}};
+  let calls=[], snapshotReads=0;
+  const sandbox={console:{warn(){}},AppUtils:{parseBoolean_:(v,d)=>v==null?d:String(v).toLowerCase()==='true'},PropertiesService:{getScriptProperties:()=>({getProperty:k=>k==='GEMINI_API_KEY'?'fake-key':null})},DataService:{buildAdvisorSnapshot_:()=>{snapshotReads++;return {livingStory:{memoryEcho:'PRIVATE_MEMORY',livingMomentText:'Private invitation'},celebrations:['PRIVATE_HEALTH'],gentleReminders:[]};},buildDomainSnapshot_:()=>({domain:{domainKey:'HEALTH',label:'PRIVATE_DOMAIN',factSummary:'PRIVATE_FACT',dynamicPrompt:'PRIVATE_PROMPT'}})},UrlFetchApp:{fetch:(url,opts)=>{calls.push(JSON.parse(opts.payload));return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({candidates:[{content:{parts:[{text:'Listen with care.'}]}}]})};}}};
   vm.createContext(sandbox);vm.runInContext(read('src/AIAdvisor.gs'),sandbox);
   const ai=sandbox.AIAdvisor;
   assert.equal(ai.generateStoryBrief_({settings:{AI_ENABLED:'true'}}).aiAvailable,false);
@@ -652,6 +652,7 @@ function testConsentBoundary() {
   ai.askStoryAdvisor_('How can I listen better?',[{text:'PRIVATE_HISTORY'}],cfg,'HOME');
   ai.askDomainInsight_('HEALTH',cfg);
   assert.equal(calls.length,3);
+  assert.equal(snapshotReads,1,'Successful generic story and chat must not read the family snapshot');
   assert.ok(!JSON.stringify(calls).includes('PRIVATE_'),'Automatic private records must not leave the app');
   assert.equal(ai.generateStoryBrief_({settings:{...cfg.settings,HIDE_PERSONAL_DATA:'true'}}).aiAvailable,false);
   assert.equal(calls.length,3);
