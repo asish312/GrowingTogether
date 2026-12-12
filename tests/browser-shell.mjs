@@ -77,6 +77,8 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-gt-background'),'galaxy');
     await page.keyboard.press('Escape');
     await page.locator('#settings-backdrop').waitFor({state:'hidden'});
+    assert.equal(await page.locator('#btn-privacy,#btn-theme,#btn-sky-motion,#btn-lumi').count(),0);
+    assert.equal(await page.locator('.gt-journey-meta').count(),1);
     const disclosure=page.locator('.hero-card .gt-fold-toggle');
     await disclosure.click();
     assert.equal(await disclosure.getAttribute('aria-expanded'),'false');

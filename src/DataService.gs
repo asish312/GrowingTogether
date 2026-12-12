@@ -1221,10 +1221,10 @@ var DataService = (function() {
     var roadmapBars = [{
       title: '🗺️ Journey Progress Across Life Pillars',
       points: [
-        { label: 'Vaccines Protected', value: immDone.length, formattedValue: immDone.length + ' / ' + Math.max(1, immRows.length) },
-        { label: 'Growth Visits Logged', value: measuredGr.length, formattedValue: measuredGr.length + ' / ' + Math.max(1, grRows.length) },
-        { label: 'Memories Saved', value: memRows.length, formattedValue: String(memRows.length) },
-        { label: 'Timeline Milestones Done', value: tlRows.length - tlOpen.length, formattedValue: (tlRows.length - tlOpen.length) + ' / ' + Math.max(1, tlRows.length) }
+        { label: 'Vaccines Protected', value: immDone.length, total: immRows.length, formattedValue: immDone.length + ' / ' + immRows.length },
+        { label: 'Growth Visits Logged', value: measuredGr.length, total: grRows.length, formattedValue: measuredGr.length + ' / ' + grRows.length },
+        { label: 'Memories Saved', value: memRows.length, countOnly: true, formattedValue: String(memRows.length) },
+        { label: 'Timeline Milestones Done', value: tlRows.length - tlOpen.length, total: tlRows.length, formattedValue: (tlRows.length - tlOpen.length) + ' / ' + tlRows.length }
       ]
     }];
 

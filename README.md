@@ -124,3 +124,7 @@ The **Living Cosmos — Fluid Constellations & Organic Discovery** redesign, inc
 ### Black Starlight & quiet cards
 
 Black Starlight is a tenth palette with a pure black base, translucent reading surfaces and softly blooming stars in the shared galaxy renderer. Living Universe controls star sparkles, galaxy glass and optional idle folding (30 seconds to 5 minutes; off by default). Card disclosure buttons preserve existing source-section state and local in-session choices. Idle folding only affects reflective cards, never care reminders, action queues, record sections or charts; it is suspended during dialogs, search, loading, focused reading controls and hidden tabs. The top-right gear is the single Settings entry. The settings dialog uses one scrolling body rather than independently sticky header and tabs.
+
+### Story-first visual layout
+
+Home combines greeting, date, age and stage; the constellation replaces duplicate pillar summaries when available. Page chapters use short introductions. Appearance, motion and local visual privacy controls live in Settings; refresh and attention remain on the header. Startup typing is faster and holds each thought for nine seconds without blocking the initial render. Roadmap progress uses the actual denominator, and memory totals are counts, not progress scores. Existing SVG charts gain hover/focus interactions and decorative motion using CSS; dark glass surfaces expose more of the existing galaxy. Reduced-motion and master motion controls take precedence.
