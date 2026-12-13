@@ -706,3 +706,24 @@ testGalaxyLifecycle();
 testBackendContracts();
 testFrontendContracts();
 console.log('\nAll Growing Together v2.0 verification checks passed.');
+
+function testConnectedUniverse(){
+  const source=read('src/JavaScript.html').match(/<script[^>]*>([\s\S]*?)<\/script>/i)[1];
+  const exposed=source.replace('      init: init,','      init: init, __prefs:normalizeExperience,__items:buildDiscoveryItems,__state:state,__home:renderDashboard,__memory:renderMemorySky,__orbit:renderOxygenOrbit,__week:weeklyReflectionModel,');
+  const sandbox={window:{},document:{addEventListener(){}}};vm.createContext(sandbox);vm.runInContext(exposed,sandbox);
+  const app=sandbox.App,s=app.__state;
+  assert.equal(app.__prefs({}).floatingLumi,false);
+  assert.equal(app.__prefs({lumiIdentity:'invalid'}).lumiIdentity,'star');
+  s.screens=[{key:'CARE',displayName:'Care'}];
+  s.screenCache={CARE:{sections:[{sourceKey:'S',title:'Records',primaryHeader:'Title',fields:[{headerName:'Title',sensitive:false}],rows:[{Title:'Sample record'}]}]}};
+  assert.ok(app.__items().some(x=>x.title==='Sample record'));
+  s.privacyMode=true;assert.ok(!app.__items().some(x=>x.kind==='record'));
+  assert.equal(app.__memory({entries:[{kind:'Memory',title:'Private'}]}),'');
+  s.privacyMode=false;s.appearance=app.__prefs({homeWidgets:[]});
+  assert.ok(app.__home({child:{},actionQueue:[{title:'Essential care'}]}).includes('Essential care'));
+  assert.equal((app.__memory({entries:[{kind:'Memory',title:'One'},{kind:'Small Win',title:'Two'}]}).match(/gt-memory-node/g)||[]).length,1);
+  assert.ok(app.__orbit([['a','*','Morning','One']],{done:['a']},'a').includes('data-done="true"'));
+  assert.equal(app.__week('2026-12-13',{'2026-12-07':{q_0:'Good'},'2026-12-06':{q_0:'Old'}},[],{}).days,1);
+  console.log('[PASS] Connected Universe preferences, local search privacy, essential care and real-data graphics');
+}
+testConnectedUniverse();

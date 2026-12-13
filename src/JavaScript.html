@@ -331,7 +331,7 @@
       writeStorage(STORAGE_KEYS.EXPERIENCE,state.appearance);
       restoreIdleFolds();resetIdleFold();
       finishNarrativeWriters();
-      applyExperience(); updateSkyButton(); updateGreeting(); syncLoadingAppearance();
+      applyExperience(); syncCompanionDock();syncLumiIdentity();updateSkyButton(); updateGreeting(); syncLoadingAppearance();
       if (SKY_CONTROLLER) SKY_CONTROLLER.sync();
       renderSettingsTab('app');
     }
@@ -740,7 +740,7 @@
         return;
       }
       state.privacyMode = !state.privacyMode;state.domainAiComments={};
-      state.inlineStoryRequest++;state.inlineStoryBusy=false;state.inlineStoryData=null;state.advisorBrief=null;state.advisorRequest++;state.advisorBusy=false;state.advisorHistory=[];
+      state.inlineStoryRequest++;state.inlineStoryBusy=false;state.inlineStoryData=null;state.advisorBrief=null;state.advisorRequest++;state.advisorBusy=false;state.advisorHistory=[];state.activeChartContext='';syncLumiIdentity();
       updatePrivacyButton();
       if (state.screenCache[state.activeScreen]) {
         renderActiveScreen(state.screenCache[state.activeScreen], false);
@@ -1279,9 +1279,9 @@
           items.push({kind:'page',title:s.title||s.sourceTitle||s.sourceKey,detail:currentExperienceName(k)+' · Section',key:k});
           // Only visible primary labels from already loaded records. No notes,
           // sensitive fields, identifiers or remote requests in the search index.
-          if(state.privacyMode||!s.primaryHeader||!Array.isArray(s.fields))return;
+          if(state.privacyMode||s.hideGenericCard||!s.primaryHeader||!Array.isArray(s.fields)||!Array.isArray(s.rows))return;
           var field=s.fields.find(function(f){return f.headerName===s.primaryHeader;});
-          if(!field||field.sensitive||field.visible===false||/name|birth|dob|email|phone|address|account|policy|number|id\b|bank|folio/i.test(s.primaryHeader))return;
+          if(!field||field.sensitive||field.visible===false||isPersonalField(s.primaryHeader,field)||/name|birth|dob|email|phone|address|account|policy|number|id\b|bank|folio/i.test(s.primaryHeader))return;
           (s.rows||[]).slice(0,200).forEach(function(row){
             var label=String(row[s.primaryHeader]||'').trim();if(!label||label.indexOf('••')!==-1)return;
             items.push({kind:'record',title:label.slice(0,120),detail:currentExperienceName(k)+' · Loaded record',key:k,query:label});
@@ -1291,7 +1291,7 @@
       return items;
     }
     function openDiscovery(mode){
-      if(!state.hasInitialized||state.loadingKind==='refresh')return;
+      if(!state.hasInitialized||state.loadingKind==='refresh'||document.querySelector('.modal-backdrop:not(.hidden)'))return;
       discoveryReturn=document.activeElement;
       openDialog('discover-backdrop');
       document.getElementById('btn-discover').setAttribute('aria-expanded','true');
@@ -1333,7 +1333,7 @@
     function chooseDiscovery(i){
       var v=discoveryItems[i];if(!v)return;closeDiscovery();
       if(v.kind==='page')navigate(v.key);
-      else if(v.kind==='record'&&!state.privacyMode){navigate(v.key);onSearch(v.query);}
+      else if(v.kind==='record'&&!state.privacyMode){if(v.key==='HOME'){var p=state.appearance||experienceDefaults();if(!homeWidget('overview'))setExperience('homeWidgets',p.homeWidgets.concat('overview'));state.collapsedSections.__HOME_OVERVIEW__=false;}navigate(v.key);onSearch(v.query);}
       else if(v.kind==='form')openQuickForm(v.key);
       else if(v.kind==='settings')openSettings(v.key);
       else if(v.kind==='companion')openCompanion(v.key);
@@ -1521,7 +1521,7 @@
 
     // Uses the existing, bounded chronicle payload; never invents future milestones.
     function memoryGalaxyEntries(chronicle){
-      return (chronicle&&Array.isArray(chronicle.entries)?chronicle.entries:[]).filter(function(e){return e&&e.kind==='Memory'&&String(e.title||'').trim();}).slice(0,12);
+      return (chronicle&&Array.isArray(chronicle.entries)?chronicle.entries:[]).filter(function(e){return e&&e.kind === 'Memory'&&String(e.title||'').trim();}).slice(0,12);
     }
     function renderMemorySky(chronicle) {
       if(state.privacyMode||!chronicle)return '';
@@ -2064,7 +2064,7 @@
         overview += '<div class="sections-grid">' + renderSections(payload.sections, true) + '</div>';
       }
 
-      if(overview&&homeWidget('overview')){
+      if(overview&&(homeWidget('overview')||state.searchQuery)){
         if(state.collapsedSections['__HOME_OVERVIEW__']===undefined)state.collapsedSections['__HOME_OVERVIEW__']=true;
         var folded=state.collapsedSections['__HOME_OVERVIEW__']?' is-collapsed':'';
         html+='<div class="card gt-home-overview'+folded+'"><div class="card-title is-collapsible" onclick="App.toggleSection(this, \'__HOME_OVERVIEW__\')"><span>✦ Family overview</span><span class="gt-quiet-label">Facts, summaries &amp; records</span><span class="collapse-chevron">▾</span></div><div class="card-body"><div class="card-body-inner gt-overview-content">'+overview+'</div></div></div>';
@@ -2116,6 +2116,7 @@
       openCompanion('story');
       if (prefillQuestion && !document.getElementById('companion-backdrop').classList.contains('hidden')) {
         setTimeout(function() {
+          if(state.privacyMode||document.getElementById('companion-backdrop').classList.contains('hidden'))return;
           var inp = document.getElementById('lumi-question-input');
           if (inp) {
             inp.value = prefillQuestion;
@@ -2138,7 +2139,7 @@
     }
 
     function openCompanion(tabKey) {
-      if (!state.hasInitialized) return;
+      if (!state.hasInitialized || state.loadingKind==='refresh') return;
       if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() === 'false') { showToast('info', 'Lumi is off', 'Enable the companion in Settings to use it.'); return; }
       state.companionTab = tabKey || 'story';
       openDialog('companion-backdrop');
@@ -2156,7 +2157,7 @@
     // Dynamic App Settings Studio (Live Sync with APP CONFIG, Child Plan & AI)
     // ========================================================================
     function openSettings(tabKey) {
-      if (!state.hasInitialized) return;
+      if (!state.hasInitialized || state.loadingKind==='refresh') return;
       state.settingsTab = tabKey || 'app';
       openDialog('settings-backdrop');
       var body = document.getElementById('settings-body');
@@ -2577,6 +2578,7 @@
 
     function runCompanionRequest(question) {
       if(state.privacyMode||state.advisorBusy)return;
+      if(!companionAllowed())return;
       state.advisorBusy=true;syncLumiIdentity();
       var request=++state.advisorRequest,epoch=state.cacheEpoch;
       if(question)state.advisorHistory.push({role:'user',text:question});
@@ -3463,7 +3465,7 @@
     }
 
     function openQuickAdd() {
-      if (!state.hasInitialized) return;
+      if (!state.hasInitialized || state.loadingKind==='refresh') return;
       var modal = document.getElementById('modal-backdrop');
       var body = document.getElementById('modal-body');
       document.getElementById('modal-title').textContent = '✦ Quick Add';
@@ -3491,6 +3493,7 @@
     }
 
     function openQuickForm(formKey,loaded) {
+      if(!state.hasInitialized||state.loadingKind==='refresh')return;
       var formDef = state.forms.filter(function(f) { return f.formKey === formKey; })[0];
       if (!formDef) { openQuickAdd(); return; }
       var hasSec = false;
@@ -3630,7 +3633,7 @@
       var saving=false, uncertain=false;
       document.getElementById('quick-entry-form').onsubmit = function(e) {
         e.preventDefault();
-        if(saving||uncertain)return;
+        if(saving||uncertain||state.loadingKind==='refresh'||!state.hasInitialized)return;
         if (formDef.confirmBeforeSave && !window.confirm(formDef.confirmMessage)) return;
         var btn = document.getElementById('btn-submit-entry');
         saving=true;btn.disabled = true;
@@ -3654,7 +3657,7 @@
               if(btn.isConnected)closeModal();
               markStreakToday();
               celebrateSparkle('✓ Saved to Workbook', formDef.title + ' updated cleanly.');
-              requestInitialData(true);
+              if(state.hasInitialized)requestInitialData(true);
             } else {
               var reason=String(res&&res.error||'');
               if(/access restricted|session expired/i.test(reason)){onError(reason);return;}
