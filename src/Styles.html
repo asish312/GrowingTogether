@@ -2180,5 +2180,26 @@
   .gt-discover-item:focus-visible,.modal-sheet:focus-visible{outline:2px solid var(--gold);outline-offset:-2px;}
   .philosophy-strip:has(> .card:only-child){grid-template-columns:minmax(0,1fr)!important;}
   .gt-note-editor{resize:vertical;min-height:96px;line-height:1.55;}
+  /* Data-driven starlight: the orbit mirrors real ritual state; one memory
+     node per recorded entry. No fabricated progress or extra RAF loop. */
+  .gt-oxygen-orbit{display:block;width:100%;max-height:90px;color:var(--gold-text);margin:2px 0 8px;overflow:visible;}
+  .gt-orbit-track{stroke:var(--gold);stroke-opacity:.35;stroke-width:1;stroke-dasharray:3 5;fill:none;}
+  .gt-orbit-halo{fill:var(--gold);opacity:.06;}
+  .gt-orbit-star{fill:var(--gold);opacity:.48;}
+  .gt-oxygen-orbit text{font-size:9px;fill:var(--text-muted);}
+  .gt-oxygen-orbit [data-current="true"] .gt-orbit-halo{opacity:.22;animation:gt-orbit-glow 3s ease-in-out infinite;}
+  .gt-oxygen-orbit [data-current="true"] .gt-orbit-star,.gt-oxygen-orbit [data-done="true"] .gt-orbit-star{opacity:1;}
+  .gt-oxygen-orbit [data-current="true"] text{fill:var(--gold-text);font-weight:700;}
+  @keyframes gt-orbit-glow{50%{opacity:.08;}}
+  .gt-memory-galaxy{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;align-items:start;padding:12px 0;}
+  .gt-memory-galaxy .gt-memory-node{background:color-mix(in srgb,var(--surface-solid) 36%,transparent);border:1px solid var(--border-color);border-radius:14px;text-align:center;min-width:0;}
+  .gt-memory-node summary{display:grid;justify-items:center;gap:5px;padding:14px 8px;cursor:pointer;overflow-wrap:anywhere;list-style:none;}
+  .gt-memory-node summary::-webkit-details-marker{display:none;}
+  .gt-memory-node .memory-star-icon{font-size:1.65rem;color:var(--gold-text);filter:drop-shadow(0 0 9px var(--gold));}
+  .gt-memory-node summary small{font-size:.68rem;color:var(--text-muted);}
+  .gt-memory-node[open],.gt-memory-node:hover,.gt-memory-node:focus-within{border-color:var(--gold-border);}
+  .gt-memory-node .memory-star-detail{padding:0 12px 12px;white-space:pre-wrap;overflow-wrap:anywhere;}
+  [data-gt-motion="off"] .gt-orbit-halo,[data-gt-motion="off"] .memory-star-icon{animation:none!important;}
+  @media(prefers-reduced-motion:reduce){.gt-orbit-halo,.memory-star-icon{animation:none!important;}}
   .hidden { display: none !important; }
 </style>
