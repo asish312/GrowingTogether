@@ -14,14 +14,18 @@ The Awakening includes an optional welcome, typewriter, daily thought and Lumi a
 
 ## Connected experiences
 
-The shell uses a collapsed desktop icon rail, responsive mobile navigation and a shared Lumi / Quick Add dock. Together combines the greeting, care reminders, Next Actions, Daily Oxygen, priorities, Little Wins, constellation and today's chapter. Family Overview holds detailed summaries and records. Non-urgent duplicated reminders may be disclosed; urgent and independent reminders remain visible.
+The shell uses a collapsed desktop icon rail, responsive mobile navigation and Quick Add and an opt-in Lumi dock. Together combines the greeting, care reminders, Next Actions, Daily Oxygen, priorities, Little Wins, constellation and today's chapter. Family Overview holds detailed summaries and records. Non-urgent duplicated reminders may be disclosed; urgent and independent reminders remain visible.
 
 Daily Oxygen's optional adult rituals follow the family time zone: Awaken 05–10, Nourish 10–12, Refuel 12–15, Reconnect 15–20, Reflect otherwise. Marks reset daily and stay on the browser, with no shared history or score. One act of care is an invitation, not a requirement. Configure visibility and individual rituals in Settings → Family Guide.
 
 Child identity comes from the existing profile cell, and the optional account display label comes only from the active Google account if available. It is not a verified real name. Visual privacy hides these personalization surfaces. Custom workbook names and subtitles are respected. Experience labels can be disabled in Family Guide without altering stable screen IDs.
 
-Manual card folding preserves section choices. Optional idle folding defaults off and excludes essential care and record sections. The Journey Constellation uses real record summaries, and Memory Sky uses recent saved memories. Progress bars use actual denominators; memory totals are counts. Financial projections are illustrative, not guarantees.
+Manual card folding preserves section choices. Optional idle folding defaults off and excludes essential care and record sections. The Journey Constellation uses real record summaries, and Memory Galaxy uses recent saved memories. Progress bars use actual denominators; memory totals are counts. Financial projections are illustrative, not guarantees.
 
 ## A quiet companion
 
 Local story and Lumi features work without Gemini. External reflection is optional and on demand; see [AI integration](AI_INTEGRATION.md). For the principles behind Daily Oxygen, the Empty Box and Thumbs-Up Jar, see [Family Philosophy](FAMILY_PHILOSOPHY.md).
+
+## Connected Universe
+
+Find or Ask Lumi is the shared entry point (Ctrl/Cmd+K). Find searches enabled experiences, forms, settings and safe primary labels from loaded records only; no external requests. Ask prepares an editable draft for explicit submission. Attention lists current reminders; review never resolves a record. Floating Lumi defaults off; Intelligence & Lumi controls Living Star, Classic and Minimal identity and independent assistant motion. Together preferences hide optional home sections, never essential care or next actions. Daily Oxygen has a state-linked orbit; Memory Galaxy displays one interactive star per recent saved memory. Weekly Reflection in Lumi uses only loaded recent journal entries and browser-local wins/reflections, with scope labelled. Existing chart and roadmap contracts remain intact.

@@ -2077,12 +2077,12 @@
     // ========================================================================
     function getContextPromptsForScreen(screenKey) {
       var k = String(screenKey || 'HOME').toUpperCase();
-      if (k === 'CARE') return ['How can we prepare calmly for a pediatrician visit?', 'What questions can I ask about everyday care?'];
+      if (k === 'CARE') return ['What observations should I organize before a pediatrician visit?', 'How can we distinguish a recorded fact from an assumption about everyday care?'];
       if (k === 'FUTURE') return ['How can we plan for the future without sacrificing today?', 'What assumptions matter in an education forecast?'];
-      if (k === 'EXPLORE') return ['Suggest a 5-minute joyful sensory play idea today', 'How should we balance language & screen-free habits?'];
+      if (k === 'EXPLORE') return ['How can we nurture age-appropriate curiosity without pressure?', 'Suggest a simple screen-free connection activity for adults to adapt to the child’s age.'];
       if (k === 'JOURNAL') return ['Help turn a quiet routine into a meaningful memory', 'How can we acknowledge small wins without comparison?'];
-      if (k === 'ROADMAP') return ['What matters most between Birth and Year 1?', 'Connect today\'s habits to Age 18 independence'];
-      return ['What small act of care can I offer today?', 'How can I respond rather than react?', 'Help me notice what I already have and choose two meaningful priorities'];
+      if (k === 'ROADMAP') return ['How can parents model belonging and independence as a child grows?', 'What can we leave flexible instead of treating childhood as a deadline?'];
+      return ['What deserves my attention today, and what can wait?', 'How can I respond rather than react?', 'How can I appreciate what I already have and offer one act of care?'];
     }
 
     function renderFourPillarSpectrum(payload) {
@@ -2497,7 +2497,27 @@
       }
     }
 
+    function weeklyReflectionModel(day,reflections,wins,chronicle){
+      var end=Date.parse(day+'T00:00:00Z');if(!isFinite(end))return {memories:[],wins:[],days:0};
+      var start=new Date(end-6*86400000).toISOString().slice(0,10);
+      function recent(date){return /^\d{4}-\d{2}-\d{2}$/.test(String(date||''))&&date>=start&&date<=day;}
+      return {start:start,end:day,days:Object.keys(reflections||{}).filter(function(k){return recent(k)&&reflections[k]&&Object.keys(reflections[k]).some(function(q){return String(reflections[k][q]||'').trim();});}).length,
+        wins:(Array.isArray(wins)?wins:[]).filter(function(w){return w&&recent(w.date)&&w.label;}).slice(0,3),
+        memories:memoryGalaxyEntries(chronicle).filter(function(m){return recent(String(m.date||'').slice(0,10));}).slice(0,3)};
+    }
+    function renderWeeklyReflection(){
+      if(state.privacyMode)return '';
+      var journal=state.screenCache.JOURNAL,model=weeklyReflectionModel(getTodayIso(),readStorage(STORAGE_KEYS.REFLECTIONS,{}),getLocalJarWins(),journal&&journal.storyChronicle);
+      var items=model.memories.map(function(m){return '<li>'+escapeHtml(m.title)+' <small>'+escapeHtml(m.date)+'</small></li>';}).join('');
+      var wins=model.wins.map(function(w){return '<li>'+escapeHtml(w.label)+'</li>';}).join('');
+      return '<details class="card gt-weekly-reflection"><summary>✦ A week worth remembering</summary><p class="item-sub">'+escapeHtml(model.start+' — '+model.end)+' · loaded memories and this browser’s reflections only</p>'+
+        (items?'<strong>Moments we kept</strong><ul>'+items+'</ul>':'<p class="item-sub">'+(journal?'No dated memories in the loaded recent journal for this period.':'Open Memories to load its recent journal.')+'</p>')+
+        (wins?'<strong>Little wins</strong><ul>'+wins+'</ul>':'')+
+        (model.days?'<p class="item-sub">Reflections saved on '+model.days+' day'+(model.days===1?'':'s')+' on this browser.</p>':'')+
+        '<p>What brought us closer? What can we make room for next week?</p><button type="button" class="btn-secondary" onclick="App.renderCompanionTab(\'reflect\')">Write a reflection</button></details>';
+    }
     function renderCompanionStoryView(comp) {
+      if(state.privacyMode)return '<p class="item-sub">Personal reflections are hidden in visual privacy mode.</p>';
       var celebrationsHtml = (comp.celebrations || []).map(function(c) {
         return '<div class="item-row row-tone-success"><div class="item-main">🌟 ' + escapeHtml(c) + '</div></div>';
       }).join('');
@@ -2508,13 +2528,13 @@
           '<div class="item-sub">' + escapeHtml(r.text) + '</div></div>';
       }).join('');
 
-      var aiBadge = state.aiStatus && state.aiStatus.configured && state.aiStatus.enabled
-        ? '<span class="badge badge-success">AI configured and enabled</span>'
-        : '<span class="badge badge-neutral">Stage 1 Offline Story</span>';
+      var aiBadge = storyAIEnabled()
+        ? '<span class="badge badge-success">Optional Gemini guidance</span>'
+        : '<span class="badge badge-neutral">Local guide</span>';
 
       var briefHtml = state.advisorBrief
         ? '<div class="quote-meaning" style="margin-bottom:10px;"><strong>' + escapeHtml(state.advisorBrief.headline) + '</strong><br>' + escapeHtml(state.advisorBrief.story) + '</div>'
-        : '<div class="item-sub" style="margin-bottom:10px;">Tap below for a warm, non-technical story weaving together your verified milestones, memories, and personal philosophy.</div>';
+        : '<div class="item-sub" style="margin-bottom:10px;">Choose a local reflection or explore a general question with optional Gemini guidance.</div>';
 
       var chatHistoryHtml = state.advisorHistory.map(function(msg) {
         return '<div class="item-row' + (msg.role === 'user' ? '' : ' row-tone-info') + '">' +
@@ -2531,7 +2551,7 @@
             '<button type="button" class="inline-edit-btn" onclick="App.clearChartContext()">✕ Clear</button></div>'
         : '';
 
-      return '<div class="card" style="margin-bottom:12px;">' +
+      return renderWeeklyReflection()+'<div class="card" style="margin-bottom:12px;">' +
         '<div class="card-title"><span>Celebrations of Real Progress</span><span class="badge badge-success">Stage 1</span></div>' +
         celebrationsHtml +
         '</div>' +
@@ -2549,7 +2569,7 @@
         chatHistoryHtml +
         '<p class="item-sub">'+(storyAIEnabled()?'Gemini receives only the question you submit. Leave out names, health and financial details.':'Local guide · no external AI request.')+'</p>' +
         '<form style="display:flex;gap:8px;margin-top:8px;" onsubmit="event.preventDefault(); App.submitAdvisorQuestion(this);">' +
-          '<input id="lumi-question-input" class="form-control" name="question" type="text" placeholder="Ask about this page, a milestone, or balance..." required>' +
+          '<textarea id="lumi-question-input" class="form-control gt-note-editor" name="question" rows="3" maxlength="600" placeholder="What is on your mind? Leave out private details." required></textarea>' +
           '<button type="submit" id="btn-ask-advisor" class="inline-edit-btn" style="padding:0 16px;min-height:44px;"'+(state.advisorBusy?' disabled':'')+'>Ask</button>' +
         '</form>' +
         '</div>';
@@ -2560,6 +2580,7 @@
       state.advisorBusy=true;syncLumiIdentity();
       var request=++state.advisorRequest,epoch=state.cacheEpoch;
       if(question)state.advisorHistory.push({role:'user',text:question});
+      state.advisorHistory=state.advisorHistory.slice(-16);
       renderCompanionTab('story');
       var timer=setTimeout(function(){finish(null);},20000);
       function finish(res){

@@ -27,3 +27,5 @@ Earlier design documents describe record-aware AI, source/field allowlists, and 
 All web requests still require the application's session checks and configured access policy. See [deployment](DEPLOYMENT.md).
 
 The system instructions encourage empathy, age-appropriate adult modeling, kindness and healthy boundaries. They are not guarantees of output accuracy. Treat generated suggestions as general ideas, not diagnoses, prescriptions, professional advice or verified record summaries. On failure the app falls back to its local guide. UI timeouts and stale-response checks keep story/chat from blocking navigation.
+
+Find or Ask Lumi prepares a draft rather than immediately making an AI request. Chart and reminder shortcuts prepare generic questions without embedding private record details. Weekly Reflection is deterministic and local, scoped to the loaded journal and browser-local entries. It is not a complete workbook history. The user can still enter private information manually; review before submitting.

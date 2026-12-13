@@ -45,7 +45,7 @@ A rhythm, not a race. Progress, not perfection.
 
 Black Starlight is our default dark sky: soft stars, translucent cards, gentle motion and a constellation connected to real family records. It works alongside nine other palettes, configurable atmospheres and reduced-motion controls.
 
-Lumi is a quiet companion, not a judge. The local guide works without AI. Optional Gemini reflections offer general suggestions, while family records remain in the connected workbook.
+Lumi is a quiet companion, not a judge. Find or Ask Lumi connects the experiences, records and reflections without another navigation page. The local guide works without AI. Optional Gemini reflections offer general suggestions, while family records remain in the connected workbook.
 
 Your child's name comes from your own family profile. Your memories, routines and values make this universe yours.
 
