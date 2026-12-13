@@ -1297,7 +1297,7 @@
       document.getElementById('btn-discover').setAttribute('aria-expanded','true');
       document.getElementById('gt-discover-input').value='';
       setDiscoveryMode(mode||'find');
-      document.getElementById('gt-discover-input').focus();
+      if(discoveryMode==='attention')document.getElementById('gt-attention-mode').focus();else document.getElementById('gt-discover-input').focus();
     }
     function closeDiscovery(){
       closeDialog('discover-backdrop');
@@ -1311,7 +1311,7 @@
     function setDiscoveryMode(mode){
       discoveryMode=mode==='ask'&&companionAllowed()&&!state.privacyMode?'ask':mode==='attention'?'attention':'find';
       document.getElementById('gt-find-mode').setAttribute('aria-pressed',String(discoveryMode==='find'));
-      var ask=document.getElementById('gt-ask-mode');ask.setAttribute('aria-pressed',String(discoveryMode==='ask'));ask.disabled=!companionAllowed()||state.privacyMode;
+      var ask=document.getElementById('gt-ask-mode');document.getElementById('gt-attention-mode').setAttribute('aria-pressed',String(discoveryMode==='attention'));ask.setAttribute('aria-pressed',String(discoveryMode==='ask'));ask.disabled=!companionAllowed()||state.privacyMode;
       var input=document.getElementById('gt-discover-input');input.hidden=discoveryMode==='attention';input.placeholder=discoveryMode==='ask'?'What is on your mind?':'Find experiences, forms or loaded records…';
       renderDiscovery();
     }
@@ -1324,10 +1324,25 @@
         discoveryItems=(q?[q]:getContextPromptsForScreen(state.activeScreen)).map(function(v){return {kind:'ask',title:v,detail:'Prepare a question · review before sending'};});
       }else{
         var terms=q.toLowerCase().split(/\s+/).filter(Boolean);
-        discoveryItems=buildDiscoveryItems().filter(function(v){return terms.every(function(t){return (v.title+' '+v.detail).toLowerCase().indexOf(t)!==-1;});}).slice(0,40);
+        var all=buildDiscoveryItems(),query=q.toLowerCase();
+        if(!q){
+          discoveryItems=all.filter(function(v){return v.kind==='page'&&v.detail==='Experience';}).slice(0,6);
+          if(companionAllowed()&&!state.privacyMode)getContextPromptsForScreen(state.activeScreen).slice(0,2).forEach(function(v){discoveryItems.push({kind:'ask',title:v,detail:'Prepare a question · review before sending'});});
+          discoveryItems=discoveryItems.concat(all.filter(function(v){return v.kind==='form';}).slice(0,5),all.filter(function(v){return v.kind==='settings';}));
+        }else{
+          discoveryItems=all.filter(function(v){return terms.every(function(t){return (v.title+' '+v.detail).toLowerCase().indexOf(t)!==-1;});}).map(function(v,i){var t=v.title.toLowerCase();return {v:v,i:i,rank:t===query?0:t.indexOf(query)===0?1:t.indexOf(query)!==-1?2:3};}).sort(function(a,b){return a.rank-b.rank||a.i-b.i;}).slice(0,39).map(function(x){return x.v;});
+          if(companionAllowed()&&!state.privacyMode)discoveryItems.push({kind:'ask',title:q.slice(0,600),detail:'Ask Lumi · review before sending'});
+        }
       }
       discoveryIndex=0;
-      list.innerHTML=discoveryItems.map(function(v,i){return '<button type="button" class="gt-discover-item" data-discover-index="'+i+'" onclick="App.chooseDiscovery('+i+')"><strong>'+escapeHtml(v.title)+'</strong><small>'+escapeHtml(v.detail)+'</small></button>';}).join('')||'<p class="item-sub">No matching items.</p>';
+      var lastGroup='';
+      var groups={page:'Explore your world',form:'Quick entry',settings:'Settings',companion:'Family practices',record:'Loaded records',alert:'Family reminders',ask:'Ask Lumi'};
+      var icons={page:'↗',form:'+',settings:'⚙',companion:'♡',record:'▤',alert:'◷',ask:'✦'};
+      list.innerHTML=discoveryItems.map(function(v,i){
+        var group=groups[v.kind]||'Results',heading=group!==lastGroup?'<div class="gt-discover-group">'+group+'</div>':'';
+        lastGroup=group;
+        return heading+'<button type="button" class="gt-discover-item" data-discover-index="'+i+'" onclick="App.chooseDiscovery('+i+')"><span class="gt-discover-icon" aria-hidden="true">'+icons[v.kind]+'</span><span class="gt-discover-copy"><strong>'+escapeHtml(v.title)+'</strong><small>'+escapeHtml(v.detail)+'</small></span><span aria-hidden="true" class="gt-discover-arrow">↗</span></button>';
+      }).join('')||'<p class="item-sub">No matching items.</p>';
       document.getElementById('gt-discover-status').textContent=discoveryMode==='attention'?'Reviewing a reminder never marks it completed.':discoveryMode==='ask'?'Draft only. No AI request until you submit.':'Local search · loaded data only · no AI request.';
     }
     function chooseDiscovery(i){
@@ -1341,7 +1356,7 @@
       else if(v.kind==='ask'&&companionAllowed()&&!state.privacyMode)openContextualLumi(v.title);
     }
     function discoveryKey(event){
-      if(document.getElementById('discover-backdrop').classList.contains('hidden'))return;
+      if(document.getElementById('discover-backdrop').classList.contains('hidden')||event.isComposing)return;
       if(event.key==='ArrowDown'||event.key==='ArrowUp'){
         event.preventDefault();var rows=Array.from(document.querySelectorAll('.gt-discover-item'));
         if(!rows.length)return;var current=rows.indexOf(document.activeElement);discoveryIndex=current<0?(event.key==='ArrowDown'?0:rows.length-1):(current+(event.key==='ArrowDown'?1:-1)+rows.length)%rows.length;rows[discoveryIndex].focus();
@@ -2159,7 +2174,7 @@
     // ========================================================================
     function openSettings(tabKey) {
       if (!state.hasInitialized || state.loadingKind==='refresh') return;
-      state.settingsTab = tabKey || 'app';
+      state.settingsTab = tabKey || 'overview';
       openDialog('settings-backdrop');
       var body = document.getElementById('settings-body');
       if (state.settingsPayload) {
@@ -2188,25 +2203,28 @@
     }
 
     function renderSettingsTab(tabKey) {
-      state.settingsTab = tabKey || 'app';
+      state.settingsTab = tabKey || 'overview';
       var sp = state.settingsPayload || { settings: state.settings || {}, profile: {}, domainInsights: [], aiStatus: state.aiStatus || {} };
       var tabs = [
-        { key: 'app', label: 'Appearance' },
-        { key: 'universe', label: 'Living Universe' },
-        { key: 'together', label: 'Together' },
-        { key: 'profile', label: 'Child & Family' },
-        { key: 'domains', label: 'Intelligence & Lumi' },
-        { key: 'advanced', label: 'Privacy & Advanced' },
-        { key: 'guide', label: 'Family Guide' }
+        {key:'app',label:'Appearance',icon:'◐',description:'Palette and light or dark mode'},
+        {key:'universe',label:'Living Universe',icon:'✧',description:'Background, motion and welcome'},
+        {key:'together',label:'Together',icon:'♡',description:'Daily rhythm and home sections'},
+        {key:'profile',label:'Child & Family',icon:'⌂',description:'Shared family profile'},
+        {key:'domains',label:'Intelligence & Lumi',icon:'✦',description:'Assistant, guidance and priorities'},
+        {key:'advanced',label:'Privacy & Advanced',icon:'◇',description:'Shared configuration and privacy'},
+        {key:'guide',label:'Family Guide',icon:'▤',description:'Principles and how to use your world'}
       ];
-      var tabEl = document.getElementById('settings-tabs');
-      if (tabEl) {
-        tabEl.innerHTML = tabs.map(function(t) {
-          return '<button type="button" class="pill-tab' + (t.key === state.settingsTab ? ' active' : '') + '" onclick="App.renderSettingsTab(\'' + t.key + '\')">' + t.label + '</button>';
-        }).join('');
+      var tabEl=document.getElementById('settings-tabs'),body=document.getElementById('settings-body');
+      if(!body||!tabEl)return;
+      var selected=tabs.find(function(t){return t.key===state.settingsTab;});
+      if(!selected){
+        state.settingsTab='overview';
+        tabEl.innerHTML='';
+        body.innerHTML='<div class="gt-settings-intro"><h3>Make this space yours</h3><p class="item-sub">Choose what to change. Your family records stay as they are.</p></div><div class="gt-settings-menu">'+tabs.map(function(t){return '<button type="button" class="gt-settings-destination" data-settings-key="'+t.key+'" onclick="App.renderSettingsTab(this.dataset.settingsKey)"><span class="gt-discover-icon" aria-hidden="true">'+t.icon+'</span><span class="gt-discover-copy"><strong>'+t.label+'</strong><small>'+t.description+'</small></span><span aria-hidden="true">›</span></button>';}).join('')+'</div>';
+        body.scrollTop=0;
+        return;
       }
-      var body = document.getElementById('settings-body');
-      if (!body) return;
+      tabEl.innerHTML='<button type="button" class="gt-settings-back" onclick="App.renderSettingsTab(\'overview\')">← All settings</button><strong>'+selected.label+'</strong>';
       if (state.settingsTab === 'app') body.innerHTML = renderAppearanceStudio();
       else if (state.settingsTab === 'universe') body.innerHTML = renderUniverseStudio();
       else if (state.settingsTab === 'advanced') body.innerHTML = renderSettingsAppView(sp);
@@ -2234,7 +2252,7 @@
       var prompts = getContextPromptsForScreen(state.activeScreen).map(function(q) {
         return '<div class="item-row"><div class="item-sub">' + escapeHtml(q) + '</div></div>';
       }).join('');
-      return renderIntentionalSettings()+renderFamilyPrinciples()+'<div class="card"><div class="card-title">A little guide to your world</div><p class="item-sub">Record what matters, revisit it with love, and prepare without pressure. Use the + button for configured entry forms.</p>' + cards + '</div>' +
+      return renderFamilyPrinciples()+'<div class="card"><div class="card-title">A little guide to your world</div><p class="item-sub">Record what matters, revisit it with love, and prepare without pressure. Use the + button for configured entry forms.</p>' + cards + '</div>' +
         '<div class="card"><div class="card-title">Things to ask Lumi</div><p class="item-sub">Try these from the current screen. AI is optional; never use it for diagnosis or to rank a child.</p>' + prompts +
         '<button type="button" class="btn-secondary" onclick="App.closeSettings();App.openContextualLumi()">Open Lumi</button></div>';
     }
@@ -2470,7 +2488,7 @@
       var comp = homePayload.companion || {};
 
       var tabs = [
-        { key: 'story', label: '✦ Story & Guide' },
+        { key: 'story', label: '✦ Ask Lumi' },
         { key: 'priorities', label: '🎯 2–3 Priorities' },
         { key: 'jar', label: '👍 Thumbs-Up Jar' },
         { key: 'emptybox', label: '💛 Empty Box & Rules' },
@@ -2482,8 +2500,10 @@
       }).join('');
 
       var body = document.getElementById('companion-body');
+      body.classList.toggle('gt-lumi-workspace',state.companionTab==='story'&&!state.privacyMode);
       if (state.companionTab === 'story') {
         body.innerHTML = renderCompanionStoryView(comp);
+        var thread=body.querySelector('.gt-lumi-scroll');if(thread&&state.advisorHistory.length)thread.scrollTop=thread.scrollHeight;
         if(!state.lumiIntroPlayed && !document.getElementById('companion-backdrop').classList.contains('hidden')){
           state.lumiIntroPlayed=true;
           writeNarrative('lumi','lumi-intro','You belong here. What would help you live with more care today?');
@@ -2545,7 +2565,7 @@
       }).join('');
 
       var contextPrompts = getContextPromptsForScreen(state.activeScreen).map(function(qp) {
-        return '<button type="button" class="pill-tab" onclick="var i=document.getElementById(\'lumi-question-input\');if(i){i.value=\'' + escapeHtml(qp) + '\';i.focus();}">✦ ' + escapeHtml(qp) + '</button>';
+        return '<button type="button" class="gt-lumi-prompt" data-question="'+escapeHtml(qp)+'" onclick="var i=document.getElementById(\'lumi-question-input\');if(i){i.value=this.dataset.question;i.focus();}"><span aria-hidden="true">✦</span>'+escapeHtml(qp)+'</button>';
       }).join('');
 
       var chartCtxHtml = state.activeChartContext
@@ -2553,28 +2573,24 @@
             '<button type="button" class="inline-edit-btn" onclick="App.clearChartContext()">✕ Clear</button></div>'
         : '';
 
-      return renderWeeklyReflection()+'<div class="card" style="margin-bottom:12px;">' +
-        '<div class="card-title"><span>Celebrations of Real Progress</span><span class="badge badge-success">Stage 1</span></div>' +
-        celebrationsHtml +
-        '</div>' +
-        '<div class="card" style="margin-bottom:12px;">' +
-        '<div class="card-title"><span>Gentle Reminders</span></div>' +
-        remindersHtml +
-        '</div>' +
-        '<div class="card" style="margin-bottom:0;">' +
-        '<div class="card-title"><span>Storyteller · Context: ' + escapeHtml(currentExperienceName(state.activeScreen || 'HOME')) + '</span>' + aiBadge + '</div>' +
-        chartCtxHtml +
-        '<div id="lumi-intro" class="gt-lumi-intro">'+narrativeMarkup('You belong here. What would help you live with more care today?')+'</div>' +
-        briefHtml +
-        '<button type="button" id="btn-story-brief" class="btn-secondary" style="margin-top:0;margin-bottom:10px;" onclick="App.requestStoryBrief()"'+(state.advisorBusy?' disabled':'')+'>'+(state.advisorBusy?'Reflecting…':storyAIEnabled()?'Reflect with Lumi':'Read local reflection')+'</button>' +
-        '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">' + contextPrompts + '</div>' +
-        chatHistoryHtml +
-        '<p class="item-sub">'+(storyAIEnabled()?'Gemini receives only the question you submit. Leave out names, health and financial details.':'Local guide · no external AI request.')+'</p>' +
-        '<form style="display:flex;gap:8px;margin-top:8px;" onsubmit="event.preventDefault(); App.submitAdvisorQuestion(this);">' +
-          '<textarea id="lumi-question-input" class="form-control gt-note-editor" name="question" rows="3" maxlength="600" placeholder="What is on your mind? Leave out private details." required></textarea>' +
-          '<button type="submit" id="btn-ask-advisor" class="inline-edit-btn" style="padding:0 16px;min-height:44px;"'+(state.advisorBusy?' disabled':'')+'>Ask</button>' +
-        '</form>' +
-        '</div>';
+      return '<div class="gt-lumi-scroll"><div class="gt-lumi-context"><span>'+escapeHtml(currentExperienceName(state.activeScreen||'HOME'))+'</span>'+aiBadge+'<button type="button" class="gt-settings-back" onclick="App.resetLumiConversation()"'+(state.advisorBusy?' disabled':'')+'>New conversation</button></div>'+chartCtxHtml+
+        (!state.advisorHistory.length?'<div class="gt-lumi-welcome"><span class="gt-lumi-welcome-star" aria-hidden="true">✦</span><h3>What is on your mind?</h3><div id="lumi-intro" class="gt-lumi-intro">'+narrativeMarkup('You belong here. What would help you live with more care today?')+'</div><div class="gt-lumi-prompts">'+contextPrompts+'</div></div>':'')+
+        '<details class="gt-lumi-reflections"><summary>Family reflections &amp; little wins</summary>'+renderWeeklyReflection()+
+        (celebrationsHtml?'<div class="card"><div class="card-title">Little wins</div>'+celebrationsHtml+'</div>':'')+
+        (remindersHtml?'<div class="card"><div class="card-title">Gentle reminders</div>'+remindersHtml+'</div>':'')+
+        '<div class="card"><div class="card-title">A moment to reflect</div>'+briefHtml+'<button type="button" id="btn-story-brief" class="btn-secondary" onclick="App.requestStoryBrief()"'+(state.advisorBusy?' disabled':'')+'>'+(state.advisorBusy?'Reflecting…':storyAIEnabled()?'Reflect with Lumi':'Read local reflection')+'</button></div></details>'+
+        (state.advisorBrief?'<div class="gt-lumi-brief">'+briefHtml+'</div>':'')+
+        '<div class="gt-lumi-thread" aria-live="polite">'+chatHistoryHtml+(state.advisorBusy?'<p class="gt-lumi-thinking" role="status">✦ Lumi is reflecting…</p>':'')+'</div></div>'+
+        '<div class="gt-lumi-composer"><form class="gt-lumi-form" onsubmit="event.preventDefault();App.submitAdvisorQuestion(this);">'+
+        '<textarea id="lumi-question-input" class="form-control gt-note-editor" name="question" rows="3" maxlength="600" aria-label="Ask Lumi" placeholder="Ask a question. Leave out private details." required></textarea>'+
+        '<button type="submit" id="btn-ask-advisor" class="inline-edit-btn gt-lumi-send" aria-label="Send question"'+(state.advisorBusy?' disabled':'')+'>↑</button></form>'+
+        '<p class="item-sub">'+(storyAIEnabled()?'Optional Gemini · only your submitted question · no private details':'Local guide · no external AI request.')+'</p></div>';
+    }
+
+    function resetLumiConversation(){
+      if(state.advisorBusy||state.privacyMode)return;
+      state.advisorHistory=[];state.advisorBrief=null;state.activeChartContext='';renderCompanionTab('story');
+      var inp=document.getElementById('lumi-question-input');if(inp)inp.focus();
     }
 
     function runCompanionRequest(question) {
@@ -3986,6 +4002,7 @@
       dropJarWin: dropJarWin,
       toggleStreakDay: toggleStreakDay,
       openCompanion: openCompanion,
+      resetLumiConversation: resetLumiConversation,
       openContextualLumi: openContextualLumi,
       focusProactiveAlert: focusProactiveAlert,
       triggerProactiveAction: triggerProactiveAction,

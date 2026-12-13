@@ -33,7 +33,7 @@
           <div class="sidebar-companion-card" role="button" tabindex="0" onclick="App.openCompanion('story')" onkeydown="if(event.key==='Enter')App.openCompanion('story')">
             <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
               <span class="lumi-orb-dot" aria-hidden="true">✦</span>
-              <strong class="sidebar-footer-text" style="font-size:0.84rem;">Lumi · Living Companion</strong>
+              <strong class="sidebar-footer-text" style="font-size:0.84rem;">Ask Lumi</strong>
             </div>
             <div id="sidebar-lumi-hint" class="sidebar-footer-text" style="font-size:0.74rem;color:var(--text-muted);line-height:1.35;">
               2–3 Priorities, Thumbs-Up Jar &amp; Story Guide
@@ -73,7 +73,7 @@
               <span id="viewer-initial" class="gt-viewer-initial" aria-hidden="true"></span>
               <span id="viewer-label" class="gt-viewer-label"></span>
             </div>
-            <button id="btn-settings" disabled class="icon-btn" onclick="App.openSettings('app')" aria-label="App Settings" title="Dynamic App Settings">
+            <button id="btn-settings" disabled class="icon-btn" onclick="App.openSettings('overview')" aria-label="App Settings" title="Dynamic App Settings">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="3"></circle>
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
@@ -153,7 +153,7 @@
             <span id="gt-lumi-identity" class="gt-lumi-identity" aria-hidden="true">✦</span>
             <div>
               <h2 id="companion-title" style="font-size:1.12rem;">Lumi · Living Companion</h2>
-              <div id="companion-subtitle" style="font-size:0.74rem;color:var(--text-muted);">Personal Philosophy, Small Wins &amp; Story Guide</div>
+              <div id="companion-subtitle" style="font-size:0.74rem;color:var(--text-muted);">A little light for your family journey</div>
             </div>
           </div>
           <button class="icon-btn" onclick="App.closeCompanion()" aria-label="Close Companion">✕</button>
@@ -170,8 +170,8 @@
           <div style="display:flex;align-items:center;gap:10px;">
             <div class="brand-badge" style="width:34px;height:34px;font-size:1rem;" aria-hidden="true">⚙️</div>
             <div>
-              <h2 id="settings-title" style="font-size:1.12rem;">Dynamic App Settings</h2>
-              <div style="font-size:0.74rem;color:var(--text-muted);">Live-synced with APP CONFIG, Child Plan &amp; Gemini Advisor</div>
+              <h2 id="settings-title" style="font-size:1.12rem;">Settings</h2>
+              <div style="font-size:0.74rem;color:var(--text-muted);">Personalize your family space</div>
             </div>
           </div>
           <button class="icon-btn" onclick="App.closeSettings()" aria-label="Close Settings">✕</button>
@@ -185,7 +185,7 @@
       <section class="modal-sheet gt-discover-sheet" role="dialog" aria-modal="true" aria-labelledby="gt-discover-title">
         <div class="modal-header"><h2 id="gt-discover-title">✦ Find or Ask Lumi</h2><button class="icon-btn" onclick="App.closeDiscovery()" aria-label="Close discovery">✕</button></div>
         <input type="search" id="gt-discover-input" class="form-control" aria-label="Search or prepare a question" oninput="App.renderDiscovery()" autocomplete="off">
-        <div class="companion-tabs"><button id="gt-find-mode" class="pill-tab" onclick="App.setDiscoveryMode('find')">Find</button><button id="gt-ask-mode" class="pill-tab" onclick="App.setDiscoveryMode('ask')">Ask Lumi</button><button class="pill-tab" onclick="App.setDiscoveryMode('attention')">Attention</button></div>
+        <div class="companion-tabs"><button id="gt-find-mode" class="pill-tab" onclick="App.setDiscoveryMode('find')">Find</button><button id="gt-ask-mode" class="pill-tab" onclick="App.setDiscoveryMode('ask')">Ask Lumi</button><button id="gt-attention-mode" class="pill-tab" onclick="App.setDiscoveryMode('attention')">Attention</button></div>
         <div id="gt-discover-results" class="gt-discover-results"></div><p id="gt-discover-status" class="item-sub" role="status"></p>
       </section>
     </div>
