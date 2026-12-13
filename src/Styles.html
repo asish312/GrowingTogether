@@ -2380,5 +2380,47 @@
   .gt-home-today > .card,#intentional-living-slot>.card{height:auto!important;}
   .gt-attention-summary{margin-bottom:10px;}
   @media(max-width:600px){.gt-story-divider{margin:16px 0 8px;}.gt-story-divider strong{font-size:.94rem;}}
+  /* FINORA-inspired hideable navigation, with a single sliding selection. */
+  .gt-header-nav{display:none;}
+  @media(min-width:1024px){
+    .gt-header-nav{display:inline-flex;flex:none;}
+    .app-frame.sidebar-collapsed{padding-left:0;}
+    .app-frame.sidebar-collapsed .desktop-sidebar{visibility:hidden;pointer-events:none;transform:translateX(-100%);}
+    .desktop-sidebar{transition:transform .24s var(--ease-smooth),visibility .24s;}
+    #desktop-nav{position:relative;isolation:isolate;}
+    #gt-sidebar-glide{position:absolute;left:0;right:0;top:0;pointer-events:none;border:1px solid var(--gold-border);border-radius:12px;background:linear-gradient(115deg,var(--gold-soft),var(--sage-soft));box-shadow:0 0 16px var(--gold-soft);transition:transform .25s var(--ease-smooth),height .25s,opacity .15s;opacity:0;z-index:-1;}
+    #desktop-nav .sidebar-nav-btn.active{background:transparent;border-color:transparent;}
+  }
+  .sidebar-nav-btn:hover,.nav-item:hover,.gt-discover-item:hover,.gt-lumi-prompt:hover,.gt-settings-destination:hover{border-color:var(--gold-border);box-shadow:0 0 14px var(--gold-soft);}
+  .sidebar-nav-btn:active,.nav-item:active,.gt-discover-item:active,.gt-lumi-prompt:active,.icon-btn:active,.gt-fold-toggle:active{box-shadow:0 0 0 3px var(--gold-soft),0 0 18px var(--gold-border);}
+  #floating-lumi-dock{touch-action:none;cursor:grab;}
+  #floating-lumi-dock.is-dragging{cursor:grabbing;transition:none;transform:none;box-shadow:0 0 22px var(--gold-border);}
+  #floating-lumi-dock[data-identity="minimal"] .lumi-orb-dot{background:none;box-shadow:none;color:var(--gold-text);}
+  #floating-lumi-dock[data-identity="classic"] .lumi-orb-dot{background:var(--gold);color:var(--bg-canvas);}
+  #floating-lumi-dock[data-motion="true"]:not(.is-dragging) .lumi-orb-dot::after{animation:gt-dock-breathe 4.5s ease-in-out infinite;}
+  #floating-lumi-dock[data-processing="true"][data-motion="true"] .lumi-orb-dot{animation:gt-lumi-think 1.6s ease-in-out infinite;}
+  @keyframes gt-dock-breathe{0%,100%{opacity:.35;transform:rotate(-28deg) scaleY(.58) scale(.95);}50%{opacity:.85;transform:rotate(-28deg) scaleY(.58) scale(1.22);}}
+  [data-gt-motion="off"] #floating-lumi-dock *{animation:none!important;}
+  @media(prefers-reduced-motion:reduce){#floating-lumi-dock *{animation:none!important;}}
+  .modal-backdrop{padding:clamp(10px,3vh,28px);}
+  #companion-backdrop .modal-sheet{width:min(100%,760px);height:min(680px,calc(100dvh - 48px));max-height:calc(100dvh - 48px);border-color:var(--gold-border);box-shadow:0 20px 90px rgba(0,0,0,.35);padding:18px;}
+  #companion-tabs{min-height:44px;margin-bottom:6px;}
+  .gt-lumi-welcome{padding:10px 2px;}
+  .gt-lumi-welcome-star{width:38px;height:38px;font-size:1.35rem;}
+  .gt-lumi-welcome h3{font-size:1.25rem;}
+  .gt-lumi-suggestion-label{text-align:left;font-size:.73rem;color:var(--gold-text);margin:12px 0 7px;}
+  .gt-lumi-prompt{display:grid;grid-template-columns:20px minmax(0,1fr) 12px;gap:8px;align-items:start;}
+  .gt-lumi-prompt strong,.gt-lumi-prompt small{display:block;color:var(--text-primary);line-height:1.4;}
+  .gt-lumi-prompt small{font-size:.73rem;color:var(--text-muted);margin-top:4px;}
+  .gt-lumi-form textarea{min-height:52px;max-height:24dvh;}
+  .gt-discover-sheet{height:auto;max-height:min(680px,85dvh);min-height:0;}
+  .gt-discover-results{flex:0 1 auto;max-height:52dvh;}
+  #discover-backdrop[data-mode="ask"] .gt-discover-sheet{max-height:78dvh;}
+  @media(max-width:767px){
+    #companion-backdrop,#discover-backdrop{align-items:flex-end;padding:0;}
+    #companion-backdrop .modal-sheet{width:100%;height:min(760px,94dvh);max-height:94dvh;border-radius:22px 22px 0 0;padding:14px 14px max(14px,env(safe-area-inset-bottom,0px));}
+    .gt-discover-sheet{max-height:88dvh;}
+    .gt-lumi-form textarea{font-size:16px;}
+  }
   .hidden { display: none !important; }
 </style>

@@ -45,7 +45,7 @@
       <!-- Main Application Column -->
       <div class="app-main-col">
         <header class="app-header">
-          <div class="header-brand-wrap">
+          <div class="header-brand-wrap"><button id="gt-header-nav" type="button" class="icon-btn gt-header-nav" onclick="App.toggleSidebarCollapse()" aria-label="Show navigation" aria-controls="desktop-nav" aria-expanded="false">☰</button>
             <div class="brand-badge" aria-hidden="true">✦</div>
             <div class="header-brand">
               <h1 id="app-title">Growing Together</h1>
@@ -128,7 +128,7 @@
     <nav id="bottom-nav" class="bottom-nav" aria-label="Mobile Navigation"></nav>
 
     <!-- Shared Contextual Lumi Dock -->
-    <button id="floating-lumi-dock" class="floating-lumi-dock hidden" onclick="App.openContextualLumi()" aria-label="Ask Lumi about this page">
+    <button id="floating-lumi-dock" class="floating-lumi-dock hidden" onclick="App.openContextualLumi()" aria-label="Ask Lumi about this page" title="Ask Lumi · drag to move">
       <span class="lumi-orb-dot" aria-hidden="true">✦</span>
       <span id="floating-lumi-label">Ask Lumi</span>
     </button>

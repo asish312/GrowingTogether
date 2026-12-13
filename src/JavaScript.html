@@ -385,8 +385,8 @@
       updateSkyButton();
       setInterval(refreshUniverseClock,60000);
       var af = document.getElementById('app-frame');
-      if(af)af.classList.add('sidebar-collapsed');
-      syncSidebarDisclosure();
+      if(af)af.classList.toggle('sidebar-collapsed',readStorage(STORAGE_KEYS.SIDEBAR_COLLAPSED,true)!==false);
+      syncSidebarDisclosure();initLumiDock();window.addEventListener('resize',function(){syncSidebarGlide();restoreLumiDock();});
       initLivingSkyCanvas();
       installIdleFold();
       if(window.matchMedia){var reduced=window.matchMedia('(prefers-reduced-motion: reduce)');if(reduced.addEventListener)reduced.addEventListener('change',function(){updateSkyButton();if(reduced.matches){cancelLumiArrival();stopAwakeningTyping(true);finishNarrativeWriters();clearSectionGuidance();}});}
@@ -701,12 +701,48 @@
       setExperience('palette', defaultPalette(next));
     }
 
+    var lumiDrag=null,lumiDraggedAt=0;
+    function placeLumiDock(x,y){
+      var dock=document.getElementById('floating-lumi-dock');if(!dock||!dock.offsetWidth)return;
+      var header=document.querySelector('.app-header'),nav=document.getElementById('bottom-nav');
+      var top=header&&header.getClientRects().length?Math.max(12,header.getBoundingClientRect().bottom+8):12;
+      var bottom=nav&&nav.getClientRects().length?nav.getBoundingClientRect().top-8:window.innerHeight-12;
+      var maxX=Math.max(8,window.innerWidth-dock.offsetWidth-12),maxY=Math.max(top,bottom-dock.offsetHeight);
+      x=Math.max(8,Math.min(maxX,x));y=Math.max(top,Math.min(maxY,y));
+      dock.style.left=x+'px';dock.style.top=y+'px';dock.style.right='auto';dock.style.bottom='auto';
+    }
+    function restoreLumiDock(){
+      var p=readStorage('gt_lumi_dock_position_v1',null);
+      if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y))placeLumiDock(p.x*window.innerWidth,p.y*window.innerHeight);
+    }
+    function resetLumiDock(){
+      var dock=document.getElementById('floating-lumi-dock');writeStorage('gt_lumi_dock_position_v1',null);
+      if(dock)['left','top','right','bottom'].forEach(function(k){dock.style.removeProperty(k);});
+    }
+    function initLumiDock(){
+      var dock=document.getElementById('floating-lumi-dock');if(!dock)return;
+      dock.addEventListener('pointerdown',function(e){
+        if(e.isPrimary===false||e.button!==0)return;
+        var b=dock.getBoundingClientRect();lumiDrag={id:e.pointerId,x:e.clientX,y:e.clientY,left:b.left,top:b.top,moved:false};
+        try{dock.setPointerCapture(e.pointerId);}catch(err){}
+      });
+      dock.addEventListener('pointermove',function(e){
+        var d=lumiDrag;if(!d||d.id!==e.pointerId)return;
+        var dx=e.clientX-d.x,dy=e.clientY-d.y;if(!d.moved&&Math.hypot(dx,dy)<7)return;
+        d.moved=true;dock.classList.add('is-dragging');if(e.cancelable)e.preventDefault();placeLumiDock(d.left+dx,d.top+dy);
+      });
+      function finish(e){var d=lumiDrag;if(!d||d.id!==e.pointerId)return;lumiDrag=null;dock.classList.remove('is-dragging');
+        if(d.moved){lumiDraggedAt=Date.now();var b=dock.getBoundingClientRect();writeStorage('gt_lumi_dock_position_v1',{x:b.left/window.innerWidth,y:b.top/window.innerHeight});}
+      }
+      ['pointerup','pointercancel','lostpointercapture'].forEach(function(k){dock.addEventListener(k,finish);});
+      dock.addEventListener('click',function(e){if(e.detail!==0&&Date.now()-lumiDraggedAt<450){e.preventDefault();e.stopImmediatePropagation();}},true);
+    }
     function syncCompanionDock() {
       var dock = document.getElementById('floating-lumi-dock');
       var shown=state.hasInitialized && companionAllowed() && (state.appearance||experienceDefaults()).floatingLumi;
       if(dock)dock.classList.toggle('hidden',!shown);
       document.documentElement.setAttribute('data-gt-floating-lumi',String(shown));
-      if(!shown)cancelLumiArrival();
+      if(!shown)cancelLumiArrival();else restoreLumiDock();
     }
 
     function updateSkyButton() {
@@ -800,7 +836,7 @@
       }).join('');
 
       if (desktopNav) {
-        desktopNav.innerHTML = screens.map(function(scr) {
+        desktopNav.innerHTML = '<span id="gt-sidebar-glide" aria-hidden="true"></span>'+screens.map(function(scr) {
           var emoji = getEmojiForIcon(scr.iconKey, scr.displayName);
           return '<button class="sidebar-nav-btn" data-screen="' + escapeHtml(scr.key) + '" onclick="App.navigate(\'' + escapeHtml(scr.key) + '\')" title="' + escapeHtml(experienceName(scr.key,scr.displayName)) + '">' +
             '<span style="font-size:1.05rem;">' + emoji + '</span>' +
@@ -810,17 +846,25 @@
       }
     }
 
+    function syncSidebarGlide(){
+      var nav=document.getElementById('desktop-nav'),pill=document.getElementById('gt-sidebar-glide'),active=nav&&nav.querySelector('.sidebar-nav-btn.active');
+      if(!pill)return;
+      if(!active||!active.offsetWidth){pill.style.opacity='0';return;}
+      pill.style.transform='translateY('+active.offsetTop+'px)';pill.style.height=active.offsetHeight+'px';pill.style.opacity='1';
+    }
     function syncSidebarDisclosure() {
       var af=document.getElementById('app-frame'),btn=document.getElementById('btn-sidebar-collapse');
       if(!af||!btn)return;
       var expanded=!af.classList.contains('sidebar-collapsed');
-      btn.setAttribute('aria-expanded',String(expanded));btn.setAttribute('aria-label',expanded?'Collapse navigation':'Expand navigation');
+      [btn,document.getElementById('gt-header-nav')].filter(Boolean).forEach(function(b){b.setAttribute('aria-expanded',String(expanded));b.setAttribute('aria-label',expanded?'Hide navigation':'Show navigation');});
+      btn.textContent=expanded?'«':'»';syncSidebarGlide();
     }
     function toggleSidebarCollapse() {
       var af = document.getElementById('app-frame');
       if (!af) return;
       var collapsed = af.classList.toggle('sidebar-collapsed');
-      syncSidebarDisclosure();
+      writeStorage(STORAGE_KEYS.SIDEBAR_COLLAPSED,collapsed);
+      syncSidebarDisclosure();requestAnimationFrame(syncSidebarGlide);
     }
 
     function pickDefaultGroupBy(screenKey, payload) {
@@ -860,6 +904,7 @@
         }
       });
 
+      syncSidebarGlide();
       if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' });
 
       if (state.screenCache[screenKey]) {
@@ -1277,12 +1322,13 @@
       el.dataset.processing=String(Boolean(state.advisorBusy));
       el.dataset.motion=String(p.lumiMotion);
       el.textContent=p.lumiIdentity==='minimal'?'✧':'✦';
+      var dock=document.getElementById('floating-lumi-dock');if(dock){dock.dataset.identity=p.lumiIdentity;dock.dataset.motion=String(p.lumiMotion);dock.dataset.processing=String(Boolean(state.advisorBusy));var star=dock.querySelector('.lumi-orb-dot');if(star)star.textContent=p.lumiIdentity==='minimal'?'✧':'✦';}
     }
     function renderLumiPreferences(){
       var p=state.appearance||experienceDefaults();
       return '<div class="card gt-studio"><div class="card-title">Lumi on this device</div><label class="gt-setting-row"><span>Floating companion</span><input type="checkbox"'+(p.floatingLumi?' checked':'')+' onchange="App.setExperience(\'floatingLumi\',this.checked)"></label>'+
         '<label class="gt-setting-row"><span>Assistant animations</span><input type="checkbox"'+(p.lumiMotion?' checked':'')+' onchange="App.setExperience(\'lumiMotion\',this.checked)"></label>'+
-        '<label class="gt-setting-row"><span>Assistant identity</span><select class="form-control" onchange="App.setExperience(\'lumiIdentity\',this.value)">'+[['star','Living Star'],['classic','Classic Lumi'],['minimal','Minimal']].map(function(v){return '<option value="'+v[0]+'"'+(p.lumiIdentity===v[0]?' selected':'')+'>'+v[1]+'</option>';}).join('')+'</select></label><p class="item-sub">Find remains available without the floating companion. Shared companion restrictions always take precedence.</p></div>';
+        '<label class="gt-setting-row"><span>Assistant identity</span><select class="form-control" onchange="App.setExperience(\'lumiIdentity\',this.value)">'+[['star','Living Star'],['classic','Classic Lumi'],['minimal','Minimal']].map(function(v){return '<option value="'+v[0]+'"'+(p.lumiIdentity===v[0]?' selected':'')+'>'+v[1]+'</option>';}).join('')+'</select></label><p class="item-sub">Find remains available without the floating companion. Shared companion restrictions always take precedence.</p><button type="button" class="btn-secondary" onclick="App.resetLumiDock()">Reset floating position</button></div>';
     }
     function buildDiscoveryItems(){
       var items=[];
@@ -1330,6 +1376,8 @@
     }
     function setDiscoveryMode(mode){
       discoveryMode=mode==='ask'&&companionAllowed()&&!state.privacyMode?'ask':mode==='attention'?'attention':'find';
+      document.getElementById('gt-discover-title').textContent=discoveryMode==='ask'?'Ask Lumi':discoveryMode==='attention'?'Family attention':'Find in your universe';
+      document.getElementById('discover-backdrop').dataset.mode=discoveryMode;
       document.getElementById('gt-find-mode').setAttribute('aria-pressed',String(discoveryMode==='find'));
       var ask=document.getElementById('gt-ask-mode');document.getElementById('gt-attention-mode').setAttribute('aria-pressed',String(discoveryMode==='attention'));ask.setAttribute('aria-pressed',String(discoveryMode==='ask'));ask.disabled=!companionAllowed()||state.privacyMode;
       var input=document.getElementById('gt-discover-input');input.hidden=discoveryMode==='attention';input.placeholder=discoveryMode==='ask'?'What is on your mind?':'Find experiences, forms or loaded records…';
@@ -1341,7 +1389,7 @@
         discoveryItems=(state.proactiveAlerts||[]).map(function(a,i){return {kind:'alert',key:i,title:state.privacyMode?'Family reminder':a.title||'Family reminder',detail:(a.severity==='urgent'?'Needs attention':a.severity==='soon'?'Coming up':'For your awareness')+(state.privacyMode?'':' · '+String(a.detail||''))};});
         discoveryItems.sort(function(a,b){return (a.detail.startsWith('Needs attention')?0:a.detail.startsWith('Coming up')?1:2)-(b.detail.startsWith('Needs attention')?0:b.detail.startsWith('Coming up')?1:2);});
       }else if(discoveryMode==='ask'){
-        discoveryItems=(q?[q]:getContextPromptsForScreen(state.activeScreen)).map(function(v){return {kind:'ask',title:v,detail:'Prepare a question · review before sending'};});
+        discoveryItems=q?[{kind:'ask',title:q,question:q,detail:'Prepare a question · review before sending'}]:lumiSuggestions(state.activeScreen).map(function(s){return {kind:'ask',title:s.title,question:s.question,detail:s.detail};});
       }else{
         var terms=q.toLowerCase().split(/\s+/).filter(Boolean);
         var all=buildDiscoveryItems(),query=q.toLowerCase();
@@ -1373,7 +1421,7 @@
       else if(v.kind==='settings')openSettings(v.key);
       else if(v.kind==='companion')openCompanion(v.key);
       else if(v.kind==='alert')triggerProactiveAction(v.key);
-      else if(v.kind==='ask'&&companionAllowed()&&!state.privacyMode)openContextualLumi(v.title);
+      else if(v.kind==='ask'&&companionAllowed()&&!state.privacyMode)openContextualLumi(v.question||v.title);
     }
     function discoveryKey(event){
       if(document.getElementById('discover-backdrop').classList.contains('hidden')||event.isComposing)return;
@@ -2122,15 +2170,30 @@
     // ========================================================================
     // Stage 1 Living Companion & Stage 2 Gemini Story Advisor Drawer
     // ========================================================================
-    function getContextPromptsForScreen(screenKey) {
-      var k = String(screenKey || 'HOME').toUpperCase();
-      if (k === 'CARE') return ['What observations should I organize before a pediatrician visit?', 'How can we distinguish a recorded fact from an assumption about everyday care?'];
-      if (k === 'FUTURE') return ['How can we plan for the future without sacrificing today?', 'What assumptions matter in an education forecast?'];
-      if (k === 'EXPLORE') return ['How can we nurture age-appropriate curiosity without pressure?', 'Suggest a simple screen-free connection activity for adults to adapt to the child’s age.'];
-      if (k === 'JOURNAL') return ['Help turn a quiet routine into a meaningful memory', 'How can we acknowledge small wins without comparison?'];
-      if (k === 'ROADMAP') return ['How can parents model belonging and independence as a child grows?', 'What can we leave flexible instead of treating childhood as a deadline?'];
-      return ['What deserves my attention today, and what can wait?', 'How can I respond rather than react?', 'How can I appreciate what I already have and offer one act of care?'];
+    // Local context signals are not attached to AI requests. Drafts contain
+    // general questions only and require explicit submission.
+    function lumiSuggestions(screenKey){
+      var k=String(screenKey||'HOME').toUpperCase(),p=state.screenCache[k]||{},home=state.screenCache.HOME||{};
+      var q=state.privacyMode?[]:(home.actionQueue||p.actionQueue||[]),alerts=state.privacyMode?[]:(home.proactiveAlerts||state.proactiveAlerts||[]);
+      var suggestions=[];
+      function add(title,detail,question){suggestions.push({title:title,detail:detail,question:question});}
+      var map={
+        CARE:[['Prepare for the next visit','Turn observations into a concise appointment checklist.','What questions and observations should parents organize before a routine pediatric visit?'],['Spot missing care records','Distinguish missing documentation from missed care.','How can I review vaccination and growth documentation with a pediatrician without assuming missing records mean missed care?']],
+        FUTURE:[['Stress-test the future','Explore assumptions rather than a single projected number.','How can parents stress-test education funding for inflation, lower returns and irregular contributions?'],['Make room for today','Balance future goals and current family needs.','How can a family set flexible education savings priorities without sacrificing essential current expenses?']],
+        EXPLORE:[['Find a small discovery','Choose a simple activity that does not require buying anything.','Suggest low-cost, screen-free activities adaptable to a child’s developmental stage without milestone pressure.'],['Notice without comparing','Look for observations rather than targets.','How can parents observe curiosity and development without comparing children or forcing milestones?']],
+        JOURNAL:[['Remember what gets missed','Capture everyday moments rather than only milestones.','Suggest three prompts for preserving ordinary family moments in a short journal entry.'],['Find the pattern','Reflect on small wins without turning them into a score.','How can parents reflect on recurring themes in a family journal without judging progress?']],
+        ROADMAP:[['Prepare for the next chapter','Identify what to prepare and what to leave flexible.','How can parents prepare for the next developmental chapter while keeping timelines flexible?'],['Look for overlooked commitments','Review care, documents and future planning separately.','Create a general checklist for reviewing upcoming family care, administrative documents and long-term commitments.']],
+        HOME:[['Make today lighter','Choose a small priority and leave the rest.','How can parents choose two meaningful priorities for a busy day with a young child?'],['Protect a moment together','Find an achievable act of connection.','Suggest a five-minute screen-free family connection ritual for a busy day.']]
+      };
+      if(!state.privacyMode&&(k==='HOME'||k==='ROADMAP'||k==='CARE')&&(q.length||alerts.length)){
+        var urgent=alerts.filter(function(a){return a.severity==='urgent';}).length;
+        add('Review what needs attention',q.length+' next action'+(q.length===1?'':'s')+' · '+urgent+' urgent reminder'+(urgent===1?'':'s')+' in loaded records.','Help me prioritize family commitments by urgency, preparation time and what can safely wait.');
+      }
+      (map[k]||map.HOME).forEach(function(v){add(v[0],v[1],v[2]);});
+      if(!state.privacyMode&&k==='JOURNAL'&&p.storyChronicle&&Array.isArray(p.storyChronicle.entries)&&p.storyChronicle.entries.length===0)add('Start a memory','No entries in the loaded chronicle.','Give me a simple prompt for capturing one family memory in two sentences.');
+      return suggestions.slice(0,4);
     }
+    function getContextPromptsForScreen(screenKey){return lumiSuggestions(screenKey).map(function(s){return s.question;});}
 
     function renderFourPillarSpectrum(payload) {
       var nodes = payload.journeyConstellation && payload.journeyConstellation.nodes;
@@ -2533,6 +2596,7 @@
       }).join('');
 
       var body = document.getElementById('companion-body');
+      document.getElementById('companion-title').textContent=state.companionTab==='story'?'Ask Lumi':'Family practices';
       body.classList.toggle('gt-lumi-workspace',state.companionTab==='story'&&!state.privacyMode);
       if (state.companionTab === 'story') {
         body.innerHTML = renderCompanionStoryView(comp);
@@ -2597,8 +2661,8 @@
           '<div class="item-sub" style="color:var(--text-primary);white-space:pre-line;">' + escapeHtml(msg.text) + '</div></div>';
       }).join('');
 
-      var contextPrompts = getContextPromptsForScreen(state.activeScreen).map(function(qp) {
-        return '<button type="button" class="gt-lumi-prompt" data-question="'+escapeHtml(qp)+'" onclick="var i=document.getElementById(\'lumi-question-input\');if(i){i.value=this.dataset.question;i.focus();}"><span aria-hidden="true">✦</span>'+escapeHtml(qp)+'</button>';
+      var contextPrompts = lumiSuggestions(state.activeScreen).map(function(s) {
+        return '<button type="button" class="gt-lumi-prompt" data-question="'+escapeHtml(s.question)+'" onclick="var i=document.getElementById(\'lumi-question-input\');if(i){i.value=this.dataset.question;i.focus();}"><span aria-hidden="true">✦</span><span><strong>'+escapeHtml(s.title)+'</strong><small>'+escapeHtml(s.detail)+'</small></span><span aria-hidden="true">↗</span></button>';
       }).join('');
 
       var chartCtxHtml = state.activeChartContext
@@ -2607,7 +2671,7 @@
         : '';
 
       return '<div class="gt-lumi-scroll"><div class="gt-lumi-context"><span>'+escapeHtml(currentExperienceName(state.activeScreen||'HOME'))+'</span>'+aiBadge+'<button type="button" class="gt-settings-back" onclick="App.resetLumiConversation()"'+(state.advisorBusy?' disabled':'')+'>New conversation</button></div>'+chartCtxHtml+
-        (!state.advisorHistory.length?'<div class="gt-lumi-welcome"><span class="gt-lumi-welcome-star" aria-hidden="true">✦</span><h3>What is on your mind?</h3><div id="lumi-intro" class="gt-lumi-intro">'+narrativeMarkup('You belong here. What would help you live with more care today?')+'</div><div class="gt-lumi-prompts">'+contextPrompts+'</div></div>':'')+
+        (!state.advisorHistory.length?'<div class="gt-lumi-welcome"><span class="gt-lumi-welcome-star" aria-hidden="true">✦</span><h3>What is on your mind?</h3><div id="lumi-intro" class="gt-lumi-intro">'+narrativeMarkup('You belong here. What would help you live with more care today?')+'</div><div class="gt-lumi-suggestion-label">Ways Lumi can help · based on this experience</div><div class="gt-lumi-prompts">'+contextPrompts+'</div></div>':'')+
         '<details class="gt-lumi-reflections"><summary>Family reflections &amp; little wins</summary>'+renderWeeklyReflection()+
         (celebrationsHtml?'<div class="card"><div class="card-title">Little wins</div>'+celebrationsHtml+'</div>':'')+
         (remindersHtml?'<div class="card"><div class="card-title">Gentle reminders</div>'+remindersHtml+'</div>':'')+
@@ -4036,6 +4100,7 @@
       dropJarWin: dropJarWin,
       toggleStreakDay: toggleStreakDay,
       openCompanion: openCompanion,
+      resetLumiDock: resetLumiDock,
       resetLumiConversation: resetLumiConversation,
       openContextualLumi: openContextualLumi,
       focusProactiveAlert: focusProactiveAlert,

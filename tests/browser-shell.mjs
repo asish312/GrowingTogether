@@ -9,7 +9,7 @@ for (const partial of ['Styles','Galaxy','JavaScript']) {
   html = html.replace("<?!= include_('"+partial+"'); ?>",()=>text);
 }
 html=html.replace('<?= sessionTicket ?>','mock-session').replace('<?!= bootConfigJson ?>','{"defaultTheme":"dark","ambientSkyEnabled":true}');
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,...(process.env.GT_BROWSER_CHANNEL?{channel:process.env.GT_BROWSER_CHANNEL}:{})});
 try {
   for (const width of [320,390,768,1024,1440]) {
     const page=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});

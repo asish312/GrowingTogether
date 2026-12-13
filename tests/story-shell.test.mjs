@@ -15,7 +15,7 @@ var mockRun={withSuccessHandler(fn){this.ok=fn;return this;},withFailureHandler(
 window.google={script:{run:mockRun}};
 </script><script>
       window.__GT_SESSION_TICKET__`);
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,...(process.env.GT_BROWSER_CHANNEL?{channel:process.env.GT_BROWSER_CHANNEL}:{})});
 try{
  for(const width of [320,390,1024,1440]){
   const page=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});
@@ -34,6 +34,20 @@ try{
   assert.equal(await page.getByText('Urgent reminder',{exact:true}).isVisible(),true);
   assert.equal(await page.getByText('Optional reminder',{exact:true}).isVisible(),false);
   assert.equal(await page.locator('.gt-story-divider').count(),3);
+  if(width>=1024){
+   assert.equal(await page.locator('.desktop-sidebar').isVisible(),false);
+   await page.locator('#gt-header-nav').click();
+   await page.locator('.desktop-sidebar').waitFor({state:'visible'});
+   await page.locator('#gt-header-nav').click();
+  }
+  const dock=page.locator('#floating-lumi-dock'),before=await dock.boundingBox();
+  if(before){
+   await page.mouse.move(before.x+before.width/2,before.y+before.height/2);
+   await page.mouse.down();await page.mouse.move(before.x-100,before.y-100,{steps:6});await page.mouse.up();
+   const after=await dock.boundingBox();assert.ok(after.y<before.y-20,'Lumi moves with drag');
+   assert.equal(await page.locator('#companion-backdrop').isVisible(),false,'Dragging must not open assistant');
+   await page.evaluate(()=>App.resetLumiDock());
+  }
   await page.locator('.gt-oxygen .gt-fold-toggle').click();
   assert.equal(await page.locator('[data-ritual="awaken"]').isVisible(),true);
   await page.evaluate(()=>App.navigate('HOME'));
