@@ -56,6 +56,7 @@
               </p>
             </div>
           </div>
+          <button id="btn-discover" class="gt-discover-launch" type="button" disabled aria-haspopup="dialog" aria-controls="discover-backdrop" aria-expanded="false" aria-keyshortcuts="Control+K Meta+K" onclick="App.openDiscovery()"><span aria-hidden="true">✦</span><span class="gt-discover-wide">Find or Ask Lumi</span><span class="gt-discover-short">Find / Ask</span><kbd>Ctrl/⌘ K</kbd></button>
           <div class="header-actions">
             <span id="last-refresh" class="refresh-meta" role="status">Syncing...</span>
             <button id="header-alert-pill" class="alert-beacon-btn hidden" onclick="App.focusProactiveAlert()" aria-label="Proactive Attention Alerts" title="Needs gentle attention">
@@ -149,7 +150,7 @@
       <div class="modal-sheet is-companion" role="dialog" aria-modal="true" aria-labelledby="companion-title">
         <div class="modal-header">
           <div style="display:flex;align-items:center;gap:10px;">
-            <span class="lumi-orb-dot" aria-hidden="true">✦</span>
+            <span id="gt-lumi-identity" class="gt-lumi-identity" aria-hidden="true">✦</span>
             <div>
               <h2 id="companion-title" style="font-size:1.12rem;">Lumi · Living Companion</h2>
               <div id="companion-subtitle" style="font-size:0.74rem;color:var(--text-muted);">Personal Philosophy, Small Wins &amp; Story Guide</div>
@@ -180,6 +181,14 @@
       </div>
     </div>
 
+    <div id="discover-backdrop" class="modal-backdrop hidden" onkeydown="App.discoveryKey(event)">
+      <section class="modal-sheet gt-discover-sheet" role="dialog" aria-modal="true" aria-labelledby="gt-discover-title">
+        <div class="modal-header"><h2 id="gt-discover-title">✦ Find or Ask Lumi</h2><button class="icon-btn" onclick="App.closeDiscovery()" aria-label="Close discovery">✕</button></div>
+        <input type="search" id="gt-discover-input" class="form-control" aria-label="Search or prepare a question" oninput="App.renderDiscovery()" autocomplete="off">
+        <div class="companion-tabs"><button id="gt-find-mode" class="pill-tab" onclick="App.setDiscoveryMode('find')">Find</button><button id="gt-ask-mode" class="pill-tab" onclick="App.setDiscoveryMode('ask')">Ask Lumi</button><button class="pill-tab" onclick="App.setDiscoveryMode('attention')">Attention</button></div>
+        <div id="gt-discover-results" class="gt-discover-results"></div><p id="gt-discover-status" class="item-sub" role="status"></p>
+      </section>
+    </div>
     <!-- Toast Notifications Stack -->
     <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 

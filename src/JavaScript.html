@@ -214,7 +214,7 @@
     var SKY_CONTROLLER = null;
 
     function experienceDefaults() {
-      return { palette: '', background: 'galaxy', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true, typewriter: true, typingSpeed: 'slow', starlight: true, glass: true, idleFold: false, idleSeconds: 60, sectionGuidance: true, dailyOxygen: true, experienceNames: true, careInvitation: true, ritualKeys: DAILY_RITUALS.map(function(r){return r[0];}) };
+      return { palette: '', background: 'galaxy', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true, typewriter: true, typingSpeed: 'slow', starlight: true, glass: true, idleFold: false, idleSeconds: 60, sectionGuidance: true, floatingLumi:false, lumiIdentity:'star', lumiMotion:true, dailyOxygen: true, experienceNames: true, careInvitation: true, ritualKeys: DAILY_RITUALS.map(function(r){return r[0];}) };
     }
     function normalizeExperience(raw) {
       var d = experienceDefaults(); raw = raw && typeof raw === 'object' ? raw : {};
@@ -222,6 +222,8 @@
       if (APPEARANCE_BACKGROUNDS.some(function(t){return t[0] === raw.background;})) d.background = raw.background;
       ['intensity','speed'].forEach(function(k){if (typeof raw[k] === 'number' && isFinite(raw[k])) d[k] = Math.max(0,Math.min(100,Math.round(raw[k])));});
       d.sectionGuidance = raw.sectionGuidance !== false;
+      d.floatingLumi=raw.floatingLumi===true;d.lumiMotion=raw.lumiMotion!==false;
+      if(['star','classic','minimal'].indexOf(raw.lumiIdentity)!==-1)d.lumiIdentity=raw.lumiIdentity;
       d.starlight = raw.starlight !== false; d.glass = raw.glass !== false; d.idleFold = raw.idleFold === true;
       if([30,60,120,300].indexOf(raw.idleSeconds)!==-1)d.idleSeconds=raw.idleSeconds;
       d.dailyOxygen=raw.dailyOxygen!==false;d.experienceNames=raw.experienceNames!==false;d.careInvitation=raw.careInvitation!==false;
@@ -275,6 +277,8 @@
       }
       if(['dailyOxygen','careInvitation','ritualKeys','experienceNames'].indexOf(key)!==-1)refreshIntentionalLiving();
       applyExperience();
+      syncCompanionDock();
+      syncLumiIdentity();
       updateSkyButton();
       updateGreeting();
       syncLoadingAppearance();
@@ -674,7 +678,10 @@
 
     function syncCompanionDock() {
       var dock = document.getElementById('floating-lumi-dock');
-      if (dock) dock.classList.toggle('hidden', !state.hasInitialized || String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() === 'false');
+      var shown=state.hasInitialized && companionAllowed() && (state.appearance||experienceDefaults()).floatingLumi;
+      if(dock)dock.classList.toggle('hidden',!shown);
+      document.documentElement.setAttribute('data-gt-floating-lumi',String(shown));
+      if(!shown)cancelLumiArrival();
     }
 
     function updateSkyButton() {
@@ -1236,21 +1243,106 @@
       pill.classList.remove('hidden');
     }
 
-    function focusProactiveAlert() {
-      var alerts = state.proactiveAlerts || [];
-      if (alerts.length === 0) {
-        openContextualLumi();
-        return;
-      }
-      var a = alerts[0];
-      if (a.formKey && a.sourceKey) {
-        openActionItem(a.sourceKey, a.rowIndex, a.formKey);
-      } else if (a.screenKey && a.screenKey !== state.activeScreen) {
-        navigate(a.screenKey);
-      } else {
-        openContextualLumi(a.aiPrompt);
-      }
+    var discoveryMode='find', discoveryItems=[], discoveryIndex=0, discoveryReturn=null;
+    function companionAllowed(){return String(state.settings.COMPANION_ENABLED||'true').toLowerCase()!=='false';}
+    function syncLumiIdentity(){
+      var p=state.appearance||experienceDefaults(),el=document.getElementById('gt-lumi-identity');
+      if(!el)return;
+      el.dataset.identity=p.lumiIdentity;
+      el.dataset.processing=String(Boolean(state.advisorBusy));
+      el.dataset.motion=String(p.lumiMotion);
+      el.textContent=p.lumiIdentity==='minimal'?'✧':'✦';
     }
+    function renderLumiPreferences(){
+      var p=state.appearance||experienceDefaults();
+      return '<div class="card gt-studio"><div class="card-title">Lumi on this device</div><label class="gt-setting-row"><span>Floating companion</span><input type="checkbox"'+(p.floatingLumi?' checked':'')+' onchange="App.setExperience(\'floatingLumi\',this.checked)"></label>'+
+        '<label class="gt-setting-row"><span>Assistant animations</span><input type="checkbox"'+(p.lumiMotion?' checked':'')+' onchange="App.setExperience(\'lumiMotion\',this.checked)"></label>'+
+        '<label class="gt-setting-row"><span>Assistant identity</span><select class="form-control" onchange="App.setExperience(\'lumiIdentity\',this.value)">'+[['star','Living Star'],['classic','Classic Lumi'],['minimal','Minimal']].map(function(v){return '<option value="'+v[0]+'"'+(p.lumiIdentity===v[0]?' selected':'')+'>'+v[1]+'</option>';}).join('')+'</select></label><p class="item-sub">Find remains available without the floating companion. Shared companion restrictions always take precedence.</p></div>';
+    }
+    function buildDiscoveryItems(){
+      var items=[];
+      (state.screens||[]).forEach(function(s){items.push({kind:'page',title:experienceName(s.key,s.displayName),detail:'Experience',key:s.key});});
+      (state.forms||[]).forEach(function(f){items.push({kind:'form',title:f.title||f.formKey,detail:'Quick entry',key:f.formKey});});
+      [['app','Appearance'],['universe','Living Universe'],['profile','Child & Family'],['domains','Intelligence & Lumi'],['guide','Family Guide'],['advanced','Privacy & Advanced']].forEach(function(v){items.push({kind:'settings',title:v[1],detail:'Settings',key:v[0]});});
+      if(companionAllowed())[['priorities','Today’s priorities'],['jar','Little wins'],['emptybox','Empty Box'],['reflect','Evening reflection']].forEach(function(v){items.push({kind:'companion',title:v[1],detail:'Local guide',key:v[0]});});
+      var seen=Object.create(null);
+      Object.keys(state.screenCache).forEach(function(k){
+        var payload=state.screenCache[k]||{};
+        if(!state.screens.some(function(s){return s.key===k;}))return;
+        (payload.sections||[]).forEach(function(s){
+          var id=k+'|'+s.sourceKey;if(seen[id])return;seen[id]=true;
+          items.push({kind:'page',title:s.title||s.sourceTitle||s.sourceKey,detail:currentExperienceName(k)+' · Section',key:k});
+          // Only visible primary labels from already loaded records. No notes,
+          // sensitive fields, identifiers or remote requests in the search index.
+          if(state.privacyMode||!s.primaryHeader||!Array.isArray(s.fields))return;
+          var field=s.fields.find(function(f){return f.headerName===s.primaryHeader;});
+          if(!field||field.sensitive||field.visible===false||/name|birth|dob|email|phone|address|account|policy|number|id\b|bank|folio/i.test(s.primaryHeader))return;
+          (s.rows||[]).slice(0,200).forEach(function(row){
+            var label=String(row[s.primaryHeader]||'').trim();if(!label||label.indexOf('••')!==-1)return;
+            items.push({kind:'record',title:label.slice(0,120),detail:currentExperienceName(k)+' · Loaded record',key:k,query:label});
+          });
+        });
+      });
+      return items;
+    }
+    function openDiscovery(mode){
+      if(!state.hasInitialized)return;
+      discoveryReturn=document.activeElement;
+      var el=document.getElementById('discover-backdrop');el.classList.remove('hidden');
+      document.getElementById('btn-discover').setAttribute('aria-expanded','true');
+      document.getElementById('gt-discover-input').value='';
+      setDiscoveryMode(mode||'find');
+      document.getElementById('gt-discover-input').focus();
+    }
+    function closeDiscovery(){
+      document.getElementById('discover-backdrop').classList.add('hidden');
+      document.getElementById('btn-discover').setAttribute('aria-expanded','false');
+      document.getElementById('gt-discover-input').value='';
+      document.getElementById('gt-discover-results').innerHTML='';
+      discoveryItems=[];
+      if(discoveryReturn&&discoveryReturn.isConnected)discoveryReturn.focus();
+      resetIdleFold();
+    }
+    function setDiscoveryMode(mode){
+      discoveryMode=mode==='ask'&&companionAllowed()&&!state.privacyMode?'ask':mode==='attention'?'attention':'find';
+      document.getElementById('gt-find-mode').setAttribute('aria-pressed',String(discoveryMode==='find'));
+      var ask=document.getElementById('gt-ask-mode');ask.setAttribute('aria-pressed',String(discoveryMode==='ask'));ask.disabled=!companionAllowed()||state.privacyMode;
+      var input=document.getElementById('gt-discover-input');input.hidden=discoveryMode==='attention';input.placeholder=discoveryMode==='ask'?'What is on your mind?':'Find experiences, forms or loaded records…';
+      renderDiscovery();
+    }
+    function renderDiscovery(){
+      var q=document.getElementById('gt-discover-input').value.trim(),list=document.getElementById('gt-discover-results');
+      if(discoveryMode==='attention'){
+        discoveryItems=(state.proactiveAlerts||[]).map(function(a,i){return {kind:'alert',key:i,title:a.title||'Family reminder',detail:(a.severity==='urgent'?'Needs attention':a.severity==='soon'?'Coming up':'For your awareness')+(state.privacyMode?'':' · '+String(a.detail||''))};});
+        discoveryItems.sort(function(a,b){return (a.detail.startsWith('Needs attention')?0:a.detail.startsWith('Coming up')?1:2)-(b.detail.startsWith('Needs attention')?0:b.detail.startsWith('Coming up')?1:2);});
+      }else if(discoveryMode==='ask'){
+        discoveryItems=(q?[q]:getContextPromptsForScreen(state.activeScreen)).map(function(v){return {kind:'ask',title:v,detail:'Prepare a question · review before sending'};});
+      }else{
+        var terms=q.toLowerCase().split(/\s+/).filter(Boolean);
+        discoveryItems=buildDiscoveryItems().filter(function(v){return terms.every(function(t){return (v.title+' '+v.detail).toLowerCase().indexOf(t)!==-1;});}).slice(0,40);
+      }
+      discoveryIndex=0;
+      list.innerHTML=discoveryItems.map(function(v,i){return '<button type="button" class="gt-discover-item" data-discover-index="'+i+'" onclick="App.chooseDiscovery('+i+')"><strong>'+escapeHtml(v.title)+'</strong><small>'+escapeHtml(v.detail)+'</small></button>';}).join('')||'<p class="item-sub">No matching items.</p>';
+      document.getElementById('gt-discover-status').textContent=discoveryMode==='attention'?'Reviewing a reminder never marks it completed.':discoveryMode==='ask'?'Draft only. No AI request until you submit.':'Local search · loaded data only · no AI request.';
+    }
+    function chooseDiscovery(i){
+      var v=discoveryItems[i];if(!v)return;closeDiscovery();
+      if(v.kind==='page')navigate(v.key);
+      else if(v.kind==='record'&&!state.privacyMode){navigate(v.key);onSearch(v.query);}
+      else if(v.kind==='form')openQuickForm(v.key);
+      else if(v.kind==='settings')openSettings(v.key);
+      else if(v.kind==='companion')openCompanion(v.key);
+      else if(v.kind==='alert')triggerProactiveAction(v.key);
+      else if(v.kind==='ask'&&companionAllowed()&&!state.privacyMode)openContextualLumi(v.title);
+    }
+    function discoveryKey(event){
+      if(document.getElementById('discover-backdrop').classList.contains('hidden'))return;
+      if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+        event.preventDefault();var rows=Array.from(document.querySelectorAll('.gt-discover-item'));
+        if(!rows.length)return;var current=rows.indexOf(document.activeElement);discoveryIndex=current<0?(event.key==='ArrowDown'?0:rows.length-1):(current+(event.key==='ArrowDown'?1:-1)+rows.length)%rows.length;rows[discoveryIndex].focus();
+      }else if(event.key==='Enter'&&event.target.id==='gt-discover-input'){event.preventDefault();chooseDiscovery(discoveryIndex);}
+    }
+    function focusProactiveAlert() {openDiscovery('attention');}
 
     function triggerProactiveAction(idx) {
       var a = (state.proactiveAlerts || [])[idx];
@@ -2025,6 +2117,7 @@
       if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() === 'false') { showToast('info', 'Lumi is off', 'Enable the companion in Settings to use it.'); return; }
       state.companionTab = tabKey || 'story';
       document.getElementById('companion-backdrop').classList.remove('hidden');
+      syncLumiIdentity();
       renderCompanionTab(state.companionTab);
     }
 
@@ -2074,7 +2167,7 @@
         { key: 'app', label: 'Appearance' },
         { key: 'universe', label: 'Living Universe' },
         { key: 'profile', label: 'Child & Family' },
-        { key: 'domains', label: 'Intelligence' },
+        { key: 'domains', label: 'Intelligence & Lumi' },
         { key: 'advanced', label: 'Privacy & Advanced' },
         { key: 'guide', label: 'Family Guide' }
       ];
@@ -2091,7 +2184,7 @@
       else if (state.settingsTab === 'advanced') body.innerHTML = renderSettingsAppView(sp);
       else if (state.settingsTab === 'profile') body.innerHTML = renderSettingsProfileView(sp);
       else if (state.settingsTab === 'guide') body.innerHTML = renderFamilyGuide();
-      else body.innerHTML = renderSettingsDomainsView(sp);
+      else body.innerHTML = renderLumiPreferences()+renderSettingsDomainsView(sp);
       body.scrollTop=0;
     }
 
@@ -2437,7 +2530,7 @@
 
     function runCompanionRequest(question) {
       if(state.privacyMode||state.advisorBusy)return;
-      state.advisorBusy=true;
+      state.advisorBusy=true;syncLumiIdentity();
       var request=++state.advisorRequest,epoch=state.cacheEpoch;
       if(question)state.advisorHistory.push({role:'user',text:question});
       renderCompanionTab('story');
@@ -2445,7 +2538,7 @@
       function finish(res){
         clearTimeout(timer);
         if(request!==state.advisorRequest||epoch!==state.cacheEpoch)return;
-        state.advisorRequest++;state.advisorBusy=false;
+        state.advisorRequest++;state.advisorBusy=false;syncLumiIdentity();
         if(res&&!res.success&&/access restricted|session expired/i.test(String(res.error||''))){onError(res.error);return;}
         var data=res&&res.success&&res.data;
         if(question)state.advisorHistory.push({role:'guide',text:data?data.story:'The guide is unavailable. Return to your local story when ready.'});
@@ -3547,7 +3640,7 @@
       var frame=document.getElementById('app-frame');
       if(frame)frame.setAttribute('data-gt-ready',String(state.hasInitialized));
       syncViewerIdentity();
-      ['btn-settings','btn-privacy'].forEach(function(id){var el=document.getElementById(id);if(el)el.disabled=!state.hasInitialized;});
+      ['btn-settings','btn-privacy','btn-discover'].forEach(function(id){var el=document.getElementById(id);if(el)el.disabled=!state.hasInitialized;});
     }
 
     function requestInitialData(isRefresh) {
@@ -3759,8 +3852,8 @@
         state.screens=[];state.forms=[];state.advisorHistory=[];state.settings={};
         if(state.clockTimer){clearInterval(state.clockTimer);state.clockTimer=null;}
         stopHomeNarration();finishNarrativeWriters();
-        ['screen-container','settings-body','companion-body','modal-body'].forEach(function(id){var el=document.getElementById(id);if(el)el.innerHTML='';});
-        ['settings-backdrop','companion-backdrop','modal-backdrop','fab-quick-add','sidebar-quick-add'].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.add('hidden');});
+        ['screen-container','settings-body','companion-body','modal-body','gt-discover-results'].forEach(function(id){var el=document.getElementById(id);if(el)el.innerHTML='';});
+        ['settings-backdrop','companion-backdrop','modal-backdrop','fab-quick-add','sidebar-quick-add','discover-backdrop'].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.add('hidden');});
         renderNavigation([]);syncCompanionDock();updateHeaderAlertPill();
       }
       document.getElementById('error-msg').textContent = /access restricted/i.test(reason) ? 'This account is not permitted to access the family app.' : /session expired/i.test(reason) ? 'Your session has expired. Reopen the web app from its original link.' : /timed out/i.test(reason) ? 'The connection took too long. Retry when ready.' : /no enabled screens/i.test(reason) ? 'No screens are enabled. Check APP CONFIG.' : 'We could not load your records. Retry the connection or check Apps Script Executions.';
@@ -3780,6 +3873,7 @@
 
     return {
       init: init,
+      openDiscovery:openDiscovery, closeDiscovery:closeDiscovery, setDiscoveryMode:setDiscoveryMode,renderDiscovery:renderDiscovery,chooseDiscovery:chooseDiscovery,discoveryKey:discoveryKey,
       toggleRitual:toggleRitual,
       toggleRitualPreference:toggleRitualPreference,
       navigate: navigate,
@@ -3843,8 +3937,9 @@
 
   document.addEventListener('DOMContentLoaded', App.init);
   document.addEventListener('keydown', function(event) {
+    if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();var d=document.getElementById('discover-backdrop');if(d&&!d.classList.contains('hidden'))App.closeDiscovery();else if(!document.querySelector('.modal-backdrop:not(.hidden)'))App.openDiscovery();return;}
     if (event.key !== 'Escape') return;
-    var dialogs = [['settings-backdrop', App.closeSettings], ['companion-backdrop', App.closeCompanion], ['modal-backdrop', App.closeModal]];
+    var dialogs = [['discover-backdrop',App.closeDiscovery],['settings-backdrop', App.closeSettings], ['companion-backdrop', App.closeCompanion], ['modal-backdrop', App.closeModal]];
     for (var i = 0; i < dialogs.length; i++) {
       var el = document.getElementById(dialogs[i][0]);
       if (el && !el.classList.contains('hidden')) { dialogs[i][1](); event.preventDefault(); break; }

@@ -2156,5 +2156,25 @@
   @media(max-width:1023px){#content-container{padding-bottom:calc(var(--gt-nav-height) + var(--gt-dock-size) + 36px + env(safe-area-inset-bottom,0px))!important;}}
   @media(max-width:520px){.gt-home-welcome{padding:10px 12px;}.gt-home-story-grid .constellation-stage{height:244px;}.gt-next-actions .inline-edit-btn,.gt-alert-row button{min-height:44px;}.gt-attention-summary summary{min-height:44px;}}
   @media(prefers-reduced-motion:reduce){.gt-ritual-star{animation:none!important;}}
+  /* Connected Universe: one discovery entry, optional assistant dock. */
+  .gt-discover-launch{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 12px;color:var(--gold-text);background:var(--surface);border:1px solid var(--border-color);border-radius:12px;font:inherit;font-size:.82rem;cursor:pointer;}
+  .gt-discover-launch kbd{font-size:.65rem;color:var(--text-muted);}
+  .gt-discover-short{display:none;}
+  .gt-discover-sheet{display:flex;flex-direction:column;gap:10px;max-width:650px;max-height:82dvh;overflow:hidden;}
+  .gt-discover-sheet .modal-header{position:static;flex:none;margin:0;padding:0;}
+  .gt-discover-results{min-height:0;overflow:auto;display:grid;gap:5px;}
+  .gt-discover-item{display:grid;text-align:left;gap:3px;padding:10px;border:1px solid var(--border-color);border-radius:9px;background:var(--surface);color:var(--text-primary);font:inherit;min-height:44px;cursor:pointer;overflow-wrap:anywhere;}
+  .gt-discover-item small{color:var(--text-muted);font-size:.75rem;}
+  .gt-discover-sheet [aria-pressed="true"]{color:var(--gold-text);border-color:var(--gold-border);}
+  .gt-lumi-identity{width:40px;height:40px;display:grid;place-items:center;color:var(--gold-text);font-size:1.8rem;border:1px solid var(--gold-border);border-radius:50%;background:var(--gold-soft);}
+  .gt-lumi-identity[data-identity="classic"]{background:var(--gold);color:#261c0c;}
+  .gt-lumi-identity[data-identity="minimal"]{border:0;background:none;}
+  .gt-lumi-identity[data-processing="true"][data-motion="true"]{animation:gt-lumi-think 1.8s ease-in-out infinite;}
+  @keyframes gt-lumi-think{50%{opacity:.6;transform:scale(.92);}}
+  [data-gt-motion="off"] .gt-lumi-identity{animation:none!important;}
+  @media(prefers-reduced-motion:reduce){.gt-lumi-identity{animation:none!important;}}
+  html[data-gt-floating-lumi="false"] #floating-lumi-dock{display:none!important;}
+  @media(min-width:1024px){html[data-gt-floating-lumi="false"] #content-container{padding-right:calc(var(--gt-dock-size) + 24px)!important;}.app-header{gap:10px;}.gt-discover-launch{flex-shrink:0;}}
+  @media(max-width:1023px){.app-header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;}.header-brand-wrap{grid-column:1;grid-row:1;}.header-actions{grid-column:2;grid-row:1;}.gt-discover-launch{grid-column:1/-1;justify-self:end;}.gt-discover-wide,.gt-discover-launch kbd{display:none;}.gt-discover-short{display:inline;}#discover-backdrop{align-items:flex-end;padding:0;}.gt-discover-sheet{width:100%;max-width:none;border-radius:20px 20px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));}}
   .hidden { display: none !important; }
 </style>
