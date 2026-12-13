@@ -14,7 +14,7 @@ The Awakening includes an optional welcome, typewriter, daily thought and Lumi a
 
 ## Connected experiences
 
-The shell uses a collapsed desktop icon rail, responsive mobile navigation and Quick Add and an optional Lumi dock. Together combines the greeting, care reminders, Next Actions, Daily Oxygen, priorities, Little Wins, constellation and today's chapter. Family Overview holds detailed summaries and records. Non-urgent duplicated reminders may be disclosed; urgent and independent reminders remain visible.
+The shell uses a collapsed desktop icon rail, responsive mobile navigation and Quick Add and an optional Lumi dock. Together combines the greeting, care reminders, Next Actions, Daily Oxygen, priorities, Little Wins, constellation and today's chapter. Family Overview holds detailed summaries and records. Non-urgent reminders are disclosed on demand; urgent reminders remain visible.
 
 Daily Oxygen's optional adult rituals follow the family time zone: Awaken 05–10, Nourish 10–12, Refuel 12–15, Reconnect 15–20, Reflect otherwise. Marks reset daily and stay on the browser, with no shared history or score. One act of care is an invitation, not a requirement. Configure visibility and individual rituals in Settings → Family Guide.
 
@@ -41,7 +41,7 @@ Quick Add lives in the header (compact + on mobile); Lumi is the only floating s
 
 ### Continuous universe across the shell
 
-The single fixed canvas extends underneath the desktop navigation rail, sticky header and mobile bottom navigation. With glass enabled, all three use the same palette-derived translucent tint without backdrop blur; startup chrome uses a lighter tint and no hard divider. The brand badge and Lumi dock follow the selected palette. Glass off intentionally restores solid surfaces for legibility. No additional canvas or animation loop is introduced.
+The single fixed canvas extends underneath the desktop navigation rail, sticky header and mobile bottom navigation. With glass enabled, the sidebar uses a palette-derived translucent tint without backdrop blur. The loaded sticky header and mobile navigation use opaque palette surfaces to prevent text bleed; startup hides the chrome entirely. The brand badge and Lumi dock follow the selected palette. Glass off intentionally restores solid surfaces for legibility. No additional canvas or animation loop is introduced.
 
 
 ### Story-first opening and reading surfaces

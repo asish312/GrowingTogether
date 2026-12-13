@@ -661,8 +661,8 @@ function testFinalHomePolish(){
   const items=[{sourceKey:'VACCINES',rowIndex:5}];
   assert.ok(!app.__alert([matching],items).includes('gt-visible-alerts'));
   assert.ok(app.__alert([{...matching,severity:'urgent'}],items).includes('gt-visible-alerts'));
-  assert.ok(app.__alert([matching],[]).includes('gt-visible-alerts'));
-  const mixed=app.__alert([matching,{title:'Independent',severity:'soon'}],items);
+  assert.ok(!app.__alert([matching],[]).includes('gt-visible-alerts'),'Nonurgent independent reminders also begin folded');
+  const mixed=app.__alert([matching,{title:'Independent',severity:'urgent'}],items);
   assert.ok(mixed.includes('gt-visible-alerts')&&mixed.includes('gt-duplicate-alerts'));
   assert.ok(mixed.indexOf('Independent')<mixed.indexOf('gt-duplicate-alerts'));
   assert.equal(app.__constellation({nodes:[]}), '');
