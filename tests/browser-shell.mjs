@@ -39,7 +39,11 @@ try {
     assert.ok(dimensions.scroll<=dimensions.client+1,'No horizontal overflow at '+width);
     assert.equal(dimensions.nav==='none',width>=1024);
     assert.equal(dimensions.sidebar==='none',width<1024);
-    assert.equal(await page.locator('#floating-lumi-dock').isVisible(),false,'Floating Lumi defaults off');
+    assert.equal(await page.locator('#floating-lumi-dock').isVisible(),true,'Floating Lumi defaults on');
+    assert.equal(await page.locator('.header-actions #fab-quick-add').count(),1);
+    assert.equal(await page.locator('#fab-quick-add').isVisible(),true);
+    assert.ok(dimensions.dock.x+dimensions.dock.width<=width+1);
+    assert.ok(dimensions.add.y<dimensions.dock.y,'Quick Add is in the header');
     await page.locator('#btn-discover').click();
     await page.locator('#gt-discover-input').fill('Vitality');
     const discoveryLayout=await page.evaluate(()=>{const t=document.querySelector('#discover-backdrop .companion-tabs').getBoundingClientRect(),r=document.getElementById('gt-discover-results').getBoundingClientRect();const row=document.querySelector('.gt-discover-item');return t.height>=40&&t.bottom<=r.top+1&&row&&row.getBoundingClientRect().height>=44;});
@@ -59,8 +63,11 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-gt-palette'),'nebula');
     await page.getByRole('button',{name:'All settings'}).click();
     await page.locator('[data-settings-key="universe"]').click();
+    await page.locator('input[name="gt-universe-mode"][value="manual"]').check();
     await page.locator('[data-gt-kind="background"][data-gt-choice="fireflies"]').click();
     assert.equal(await page.locator('html').getAttribute('data-gt-background'),'fireflies');
+    await page.locator('.gt-universe-advanced>summary').filter({hasText:'The Awakening'}).click();
+    await page.locator('.gt-universe-advanced>summary').filter({hasText:'Advanced customization'}).click();
     await page.getByLabel('Personalized account greeting').uncheck();
     assert.ok(!(await page.locator('#family-greeting').textContent()).includes('Test Parent'));
     await page.getByLabel('Slow typewriter text').uncheck();
@@ -86,13 +93,14 @@ try {
     assert.ok(layout,'Settings header, tabs and scrolling body must not overlap');
     await page.getByRole('button',{name:'All settings'}).click();
     await page.locator('[data-settings-key="universe"]').click();
+    await page.locator('input[name="gt-universe-mode"][value="manual"]').check();
     assert.equal(await page.locator('[data-gt-kind="background"]').count(),7);
     await page.locator('[data-gt-kind="background"][data-gt-choice="silent"]').click();
     assert.equal(await page.locator('html').getAttribute('data-gt-background'),'silent');
     await page.getByRole('button',{name:'All settings'}).click();
     await page.locator('[data-settings-key="app"]').click();
     await page.getByRole('button',{name:'Reset device appearance',exact:true}).click();
-    assert.equal(await page.locator('html').getAttribute('data-gt-background'),'galaxy');
+    assert.ok(['fluid','fireflies','constellation','aurora','galaxy'].includes(await page.locator('html').getAttribute('data-gt-background')));
     assert.equal(await page.locator('html').getAttribute('data-gt-palette'),'starlight');
     await page.keyboard.press('Escape');
     await page.locator('#settings-backdrop').waitFor({state:'hidden'});
@@ -169,6 +177,7 @@ try {
   assert.equal(await page.locator('#screen-container').isVisible(),false,'Late startup result cannot overwrite timeout');
   await page.locator('#error-state button').click();
   assert.equal(await page.locator('#loading-state').isVisible(),true);
+  await page.evaluate(()=>App.setExperience('floatingLumi',false));
   const flight=await page.evaluate(()=>{pendingGT[1](initial);return Boolean(document.getElementById('gt-lumi-flight'));});
   assert.equal(await page.locator('#screen-container').isVisible(),true,'No forced introduction after data is ready');
   assert.equal(flight,false,'No flight when the floating companion is not opted in');

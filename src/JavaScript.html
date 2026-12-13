@@ -215,16 +215,18 @@
 
     var HOME_WIDGETS=[['priorities','Today’s priorities'],['wins','Little Wins & Empty Box'],['constellation','Journey Constellation'],['chapter','Today’s chapter'],['wisdom','Daily Wisdom'],['overview','Family Overview']];
     function experienceDefaults() {
-      return { palette: '', background: 'galaxy', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true, typewriter: true, typingSpeed: 'slow', starlight: true, glass: true, idleFold: false, idleSeconds: 60, sectionGuidance: true, floatingLumi:false, lumiIdentity:'star', lumiMotion:true, homeWidgets:HOME_WIDGETS.map(function(w){return w[0];}), dailyOxygen: true, experienceNames: true, careInvitation: true, ritualKeys: DAILY_RITUALS.map(function(r){return r[0];}) };
+      return { palette: '', background: 'galaxy', universeMode:'rhythm', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true, typewriter: true, typingSpeed: 'slow', starlight: true, glass: true, idleFold: false, idleSeconds: 60, sectionGuidance: true, floatingLumi:true, lumiIdentity:'star', lumiMotion:true, homeWidgets:HOME_WIDGETS.map(function(w){return w[0];}), dailyOxygen: true, experienceNames: true, careInvitation: true, ritualKeys: DAILY_RITUALS.map(function(r){return r[0];}) };
     }
     function normalizeExperience(raw) {
       var d = experienceDefaults(); raw = raw && typeof raw === 'object' ? raw : {};
       if (APPEARANCE_THEMES.some(function(t){return t[0] === raw.palette;})) d.palette = raw.palette;
       if (APPEARANCE_BACKGROUNDS.some(function(t){return t[0] === raw.background;})) d.background = raw.background;
+      if(['rhythm','daily','manual'].indexOf(raw.universeMode)!==-1)d.universeMode=raw.universeMode;
+      else if(raw.followTime!==true&&APPEARANCE_BACKGROUNDS.some(function(t){return t[0]===raw.background;})&&raw.background!=='galaxy')d.universeMode='manual';
       ['intensity','speed'].forEach(function(k){if (typeof raw[k] === 'number' && isFinite(raw[k])) d[k] = Math.max(0,Math.min(100,Math.round(raw[k])));});
       d.sectionGuidance = raw.sectionGuidance !== false;
       if(Array.isArray(raw.homeWidgets))d.homeWidgets=HOME_WIDGETS.map(function(w){return w[0];}).filter(function(k){return raw.homeWidgets.indexOf(k)!==-1;});
-      d.floatingLumi=raw.floatingLumi===true;d.lumiMotion=raw.lumiMotion!==false;
+      d.floatingLumi=raw.floatingLumi!==false;d.lumiMotion=raw.lumiMotion!==false;
       if(['star','classic','minimal'].indexOf(raw.lumiIdentity)!==-1)d.lumiIdentity=raw.lumiIdentity;
       d.starlight = raw.starlight !== false; d.glass = raw.glass !== false; d.idleFold = raw.idleFold === true;
       if([30,60,120,300].indexOf(raw.idleSeconds)!==-1)d.idleSeconds=raw.idleSeconds;
@@ -241,15 +243,27 @@
     function preferredPalette(preferences,base) {
       return preferences && APPEARANCE_THEMES.some(function(t){return t[0]===preferences.palette;})?preferences.palette:defaultPalette(base);
     }
+    function universeBackground(p,h,date){
+      if(p.universeMode==='manual')return p.background;
+      if(p.universeMode==='daily'){
+        var cycle=['galaxy','fluid','fireflies','constellation','aurora','planetary'];
+        var day=Math.floor(Date.parse(date+'T00:00:00Z')/86400000);
+        return isFinite(day)?cycle[((day%cycle.length)+cycle.length)%cycle.length]:'galaxy';
+      }
+      return h>=5&&h<8?'fluid':h>=8&&h<12?'fireflies':h>=12&&h<16?'constellation':h>=16&&h<20?'aurora':'galaxy';
+    }
+    function refreshUniverseClock(){
+      var p=state.appearance;if(!p||document.visibilityState==='hidden')return;
+      if(p.followTime||universeBackground(p,getIstHour(),getTodayIso())!==state.resolvedBackground){applyExperience();updateExperienceSelection();}
+    }
     function applyExperience() {
       var p = state.appearance || experienceDefaults();
       var base = readStorage(STORAGE_KEYS.THEME, null) || state.settings.DEFAULT_THEME || bootCfg.defaultTheme || 'dark';
       var palette = preferredPalette(p,base);
-      var background = p.background;
+      var background = universeBackground(p,getIstHour(),getTodayIso());
       if (p.followTime) {
         var h = getIstHour();
         palette = h >= 5 && h < 8 ? 'rose' : h >= 8 && h < 17 ? 'daylight' : h >= 17 && h < 19 ? 'nebula' : h >= 19 && h < 23 ? 'midnight' : 'obsidian';
-        background = h >= 5 && h < 8 ? 'aurora' : h >= 8 && h < 17 ? 'fireflies' : h >= 17 && h < 19 ? 'aurora' : h >= 19 && h < 23 ? 'galaxy' : 'silent';
       }
       var theme = APPEARANCE_THEMES.filter(function(t){return t[0] === palette;})[0];
       state.resolvedPalette = palette; state.resolvedBackground = background;
@@ -263,9 +277,9 @@
     }
     function setExperience(key,value) {
       var next = Object.assign({},state.appearance || experienceDefaults());
-      if ((key === 'palette' || key === 'background') && next.followTime) {
-        next.palette = state.resolvedPalette; next.background = state.resolvedBackground; next.followTime = false;
-      }
+      if (key === 'palette' && next.followTime) next.followTime=false;
+      if (key === 'background') next.universeMode='manual';
+      if(key==='universeMode'&&value==='manual')next.background=state.resolvedBackground||next.background;
       next[key] = value;
       state.appearance = normalizeExperience(next);
       if(key==='sectionGuidance'&&!state.appearance.sectionGuidance)clearSectionGuidance();
@@ -303,6 +317,9 @@
         el.setAttribute('aria-pressed',String(on));
       });
       var auto=document.getElementById('gt-follow-time');if(auto)auto.checked=p.followTime;
+      document.querySelectorAll('input[name="gt-universe-mode"]').forEach(function(el){el.checked=el.value===p.universeMode;});
+      var manual=document.getElementById('gt-manual-universe');if(manual)manual.hidden=p.universeMode!=='manual';
+      var current=document.getElementById('gt-universe-current');if(current){var bg=APPEARANCE_BACKGROUNDS.find(function(t){return t[0]===state.resolvedBackground;});current.textContent=bg?bg[1]:state.resolvedBackground;}
     }
     function initLivingSkyCanvas() {
       if (SKY_CONTROLLER) { SKY_CONTROLLER.sync(); return; }
@@ -366,14 +383,14 @@
 
       applyExperience();
       updateSkyButton();
-      setInterval(function(){if(state.appearance && state.appearance.followTime && document.visibilityState !== 'hidden'){applyExperience();updateExperienceSelection();}},60000);
+      setInterval(refreshUniverseClock,60000);
       var af = document.getElementById('app-frame');
       if(af)af.classList.add('sidebar-collapsed');
       syncSidebarDisclosure();
       initLivingSkyCanvas();
       installIdleFold();
       if(window.matchMedia){var reduced=window.matchMedia('(prefers-reduced-motion: reduce)');if(reduced.addEventListener)reduced.addEventListener('change',function(){updateSkyButton();if(reduced.matches){cancelLumiArrival();stopAwakeningTyping(true);finishNarrativeWriters();clearSectionGuidance();}});}
-      document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){cancelLumiArrival();stopAwakeningTyping(true);finishNarrativeWriters();clearSectionGuidance();}});
+      document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){cancelLumiArrival();stopAwakeningTyping(true);finishNarrativeWriters();clearSectionGuidance();}else refreshUniverseClock();});
       requestInitialData(false);
     }
 
@@ -444,13 +461,10 @@
       renderNavigation(state.screens);
 
       var fab = document.getElementById('fab-quick-add');
-      var sbAdd = document.getElementById('sidebar-quick-add');
       if (state.forms.length > 0) {
         fab.classList.remove('hidden');
-        if (sbAdd) sbAdd.classList.remove('hidden');
       } else {
         fab.classList.add('hidden');
-        if (sbAdd) sbAdd.classList.add('hidden');
       }
 
       if (data.allScreens) {
@@ -2269,7 +2283,7 @@
           '<span class="gt-theme-sample" style="--sample-bg:'+t[3]+';--sample-card:'+t[4]+';--sample-accent:'+t[5]+'"><span></span><i></i><b>✦</b></span><span>'+t[1]+'</span></button>';
       }).join('');
       return '<div class="card gt-studio"><div class="card-title">Make it your own</div><p class="item-sub">Black Starlight is the default dark palette. Choose your own atmosphere; changes apply to this browser.</p>' +
-        '<div class="gt-theme-grid">'+tiles+'</div><label class="gt-setting-row"><span><strong>Follow time of day</strong><small>Sunrise, daylight, dusk, galaxy and quiet night · family time zone</small></span><input id="gt-follow-time" type="checkbox"'+(p.followTime?' checked':'')+' onchange="App.setExperience(\'followTime\',this.checked)"></label>' +
+        '<div class="gt-theme-grid">'+tiles+'</div><label class="gt-setting-row"><span><strong>Follow time of day (palette)</strong><small>Optional palette changes · independent of Living Universe</small></span><input id="gt-follow-time" type="checkbox"'+(p.followTime?' checked':'')+' onchange="App.setExperience(\'followTime\',this.checked)"></label>' +
         '<div class="gt-studio-actions"><button type="button" class="btn-secondary" onclick="App.toggleTheme()">Switch light / dark</button><button type="button" class="btn-secondary" onclick="App.resetDeviceAppearance()">Reset device appearance</button></div></div>';
     }
     function renderUniverseStudio() {
@@ -2279,9 +2293,11 @@
       }).join('');
       function range(k,label){return '<label class="gt-range"><span>'+label+' <output id="gt-value-'+k+'">'+p[k]+'%</output></span><input type="range" min="0" max="100" value="'+p[k]+'" oninput="App.setExperience(\''+k+'\',Number(this.value))"></label>';}
       function toggle(label,checked,handler){return '<label class="gt-setting-row"><span>'+label+'</span><input type="checkbox"'+(checked?' checked':'')+' onchange="'+handler+'"></label>';}
-      return '<div class="card gt-studio"><div class="card-title">Living Universe</div><p class="item-sub">Choose an atmosphere independently of your palette. No extra downloads or graphics libraries.</p><div class="gt-bg-grid">'+tiles+'</div></div>'+
+      var active=APPEARANCE_BACKGROUNDS.find(function(t){return t[0]===state.resolvedBackground;});
+      var modes=[['rhythm','Intelligent Rhythm','Follow the family time of day.'],['daily','Daily Surprise','One different universe each family day.'],['manual','Manual','Keep the atmosphere you choose.']];
+      return '<div class="card gt-studio"><div class="card-title">Living Universe</div><p class="item-sub">Your palette stays independent. Current sky: <strong id="gt-universe-current">'+escapeHtml(active?active[1]:state.resolvedBackground)+'</strong></p><div class="gt-universe-modes">'+modes.map(function(m){return '<label class="gt-universe-mode"><input type="radio" name="gt-universe-mode" value="'+m[0]+'"'+(p.universeMode===m[0]?' checked':'')+' onchange="App.setExperience(\'universeMode\',this.value)"><span><strong>'+m[1]+'</strong><small>'+m[2]+'</small></span></label>';}).join('')+'</div><div id="gt-manual-universe"'+(p.universeMode==='manual'?'':' hidden')+'><div class="gt-bg-grid">'+tiles+'</div></div></div>'+
         '<div class="card gt-studio"><div class="card-title">Motion &amp; comfort</div><button id="device-motion-btn" type="button" class="btn-secondary" aria-pressed="'+String(state.ambientSkyEnabled)+'" onclick="App.toggleAmbientSky()">'+(state.ambientSkyEnabled?'Pause live motion':'Resume live motion')+'</button>'+
-        '<div class="form-group"><label class="form-label" for="galaxy-profile">Performance profile</label><select id="galaxy-profile" class="form-control" onchange="App.setGalaxyPreference(\'profile\',this.value)">'+['quiet','balanced','immersive'].map(function(v){return '<option value="'+v+'"'+(state.galaxyProfile===v?' selected':'')+'>'+v.charAt(0).toUpperCase()+v.slice(1)+'</option>';}).join('')+'</select></div>'+
+        '<details class="gt-universe-advanced"><summary>Advanced customization</summary><div class="form-group"><label class="form-label" for="galaxy-profile">Performance profile</label><select id="galaxy-profile" class="form-control" onchange="App.setGalaxyPreference(\'profile\',this.value)">'+['quiet','balanced','immersive'].map(function(v){return '<option value="'+v+'"'+(state.galaxyProfile===v?' selected':'')+'>'+v.charAt(0).toUpperCase()+v.slice(1)+'</option>';}).join('')+'</select></div>'+
         range('intensity','Visual intensity')+range('speed','Animation speed')+
         toggle('Live particles',p.particles,'App.setExperience(\'particles\',this.checked)')+
         toggle('Soft star sparkles',p.starlight,'App.setExperience(\'starlight\',this.checked)')+
@@ -2289,18 +2305,18 @@
         toggle('Transparent galaxy glass',p.glass,'App.setExperience(\'glass\',this.checked)')+
         toggle('Mouse-responsive depth',state.galaxyPointer,'App.setGalaxyPreference(\'pointer\',this.checked)')+
         toggle('Shooting stars',state.galaxyMeteors,'App.setGalaxyPreference(\'meteors\',this.checked)')+
-        '<p class="item-sub">Motion pauses when the tab is hidden or the system requests reduced motion. Silent Universe never runs a canvas loop.</p></div>'+
-        '<div class="card gt-studio"><div class="card-title">Quiet view</div><p class="item-sub">Fold reflective cards after inactivity. Due tasks, care alerts and record sections stay visible. Reopen any folded card using its arrow.</p>'+
+        '<p class="item-sub">Motion pauses when the tab is hidden or the system requests reduced motion. Silent Universe never runs a canvas loop.</p></details></div>'+
+        '<details class="card gt-studio gt-universe-advanced"><summary>Quiet view</summary><p class="item-sub">Fold reflective cards after inactivity. Due tasks, care alerts and record sections stay visible. Reopen any folded card using its arrow.</p>'+
         toggle('Auto-collapse reflective cards',p.idleFold,'App.setExperience(\'idleFold\',this.checked)')+
-        '<div class="form-group"><label class="form-label" for="gt-idle-seconds">Idle delay</label><select id="gt-idle-seconds" class="form-control" onchange="App.setExperience(\'idleSeconds\',Number(this.value))">'+[30,60,120,300].map(function(v){return '<option value="'+v+'"'+(p.idleSeconds===v?' selected':'')+'>'+(v<60?v+' seconds':v/60+' minute'+(v>60?'s':''))+'</option>';}).join('')+'</select></div></div>'+
-        '<div class="card gt-studio"><div class="card-title">The Awakening</div><p class="item-sub">An optional welcome on first opening only. Your dashboard always appears as soon as data is ready.</p>'+
+        '<div class="form-group"><label class="form-label" for="gt-idle-seconds">Idle delay</label><select id="gt-idle-seconds" class="form-control" onchange="App.setExperience(\'idleSeconds\',Number(this.value))">'+[30,60,120,300].map(function(v){return '<option value="'+v+'"'+(p.idleSeconds===v?' selected':'')+'>'+(v<60?v+' seconds':v/60+' minute'+(v>60?'s':''))+'</option>';}).join('')+'</select></div></details>'+
+        '<details class="card gt-studio gt-universe-advanced"><summary>The Awakening</summary><p class="item-sub">An optional welcome on first opening only. Your dashboard always appears as soon as data is ready.</p>'+
         toggle('Cinematic welcome',p.cinematic,'App.setExperience(\'cinematic\',this.checked)')+
         toggle('Slow typewriter text',p.typewriter,'App.setExperience(\'typewriter\',this.checked)')+
         '<div class="form-group"><label class="form-label" for="gt-typing-speed">Writing pace</label><select id="gt-typing-speed" class="form-control" onchange="App.setExperience(\'typingSpeed\',this.value)"><option value="slow"'+(p.typingSpeed==='slow'?' selected':'')+'>Slow &amp; cinematic</option><option value="gentle"'+(p.typingSpeed==='gentle'?' selected':'')+'>Gentle &amp; quicker</option></select></div>'+
         toggle('Personalized account greeting',p.personalized,'App.setExperience(\'personalized\',this.checked)')+
         toggle('Daily welcome thoughts',p.thoughts,'App.setExperience(\'thoughts\',this.checked)')+
         toggle('Lumi arrival animation',p.lumiArrival,'App.setExperience(\'lumiArrival\',this.checked)')+
-        '<p class="item-sub">Your Google account label is only used if available from the signed-in session. Privacy mode hides it. No sound or forced introduction. Typewriter applies to the welcome, home greeting, reflective thoughts and Lumi’s opening line. Important records stay instantly readable.</p></div>';
+        '<p class="item-sub">Your Google account label is only used if available from the signed-in session. Privacy mode hides it. No sound or forced introduction. Typewriter applies to the welcome, home greeting, reflective thoughts and Lumi’s opening line. Important records stay instantly readable.</p></details>';
     }
 
     function renderSettingsAppView(sp) {
@@ -3959,7 +3975,7 @@
         if(state.clockTimer){clearInterval(state.clockTimer);state.clockTimer=null;}
         stopHomeNarration();finishNarrativeWriters();
         ['screen-container','settings-body','companion-body','modal-body','gt-discover-results'].forEach(function(id){var el=document.getElementById(id);if(el)el.innerHTML='';});
-        ['settings-backdrop','companion-backdrop','modal-backdrop','fab-quick-add','sidebar-quick-add','discover-backdrop'].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.add('hidden');});
+        ['settings-backdrop','companion-backdrop','modal-backdrop','fab-quick-add','discover-backdrop'].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.add('hidden');});
         renderNavigation([]);syncCompanionDock();updateHeaderAlertPill();
       }
       document.getElementById('error-msg').textContent = /access restricted/i.test(reason) ? 'This account is not permitted to access the family app.' : /session expired/i.test(reason) ? 'Your session has expired. Reopen the web app from its original link.' : /timed out/i.test(reason) ? 'The connection took too long. Retry when ready.' : /no enabled screens/i.test(reason) ? 'No screens are enabled. Check APP CONFIG.' : 'We could not load your records. Retry the connection or check Apps Script Executions.';

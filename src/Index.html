@@ -39,7 +39,6 @@
               2–3 Priorities, Thumbs-Up Jar &amp; Story Guide
             </div>
           </div>
-          <button id="sidebar-quick-add" class="btn-primary hidden" onclick="App.openQuickAdd()"><span>+</span><span class="sidebar-footer-text"> Quick Add</span></button>
         </div>
       </aside>
 
@@ -56,7 +55,7 @@
               </p>
             </div>
           </div>
-          <button id="btn-discover" class="gt-discover-launch" type="button" disabled aria-haspopup="dialog" aria-controls="discover-backdrop" aria-expanded="false" aria-keyshortcuts="Control+K Meta+K" onclick="App.openDiscovery()"><span aria-hidden="true">✦</span><span class="gt-discover-wide">Find or Ask Lumi</span><span class="gt-discover-short">Find / Ask</span><kbd>Ctrl/⌘ K</kbd></button>
+          <button id="btn-discover" class="gt-discover-launch" type="button" disabled aria-haspopup="dialog" aria-controls="discover-backdrop" aria-expanded="false" aria-keyshortcuts="Control+K Meta+K" onclick="App.openDiscovery()"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span class="gt-discover-wide">Find</span><span class="gt-discover-short">Find</span><kbd>Ctrl/⌘ K</kbd></button>
           <div class="header-actions">
             <span id="last-refresh" class="refresh-meta" role="status">Syncing...</span>
             <button id="header-alert-pill" class="alert-beacon-btn hidden" onclick="App.focusProactiveAlert()" aria-label="Proactive Attention Alerts" title="Needs gentle attention">
@@ -73,6 +72,7 @@
               <span id="viewer-initial" class="gt-viewer-initial" aria-hidden="true"></span>
               <span id="viewer-label" class="gt-viewer-label"></span>
             </div>
+            <button id="fab-quick-add" type="button" class="gt-header-add hidden" onclick="App.openQuickAdd()" aria-label="Quick Add" title="Quick Add"><span aria-hidden="true">+</span><span class="gt-add-label">Add</span></button>
             <button id="btn-settings" disabled class="icon-btn" onclick="App.openSettings('overview')" aria-label="App Settings" title="Dynamic App Settings">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="3"></circle>
@@ -125,7 +125,6 @@
     </div>
 
     <!-- Shared Quick Add & Mobile Bottom Navigation (< 1024px) -->
-    <button id="fab-quick-add" class="fab hidden" onclick="App.openQuickAdd()" aria-label="Quick Add">+</button>
     <nav id="bottom-nav" class="bottom-nav" aria-label="Mobile Navigation"></nav>
 
     <!-- Shared Contextual Lumi Dock -->

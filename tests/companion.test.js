@@ -709,10 +709,19 @@ console.log('\nAll Growing Together v2.0 verification checks passed.');
 
 function testConnectedUniverse(){
   const source=read('src/JavaScript.html').match(/<script[^>]*>([\s\S]*?)<\/script>/i)[1];
-  const exposed=source.replace('      init: init,','      init: init, __prefs:normalizeExperience,__items:buildDiscoveryItems,__state:state,__home:renderDashboard,__memory:renderMemorySky,__orbit:renderOxygenOrbit,__week:weeklyReflectionModel,');
+  const exposed=source.replace('      init: init,','      init: init, __prefs:normalizeExperience,__universe:universeBackground,__items:buildDiscoveryItems,__state:state,__home:renderDashboard,__memory:renderMemorySky,__orbit:renderOxygenOrbit,__week:weeklyReflectionModel,');
   const sandbox={window:{},document:{addEventListener(){}}};vm.createContext(sandbox);vm.runInContext(exposed,sandbox);
   const app=sandbox.App,s=app.__state;
-  assert.equal(app.__prefs({}).floatingLumi,false);
+  assert.equal(app.__prefs({}).floatingLumi,true);
+  assert.equal(app.__prefs({floatingLumi:false}).floatingLumi,false);
+  assert.equal(app.__prefs({}).universeMode,'rhythm');
+  assert.equal(app.__prefs({background:'silent'}).universeMode,'manual');
+  const rhythm=app.__prefs({});
+  for(const [hour,background] of [[0,'galaxy'],[5,'fluid'],[8,'fireflies'],[12,'constellation'],[16,'aurora'],[20,'galaxy']])assert.equal(app.__universe(rhythm,hour,'2026-12-13'),background);
+  const daily=app.__prefs({universeMode:'daily'});
+  assert.equal(app.__universe(daily,1,'2026-12-13'),app.__universe(daily,23,'2026-12-13'));
+  assert.notEqual(app.__universe(daily,1,'2026-12-13'),app.__universe(daily,1,'2026-12-14'));
+  assert.equal(app.__universe(app.__prefs({universeMode:'manual',background:'silent'}),12,'2026-12-13'),'silent');
   assert.equal(app.__prefs({lumiIdentity:'invalid'}).lumiIdentity,'star');
   s.screens=[{key:'CARE',displayName:'Care'}];
   s.screenCache={CARE:{sections:[{sourceKey:'S',title:'Records',primaryHeader:'Title',fields:[{headerName:'Title',sensitive:false}],rows:[{Title:'Sample record'}]}]}};
