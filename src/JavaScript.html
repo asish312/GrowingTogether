@@ -213,8 +213,9 @@
     var APPEARANCE_BACKGROUNDS = [["galaxy","Living Galaxy","✦","Spiral dust and travelling stars"],["fluid","Cosmic Fluid","≈","Slow flowing luminous ribbons"],["constellation","Living Constellation","⋈","Connected moving star points"],["aurora","Aurora Waves","≋","Soft curtains of celestial light"],["fireflies","Firefly Dreams","✧","Warm floating lights"],["planetary","Planetary Journey","◉","Quiet orbital motion"],["silent","Silent Universe","○","Static atmosphere, no canvas motion"]];
     var SKY_CONTROLLER = null;
 
+    var HOME_WIDGETS=[['priorities','Today’s priorities'],['wins','Little Wins & Empty Box'],['constellation','Journey Constellation'],['chapter','Today’s chapter'],['wisdom','Daily Wisdom'],['overview','Family Overview']];
     function experienceDefaults() {
-      return { palette: '', background: 'galaxy', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true, typewriter: true, typingSpeed: 'slow', starlight: true, glass: true, idleFold: false, idleSeconds: 60, sectionGuidance: true, floatingLumi:false, lumiIdentity:'star', lumiMotion:true, dailyOxygen: true, experienceNames: true, careInvitation: true, ritualKeys: DAILY_RITUALS.map(function(r){return r[0];}) };
+      return { palette: '', background: 'galaxy', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true, typewriter: true, typingSpeed: 'slow', starlight: true, glass: true, idleFold: false, idleSeconds: 60, sectionGuidance: true, floatingLumi:false, lumiIdentity:'star', lumiMotion:true, homeWidgets:HOME_WIDGETS.map(function(w){return w[0];}), dailyOxygen: true, experienceNames: true, careInvitation: true, ritualKeys: DAILY_RITUALS.map(function(r){return r[0];}) };
     }
     function normalizeExperience(raw) {
       var d = experienceDefaults(); raw = raw && typeof raw === 'object' ? raw : {};
@@ -222,6 +223,7 @@
       if (APPEARANCE_BACKGROUNDS.some(function(t){return t[0] === raw.background;})) d.background = raw.background;
       ['intensity','speed'].forEach(function(k){if (typeof raw[k] === 'number' && isFinite(raw[k])) d[k] = Math.max(0,Math.min(100,Math.round(raw[k])));});
       d.sectionGuidance = raw.sectionGuidance !== false;
+      if(Array.isArray(raw.homeWidgets))d.homeWidgets=HOME_WIDGETS.map(function(w){return w[0];}).filter(function(k){return raw.homeWidgets.indexOf(k)!==-1;});
       d.floatingLumi=raw.floatingLumi===true;d.lumiMotion=raw.lumiMotion!==false;
       if(['star','classic','minimal'].indexOf(raw.lumiIdentity)!==-1)d.lumiIdentity=raw.lumiIdentity;
       d.starlight = raw.starlight !== false; d.glass = raw.glass !== false; d.idleFold = raw.idleFold === true;
@@ -276,6 +278,7 @@
         var dockLabel=document.getElementById('floating-lumi-label');if(dockLabel)dockLabel.textContent='Ask Lumi · '+currentExperienceName(state.activeScreen);
       }
       if(['dailyOxygen','careInvitation','ritualKeys','experienceNames'].indexOf(key)!==-1)refreshIntentionalLiving();
+      if(key==='homeWidgets'&&state.activeScreen==='HOME'&&state.screenCache.HOME)renderActiveScreen(state.screenCache.HOME,false);
       applyExperience();
       syncCompanionDock();
       syncLumiIdentity();
@@ -324,7 +327,7 @@
       state.galaxyProfile = 'balanced'; state.galaxyPointer = true; state.galaxyMeteors = true;
       var previous=state.appearance||experienceDefaults();
       state.appearance = experienceDefaults();
-      ['dailyOxygen','experienceNames','careInvitation','ritualKeys'].forEach(function(k){state.appearance[k]=previous[k];});
+      ['dailyOxygen','experienceNames','careInvitation','ritualKeys','homeWidgets','floatingLumi','lumiIdentity','lumiMotion'].forEach(function(k){state.appearance[k]=previous[k];});
       writeStorage(STORAGE_KEYS.EXPERIENCE,state.appearance);
       restoreIdleFolds();resetIdleFold();
       finishNarrativeWriters();
@@ -1265,7 +1268,7 @@
       var items=[];
       (state.screens||[]).forEach(function(s){items.push({kind:'page',title:experienceName(s.key,s.displayName),detail:'Experience',key:s.key});});
       (state.forms||[]).forEach(function(f){items.push({kind:'form',title:f.title||f.formKey,detail:'Quick entry',key:f.formKey});});
-      [['app','Appearance'],['universe','Living Universe'],['profile','Child & Family'],['domains','Intelligence & Lumi'],['guide','Family Guide'],['advanced','Privacy & Advanced']].forEach(function(v){items.push({kind:'settings',title:v[1],detail:'Settings',key:v[0]});});
+      [['app','Appearance'],['universe','Living Universe'],['profile','Child & Family'],['together','Together preferences'],['domains','Intelligence & Lumi'],['guide','Family Guide'],['advanced','Privacy & Advanced']].forEach(function(v){items.push({kind:'settings',title:v[1],detail:'Settings',key:v[0]});});
       if(companionAllowed())[['priorities','Today’s priorities'],['jar','Little wins'],['emptybox','Empty Box'],['reflect','Evening reflection']].forEach(function(v){items.push({kind:'companion',title:v[1],detail:'Local guide',key:v[0]});});
       var seen=Object.create(null);
       Object.keys(state.screenCache).forEach(function(k){
@@ -1846,7 +1849,7 @@
           ((payload.littleWins && payload.littleWins.momentsCaptured) || 0) + ' workbook moments · Progress, not perfection.</div>' +
       '</div>';
 
-      return '<div class="philosophy-strip">' + priHtml + jarHtml + '</div>';
+      var cards=(homeWidget('priorities')?priHtml:'')+(homeWidget('wins')?jarHtml:'');return cards?'<div class="philosophy-strip">'+cards+'</div>':'';
     }
 
     function renderActionQueue(items) {
@@ -1969,6 +1972,10 @@
       if(on&&DAILY_RITUALS.some(function(r){return r[0]===key;}))keys.push(key);
       setExperience('ritualKeys',keys);
     }
+    function homeWidget(key){return (state.appearance||experienceDefaults()).homeWidgets.indexOf(key)!==-1;}
+    function toggleHomeWidget(key,on){var keys=(state.appearance||experienceDefaults()).homeWidgets.filter(function(k){return k!==key;});if(on)keys.push(key);setExperience('homeWidgets',keys);}
+    function renderHomePreferences(){var p=state.appearance||experienceDefaults();return '<div class="card gt-studio"><div class="card-title">Make Together yours</div><p class="item-sub">Care reminders and next actions always remain available. These switches only affect this browser.</p>'+HOME_WIDGETS.map(function(w){return '<label class="gt-setting-row"><span>'+escapeHtml(w[1])+'</span><input type="checkbox"'+(p.homeWidgets.indexOf(w[0])!==-1?' checked':'')+' onchange="App.toggleHomeWidget(\''+w[0]+'\',this.checked)"></label>';}).join('')+'<button type="button" class="btn-secondary" onclick="App.restoreHomeWidgets()">Restore recommended sections</button></div>';}
+    function restoreHomeWidgets(){setExperience('homeWidgets',HOME_WIDGETS.map(function(w){return w[0];}));renderSettingsTab('together');}
     function renderIntentionalSettings() {
       var p=state.appearance||experienceDefaults();
       function option(label,key){return '<label class="gt-setting-row"><span>'+label+'</span><input type="checkbox"'+(p[key]?' checked':'')+' onchange="App.setExperience(\''+key+'\',this.checked)"></label>';}
@@ -1999,7 +2006,7 @@
         '</button>' +
       '</div>';
 
-      var constellationHtml = payload.journeyConstellation && !hidePersonal
+      var constellationHtml = homeWidget('constellation') && payload.journeyConstellation && !hidePersonal
         ? renderJourneyConstellation(payload.journeyConstellation)
         : '';
 
@@ -2009,10 +2016,10 @@
       if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() !== 'false') {
         html += renderHomePhilosophyStrip(payload);
       }
-      var story = renderLivingStoryCard(payload);
+      var story = homeWidget('chapter')?renderLivingStoryCard(payload):'';
       if(constellationHtml || story) html += '<div class="family-chapter-label">✦ Our growing world</div><div class="gt-home-story-grid">'+constellationHtml+story+'</div>';
-      if(!constellationHtml && !hidePersonal) html += renderFourPillarSpectrum(payload);
-      html += '<div id="daily-wisdom-slot">'+renderWisdomCard()+'</div>';
+      if(homeWidget('constellation')&&!constellationHtml && !hidePersonal) html += renderFourPillarSpectrum(payload);
+      if(homeWidget('wisdom'))html += '<div id="daily-wisdom-slot">'+renderWisdomCard()+'</div>';
       // Detailed records remain accessible without repeating every experience.
       var overview='';
       if (payload.domainInsights && payload.domainInsights.length > 0) {
@@ -2045,7 +2052,7 @@
         overview += '<div class="sections-grid">' + renderSections(payload.sections, true) + '</div>';
       }
 
-      if(overview){
+      if(overview&&homeWidget('overview')){
         if(state.collapsedSections['__HOME_OVERVIEW__']===undefined)state.collapsedSections['__HOME_OVERVIEW__']=true;
         var folded=state.collapsedSections['__HOME_OVERVIEW__']?' is-collapsed':'';
         html+='<div class="card gt-home-overview'+folded+'"><div class="card-title is-collapsible" onclick="App.toggleSection(this, \'__HOME_OVERVIEW__\')"><span>✦ Family overview</span><span class="gt-quiet-label">Facts, summaries &amp; records</span><span class="collapse-chevron">▾</span></div><div class="card-body"><div class="card-body-inner gt-overview-content">'+overview+'</div></div></div>';
@@ -2172,6 +2179,7 @@
       var tabs = [
         { key: 'app', label: 'Appearance' },
         { key: 'universe', label: 'Living Universe' },
+        { key: 'together', label: 'Together' },
         { key: 'profile', label: 'Child & Family' },
         { key: 'domains', label: 'Intelligence & Lumi' },
         { key: 'advanced', label: 'Privacy & Advanced' },
@@ -2188,6 +2196,7 @@
       if (state.settingsTab === 'app') body.innerHTML = renderAppearanceStudio();
       else if (state.settingsTab === 'universe') body.innerHTML = renderUniverseStudio();
       else if (state.settingsTab === 'advanced') body.innerHTML = renderSettingsAppView(sp);
+      else if (state.settingsTab === 'together') body.innerHTML = renderHomePreferences()+renderIntentionalSettings();
       else if (state.settingsTab === 'profile') body.innerHTML = renderSettingsProfileView(sp);
       else if (state.settingsTab === 'guide') body.innerHTML = renderFamilyGuide();
       else body.innerHTML = renderLumiPreferences()+renderSettingsDomainsView(sp);
@@ -2335,7 +2344,7 @@
             '<select class="form-control" name="domainKey" onchange="App.onSelectDomainEdit(this.value)">' + domainOptions + '</select></div>' +
           (selected
             ? '<div class="form-group"><label class="form-label">Parent Priority (Your Focus)</label><input class="form-control" name="parentPriority" value="' + escapeHtml(selected.parentPriority || '') + '"></div>' +
-              '<div class="form-group"><label class="form-label">Dynamic Prompt (Gemini reads live)</label><textarea class="form-control" rows="3" name="dynamicPrompt">' + escapeHtml(selected.dynamicPrompt || '') + '</textarea></div>' +
+              '<div class="form-group"><label class="form-label">Dynamic Prompt (Gemini reads live)</label><textarea class="form-control gt-note-editor" rows="5" name="dynamicPrompt">' + escapeHtml(selected.dynamicPrompt || '') + '</textarea></div>' +
               '<div class="form-group"><label class="form-label">Stage 1 Offline Mindful Rule</label><input class="form-control" name="offlineRule" value="' + escapeHtml(selected.offlineRule || '') + '"></div>' +
               '<div class="form-group"><label class="form-label">Domain Active</label><select class="form-control" name="enabled">' +
                 '<option value="true"' + (selected.enabled !== false ? ' selected' : '') + '>Enabled</option>' +
@@ -2714,7 +2723,7 @@
       var fieldsHtml = prompts.map(function(q, idx) {
         var val = current['q_' + idx] || '';
         return '<div class="form-group"><label class="form-label">' + (idx + 1) + '. ' + escapeHtml(q) + '</label>' +
-          '<input class="form-control" type="text" name="q_' + idx + '" value="' + escapeHtml(val) + '" placeholder="Brief honest note..."></div>';
+          '<textarea class="form-control gt-note-editor" rows="3" name="q_'+idx+'" placeholder="Brief honest note…">'+escapeHtml(val)+'</textarea></div>';
       }).join('');
 
       return '<div class="card" style="margin-bottom:0;">' +
@@ -3560,7 +3569,7 @@
             html += '<option value="' + escapeHtml(currentTrim) + '" selected>' + escapeHtml(currentTrim) + '</option>';
           }
           html += '</select>';
-        } else if (f.fieldType === 'TEXTAREA') {
+        } else if (f.fieldType === 'TEXTAREA' || (f.fieldType==='TEXT' && /\b(notes?|reflection|description|observations?|story)\b/i.test(f.headerName))) {
           html += '<textarea class="form-control" rows="3" name="' + escapeHtml(f.headerName) + '"' + (f.required ? ' required' : '') + '>' + escapeHtml(String(currentVal)) + '</textarea>';
         } else {
           var isDateField = f.fieldType === 'DATE' || f.headerName.toLowerCase().indexOf('date') !== -1;
@@ -3890,6 +3899,7 @@
       if (refreshBtn) refreshBtn.classList.remove('is-spinning');
       setLoading(false);
       var reason=String(err&&err.message||err||'');
+      if(!Object.keys(state.screenCache).length)document.getElementById('screen-container').classList.add('hidden');
       if(/access restricted|session expired/i.test(reason)){
         invalidateScreenCache();state.hasInitialized=false;state.settingsPayload=null;state.proactiveAlerts=[];state.viewerLabel='';state.childDisplayName='';state.dailyQuote=null;
         state.screens=[];state.forms=[];state.advisorHistory=[];state.settings={};
@@ -3915,7 +3925,7 @@
     }
 
     return {
-      init: init,handleDialogKey:handleDialogKey,
+      init: init,toggleHomeWidget:toggleHomeWidget,restoreHomeWidgets:restoreHomeWidgets,handleDialogKey:handleDialogKey,
       openDiscovery:openDiscovery, closeDiscovery:closeDiscovery, setDiscoveryMode:setDiscoveryMode,renderDiscovery:renderDiscovery,chooseDiscovery:chooseDiscovery,discoveryKey:discoveryKey,
       toggleRitual:toggleRitual,
       toggleRitualPreference:toggleRitualPreference,
