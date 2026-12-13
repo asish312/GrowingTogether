@@ -406,7 +406,7 @@
         var configuredTheme = String(state.settings.DEFAULT_THEME || 'dark').toLowerCase();
         state.theme = configuredTheme === 'light' ? 'light' : 'dark';
       }
-      state.privacyMode = String(state.settings.HIDE_PERSONAL_DATA || '').toLowerCase() === 'true';
+      state.privacyMode = (state.hasInitialized&&state.privacyMode) || String(state.settings.HIDE_PERSONAL_DATA || '').toLowerCase() === 'true';
       if (typeof readStorage(STORAGE_KEYS.SKY_MOTION, null) !== 'boolean') {
         state.ambientSkyEnabled = String(state.settings.AMBIENT_SKY_ENABLED || 'true').toLowerCase() !== 'false';
       }
@@ -459,7 +459,8 @@
       if (data.initialScreen && data.initialScreenKey) {
         state.screenCache[data.initialScreenKey] = data.initialScreen;
         setLoading(false);
-        navigate(data.initialScreenKey);
+        var target=state.refreshTarget&&state.screens.some(function(s){return s.key===state.refreshTarget;})?state.refreshTarget:data.initialScreenKey;
+        state.refreshTarget=null;navigate(target);
         state.arrivalPlayed=true;
         if(origin) playLumiArrival(origin);
         if (!data.allScreens) {
@@ -481,6 +482,7 @@
       state.quoteRequest += 1; state.quoteBusy=false;
       if(state.quoteTimer!==null){clearTimeout(state.quoteTimer);state.quoteTimer=null;}
       state.inlineStoryRequest++;state.inlineStoryBusy=false;state.inlineStoryData=null;state.advisorBrief=null;state.advisorRequest++;state.advisorBusy=false;state.advisorHistory=[];
+      state.domainAiComments={};
       state.screenCache = {};
       state.prefetchInFlight = false;
     }
@@ -734,7 +736,7 @@
         updatePrivacyButton();
         return;
       }
-      state.privacyMode = !state.privacyMode;
+      state.privacyMode = !state.privacyMode;state.domainAiComments={};
       state.inlineStoryRequest++;state.inlineStoryBusy=false;state.inlineStoryData=null;state.advisorBrief=null;state.advisorRequest++;state.advisorBusy=false;state.advisorHistory=[];
       updatePrivacyButton();
       if (state.screenCache[state.activeScreen]) {
@@ -1286,16 +1288,16 @@
       return items;
     }
     function openDiscovery(mode){
-      if(!state.hasInitialized)return;
+      if(!state.hasInitialized||state.loadingKind==='refresh')return;
       discoveryReturn=document.activeElement;
-      var el=document.getElementById('discover-backdrop');el.classList.remove('hidden');
+      openDialog('discover-backdrop');
       document.getElementById('btn-discover').setAttribute('aria-expanded','true');
       document.getElementById('gt-discover-input').value='';
       setDiscoveryMode(mode||'find');
       document.getElementById('gt-discover-input').focus();
     }
     function closeDiscovery(){
-      document.getElementById('discover-backdrop').classList.add('hidden');
+      closeDialog('discover-backdrop');
       document.getElementById('btn-discover').setAttribute('aria-expanded','false');
       document.getElementById('gt-discover-input').value='';
       document.getElementById('gt-discover-results').innerHTML='';
@@ -1313,7 +1315,7 @@
     function renderDiscovery(){
       var q=document.getElementById('gt-discover-input').value.trim(),list=document.getElementById('gt-discover-results');
       if(discoveryMode==='attention'){
-        discoveryItems=(state.proactiveAlerts||[]).map(function(a,i){return {kind:'alert',key:i,title:a.title||'Family reminder',detail:(a.severity==='urgent'?'Needs attention':a.severity==='soon'?'Coming up':'For your awareness')+(state.privacyMode?'':' · '+String(a.detail||''))};});
+        discoveryItems=(state.proactiveAlerts||[]).map(function(a,i){return {kind:'alert',key:i,title:state.privacyMode?'Family reminder':a.title||'Family reminder',detail:(a.severity==='urgent'?'Needs attention':a.severity==='soon'?'Coming up':'For your awareness')+(state.privacyMode?'':' · '+String(a.detail||''))};});
         discoveryItems.sort(function(a,b){return (a.detail.startsWith('Needs attention')?0:a.detail.startsWith('Coming up')?1:2)-(b.detail.startsWith('Needs attention')?0:b.detail.startsWith('Coming up')?1:2);});
       }else if(discoveryMode==='ask'){
         discoveryItems=(q?[q]:getContextPromptsForScreen(state.activeScreen)).map(function(v){return {kind:'ask',title:v,detail:'Prepare a question · review before sending'};});
@@ -1379,7 +1381,7 @@
       var promptText = '';
       if (typeof alertIdxOrText === 'number') {
         var a = (state.proactiveAlerts || [])[alertIdxOrText];
-        promptText = a ? a.aiPrompt : '';
+        promptText = a ? 'How can I prepare thoughtfully for a family reminder without sharing private details?' : '';
       } else {
         promptText = String(alertIdxOrText || '');
       }
@@ -1646,8 +1648,8 @@
       };
       var token = Date.now() + '_comp_' + Math.random().toString(36).slice(2);
       google.script.run
-        .withSuccessHandler(function() { state.screenCache = {}; })
-        .withFailureHandler(function() {})
+        .withSuccessHandler(function(res) { if(res&&res.success){showToast('ok','Workbook sync confirmed','Your local entry is also saved in the workbook.');}else if(res&&/access restricted|session expired/i.test(String(res.error||''))){onError(res.error);}else showToast('warn','Local entry only','Workbook save was not confirmed. Check before entering again.',6500); })
+        .withFailureHandler(function() {showToast('warn','Local entry only','Workbook sync could not be confirmed.',6500);})
         .submitQuickEntry('ADD_COMPANION_ENTRY', payload, token, SESSION_TICKET);
     }
 
@@ -1868,7 +1870,7 @@
       '</div>';
     }
 
-    function openActionItem(sourceKey, rowIndex, formKey) {
+    function openActionItem(sourceKey, rowIndex, formKey, loaded) {
       var formDef = state.forms.filter(function(f) { return f.formKey === formKey; })[0];
       if (!formDef) return;
       var section = null;
@@ -1877,19 +1879,23 @@
           if (s.sourceKey === sourceKey) section = s;
         });
       });
-      if (!section) {
+      if (!section && !loaded) {
+        var epoch=state.cacheEpoch;
         google.script.run
           .withSuccessHandler(function(res) {
             if (res && res.success && res.data) {
+              if(epoch!==state.cacheEpoch)return;
               state.screenCache[res.data.screen.key] = res.data;
-              openActionItem(sourceKey, rowIndex, formKey);
+              openActionItem(sourceKey, rowIndex, formKey,true);
             }
           })
           .getScreenData(formDef.screenKey || 'CARE', SESSION_TICKET);
         return;
       }
+      if(!section){showToast('warn','Record unavailable','Refresh before editing.');return;}
       var targetRow = section.rows.filter(function(r) { return Number(r._rowIndex) === Number(rowIndex); })[0] || null;
-      document.getElementById('modal-backdrop').classList.remove('hidden');
+      if(!targetRow){showToast('warn','Record unavailable','Refresh before editing.');return;}
+      openDialog('modal-backdrop');
       renderFormFields(formDef, targetRow);
     }
 
@@ -2108,7 +2114,7 @@
     function explainChartWithLumi(safeId) {
       var chart = state.chartRegistry && state.chartRegistry[safeId];
       if (!chart) { openContextualLumi(); return; }
-      var q = 'Explain this trend in plain words: ' + chart.title + (chart.storySummary ? ' — ' + chart.storySummary : '');
+      var q = 'How can I interpret a family trend carefully, and what questions should I ask before drawing conclusions?';
       openContextualLumi(q, chart.title);
     }
 
@@ -2116,14 +2122,14 @@
       if (!state.hasInitialized) return;
       if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() === 'false') { showToast('info', 'Lumi is off', 'Enable the companion in Settings to use it.'); return; }
       state.companionTab = tabKey || 'story';
-      document.getElementById('companion-backdrop').classList.remove('hidden');
+      openDialog('companion-backdrop');
       syncLumiIdentity();
       renderCompanionTab(state.companionTab);
     }
 
     function closeCompanion() {
       finishNarrativeWriter('lumi');
-      document.getElementById('companion-backdrop').classList.add('hidden');
+      closeDialog('companion-backdrop');
       resetIdleFold();
     }
 
@@ -2133,7 +2139,7 @@
     function openSettings(tabKey) {
       if (!state.hasInitialized) return;
       state.settingsTab = tabKey || 'app';
-      document.getElementById('settings-backdrop').classList.remove('hidden');
+      openDialog('settings-backdrop');
       var body = document.getElementById('settings-body');
       if (state.settingsPayload) {
         renderSettingsTab(state.settingsTab);
@@ -2156,7 +2162,7 @@
     }
 
     function closeSettings() {
-      document.getElementById('settings-backdrop').classList.add('hidden');
+      closeDialog('settings-backdrop');
       resetIdleFold();
     }
 
@@ -2930,11 +2936,15 @@
     }
 
     function requestDomainInsight(domainKey) {
+      if(state.privacyMode||!companionAllowed())return;
+      var epoch=state.cacheEpoch;
       var btn = document.getElementById('btn-dom-ai-' + domainKey);
+      if (btn&&btn.disabled)return;
       if (btn) { btn.disabled = true; btn.textContent = 'Thinking...'; }
       google.script.run
         .withSuccessHandler(function(res) {
           if (res && res.success && res.data) {
+            if(epoch!==state.cacheEpoch||state.privacyMode)return;
             state.domainAiComments[domainKey] = res.data;
             var commentEl = document.getElementById('dom-comment-' + domainKey);
             if (commentEl) {
@@ -3041,7 +3051,7 @@
         var accSec = payload && payload.sections ? payload.sections.filter(function(s) { return s.sourceKey === 'FINANCIAL_ACCOUNTS'; })[0] : null;
         var row = accSec && accSec.rows && accSec.rows[0] ? Object.assign({}, accSec.rows[0]) : {};
         row['Opening Date'] = getTodayIso();
-        document.getElementById('modal-backdrop').classList.remove('hidden');
+        openDialog('modal-backdrop');
         renderFormFields(accForm, row, true);
       } else {
         updateFinancialSimulator(null, null, true);
@@ -3406,7 +3416,7 @@
       if (!updateForm) return;
       var targetRow = section.rows.filter(function(r) { return Number(r._rowIndex) === Number(rowIndex); })[0] || null;
       if (!targetRow) return;
-      document.getElementById('modal-backdrop').classList.remove('hidden');
+      openDialog('modal-backdrop');
       renderFormFields(updateForm, targetRow);
     }
 
@@ -3430,7 +3440,7 @@
             '<div class="item-sub">' + escapeHtml(f.description || '') + '</div></div>';
         }).join('');
       }
-      modal.classList.remove('hidden');
+      openDialog('modal-backdrop');
     }
 
     function selectForm(formKey) {
@@ -3438,7 +3448,7 @@
       if (formDef) renderFormFields(formDef);
     }
 
-    function openQuickForm(formKey) {
+    function openQuickForm(formKey,loaded) {
       var formDef = state.forms.filter(function(f) { return f.formKey === formKey; })[0];
       if (!formDef) { openQuickAdd(); return; }
       var hasSec = false;
@@ -3447,18 +3457,20 @@
           if (s.sourceKey === formDef.sourceKey) hasSec = true;
         });
       });
-      if (!hasSec && formDef.screenKey) {
+      if (!hasSec && formDef.screenKey && !loaded) {
+        var epoch=state.cacheEpoch;
         google.script.run
           .withSuccessHandler(function(res) {
             if (res && res.success && res.data) {
+              if(epoch!==state.cacheEpoch)return;
               state.screenCache[res.data.screen.key] = res.data;
-              openQuickForm(formKey);
+              openQuickForm(formKey,true);
             }
           })
           .getScreenData(formDef.screenKey, SESSION_TICKET);
         return;
       }
-      document.getElementById('modal-backdrop').classList.remove('hidden');
+      openDialog('modal-backdrop');
       renderFormFields(formDef);
     }
 
@@ -3573,11 +3585,13 @@
           if (matched) renderFormFields(formDef, matched, true);
         };
       }
+      var saving=false, uncertain=false;
       document.getElementById('quick-entry-form').onsubmit = function(e) {
         e.preventDefault();
+        if(saving||uncertain)return;
         if (formDef.confirmBeforeSave && !window.confirm(formDef.confirmMessage)) return;
         var btn = document.getElementById('btn-submit-entry');
-        btn.disabled = true;
+        saving=true;btn.disabled = true;
         btn.textContent = 'Saving...';
 
         var payload = {};
@@ -3593,30 +3607,55 @@
         var token = Date.now() + '_' + Math.random().toString(36).slice(2);
         google.script.run
           .withSuccessHandler(function(res) {
+            saving=false;
             if (res && res.success) {
-              closeModal();
+              if(btn.isConnected)closeModal();
               markStreakToday();
               celebrateSparkle('✓ Saved to Workbook', formDef.title + ' updated cleanly.');
-              invalidateScreenCache();
-              navigate(state.activeScreen);
-              prefetchRemainingScreens(state.activeScreen);
+              requestInitialData(true);
             } else {
-              btn.disabled = false;
-              btn.textContent = 'Save to Workbook';
-              showToast('err', 'Save Failed', (res && res.error) || 'Could not save entry.', 4200);
+              var reason=String(res&&res.error||'');
+              if(/access restricted|session expired/i.test(reason)){onError(reason);return;}
+              uncertain=true;btn.textContent='Check workbook before retrying';
+              showToast('warn','Save not confirmed',reason||'Check the workbook before reopening this entry.',7000);
             }
           })
           .withFailureHandler(function(err) {
-            btn.disabled = false;
-            btn.textContent = 'Save to Workbook';
-            showToast('err', 'Save Error', (err && err.message) || String(err), 4200);
+            saving=false;uncertain=true;btn.textContent='Check workbook before retrying';
+            showToast('warn','Save outcome unknown','Check the workbook before reopening this entry. No automatic retry was made.',7000);
           })
           .submitQuickEntry(formDef.formKey, payload, token, SESSION_TICKET);
       };
     }
 
+    var dialogOrigins=Object.create(null),dialogStack=[];
+    function openDialog(id){
+      var el=document.getElementById(id);if(!el)return;
+      if(el.classList.contains('hidden')){dialogOrigins[id]=document.activeElement;dialogStack=dialogStack.filter(function(k){return k!==id;});dialogStack.push(id);}
+      el.classList.remove('hidden');
+      var sheet=el.querySelector('[role="dialog"]');if(sheet){sheet.tabIndex=-1;sheet.focus();}
+    }
+    function closeDialog(id){
+      var el=document.getElementById(id);if(el)el.classList.add('hidden');
+      dialogStack=dialogStack.filter(function(k){return k!==id;});
+      var origin=dialogOrigins[id];delete dialogOrigins[id];
+      if(origin&&origin.isConnected&&typeof origin.focus==='function')origin.focus();
+    }
+    function handleDialogKey(e){
+      var id=dialogStack[dialogStack.length-1],el=id&&document.getElementById(id);
+      if(!el||el.classList.contains('hidden'))return false;
+      if(e.key==='Escape'){
+        e.preventDefault();if(id==='discover-backdrop')closeDiscovery();else if(id==='modal-backdrop')closeModal();else if(id==='settings-backdrop')closeSettings();else closeCompanion();return true;
+      }
+      if(e.key!=='Tab')return false;
+      var nodes=Array.from(el.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex="0"]')).filter(function(n){return n.getClientRects().length&&!n.closest('[inert]');});
+      if(!nodes.length){e.preventDefault();return true;}
+      var i=nodes.indexOf(document.activeElement);
+      if(i<0||(!e.shiftKey&&i===nodes.length-1)||(e.shiftKey&&i===0)){e.preventDefault();nodes[e.shiftKey?nodes.length-1:0].focus();return true;}
+      return false;
+    }
     function closeModal() {
-      document.getElementById('modal-backdrop').classList.add('hidden');
+      closeDialog('modal-backdrop');
       resetIdleFold();
     }
 
@@ -3645,6 +3684,7 @@
 
     function requestInitialData(isRefresh) {
       var request=++state.initialRequest;
+      state.refreshTarget=isRefresh&&state.hasInitialized?state.activeScreen:null;
       invalidateScreenCache();
       state.settingsPayload=null;
       var refreshBtn=document.getElementById('btn-refresh');
@@ -3778,7 +3818,10 @@
     }
     function setLoading(isLoading,kind) {
       var el=document.getElementById('loading-state');
-      el.classList.toggle('hidden',!isLoading);
+      var retain=isLoading&&state.hasInitialized&&kind==='refresh'&&!document.getElementById('screen-container').classList.contains('hidden');
+      el.classList.toggle('hidden',!isLoading||retain);
+      document.getElementById('screen-container').inert=Boolean(retain);
+      if(retain)document.getElementById('last-refresh').textContent='Refreshing… · previous view';
       if(isLoading){
         stopHomeNarration();
         clearSectionGuidance();
@@ -3786,7 +3829,7 @@
         cancelLumiArrival();
         state.loadingKind=kind||'screen';
         el.setAttribute('data-loading-kind',state.loadingKind);
-        document.getElementById('screen-container').classList.add('hidden');
+        if(!retain)document.getElementById('screen-container').classList.add('hidden');
         document.getElementById('error-state').classList.add('hidden');
         startLoadingMessages();
       } else {
@@ -3872,7 +3915,7 @@
     }
 
     return {
-      init: init,
+      init: init,handleDialogKey:handleDialogKey,
       openDiscovery:openDiscovery, closeDiscovery:closeDiscovery, setDiscoveryMode:setDiscoveryMode,renderDiscovery:renderDiscovery,chooseDiscovery:chooseDiscovery,discoveryKey:discoveryKey,
       toggleRitual:toggleRitual,
       toggleRitualPreference:toggleRitualPreference,
@@ -3937,6 +3980,7 @@
 
   document.addEventListener('DOMContentLoaded', App.init);
   document.addEventListener('keydown', function(event) {
+    if(App.handleDialogKey(event))return;
     if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();var d=document.getElementById('discover-backdrop');if(d&&!d.classList.contains('hidden'))App.closeDiscovery();else if(!document.querySelector('.modal-backdrop:not(.hidden)'))App.openDiscovery();return;}
     if (event.key !== 'Escape') return;
     var dialogs = [['discover-backdrop',App.closeDiscovery],['settings-backdrop', App.closeSettings], ['companion-backdrop', App.closeCompanion], ['modal-backdrop', App.closeModal]];
