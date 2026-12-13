@@ -1333,7 +1333,7 @@
     function chooseDiscovery(i){
       var v=discoveryItems[i];if(!v)return;closeDiscovery();
       if(v.kind==='page')navigate(v.key);
-      else if(v.kind==='record'&&!state.privacyMode){if(v.key==='HOME'){var p=state.appearance||experienceDefaults();if(!homeWidget('overview'))setExperience('homeWidgets',p.homeWidgets.concat('overview'));state.collapsedSections.__HOME_OVERVIEW__=false;}navigate(v.key);onSearch(v.query);}
+      else if(v.kind==='record'&&!state.privacyMode){if(v.key==='HOME')state.collapsedSections.__HOME_OVERVIEW__=false;navigate(v.key);onSearch(v.query);}
       else if(v.kind==='form')openQuickForm(v.key);
       else if(v.kind==='settings')openSettings(v.key);
       else if(v.kind==='companion')openCompanion(v.key);
@@ -1651,7 +1651,7 @@
       };
       var token = Date.now() + '_comp_' + Math.random().toString(36).slice(2);
       google.script.run
-        .withSuccessHandler(function(res) { if(res&&res.success){showToast('ok','Workbook sync confirmed','Your local entry is also saved in the workbook.');}else if(res&&/access restricted|session expired/i.test(String(res.error||''))){onError(res.error);}else showToast('warn','Local entry only','Workbook save was not confirmed. Check before entering again.',6500); })
+        .withSuccessHandler(function(res) { if(res&&res.success){var sync=document.getElementById('last-refresh');if(sync)sync.textContent='Saved · refresh views';showToast('ok','Workbook sync confirmed','Your local entry is also saved in the workbook. Refresh to update record summaries.');}else if(res&&/access restricted|session expired/i.test(String(res.error||''))){onError(res.error);}else showToast('warn','Local entry only','Workbook save was not confirmed. Check before entering again.',6500); })
         .withFailureHandler(function() {showToast('warn','Local entry only','Workbook sync could not be confirmed.',6500);})
         .submitQuickEntry('ADD_COMPANION_ENTRY', payload, token, SESSION_TICKET);
     }
@@ -1874,6 +1874,7 @@
     }
 
     function openActionItem(sourceKey, rowIndex, formKey, loaded) {
+      if(!state.hasInitialized||state.loadingKind==='refresh')return;
       var formDef = state.forms.filter(function(f) { return f.formKey === formKey; })[0];
       if (!formDef) return;
       var section = null;
