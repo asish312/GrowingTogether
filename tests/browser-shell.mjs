@@ -28,10 +28,12 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-gt-palette'),'starlight');
     const shellStyles=()=>page.evaluate(()=>['.desktop-sidebar','.app-header','.bottom-nav'].map(sel=>{const el=document.querySelector(sel),s=getComputedStyle(el);return [s.backgroundColor,s.backdropFilter];}));
     const glassShell=await shellStyles();
-    assert.ok(glassShell.every(s=>s[0]===glassShell[0][0]&&s[1]==='none'),'All shell surfaces share one unblurred sky tint');
+    assert.ok(glassShell.every(s=>s[1]==='none'),'Shell uses unblurred palette surfaces');
+    assert.equal(glassShell[1][0],glassShell[2][0],'Sticky bars share an opaque background');
+    assert.match(glassShell[1][0],/^rgb\(/,'Sticky header must occlude scrolling text');
     await page.evaluate(()=>App.setExperience('glass',false));
     const solidShell=await shellStyles();
-    assert.ok(solidShell.every(s=>s[0]===solidShell[0][0]&&s[0]!==glassShell[0][0]),'Solid comfort mode remains available');
+    assert.ok(solidShell.every(s=>s[0]===solidShell[0][0]),'Solid comfort mode remains available');
     await page.evaluate(()=>App.setExperience('glass',true));
     assert.ok((await page.locator('#family-greeting').textContent()).includes('Test Parent'));
     assert.equal(await page.locator('#loading-state').isVisible(),false);
@@ -128,6 +130,9 @@ try {
     assert.equal(await page.locator('#viewer-chip').isVisible(),false);
     assert.ok(!(await page.locator('.gt-journey-label').textContent()).includes('Test Child'));
     await page.evaluate(()=>App.togglePrivacy());
+    assert.equal(await page.locator('.gt-next-actions .gt-fold-toggle').getAttribute('aria-expanded'),'false');
+    assert.equal(await page.locator('.gt-oxygen .gt-fold-toggle').getAttribute('aria-expanded'),'false');
+    await page.locator('.gt-oxygen .gt-fold-toggle').click();
     const ritual=page.locator('[data-ritual="awaken"]');
     const before=await ritual.getAttribute('aria-pressed');
     await ritual.click();
@@ -164,6 +169,8 @@ try {
   assert.equal(await page.locator('#loading-state').getAttribute('data-loading-kind'),'startup');
   const startupChrome=await page.evaluate(()=>['.desktop-sidebar','.app-header'].map(sel=>{const s=getComputedStyle(document.querySelector(sel));return [s.backgroundColor,s.backdropFilter,s.borderColor];}));
   assert.deepEqual(startupChrome[0],startupChrome[1],'Startup chrome shares the same transparent sky tint without a hard divider');
+  assert.equal(await page.locator('.app-header').isVisible(),false,'Startup is a full-screen scene');
+  assert.equal(await page.locator('#bottom-nav').isVisible(),false);
   assert.equal(await page.locator('#btn-settings').isDisabled(),true);
   assert.equal(await page.locator('#floating-lumi-dock').isVisible(),false);
   assert.equal(await page.locator('#loading-title').getAttribute('aria-label'),'Welcome home.');
@@ -201,7 +208,7 @@ try {
   assert.equal(await page.locator('#lumi-intro .gt-typing').count(),1);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#lumi-intro .gt-typing').count(),0);
-  await page.evaluate(()=>{App.setExperience('idleSeconds',30);App.setExperience('idleFold',true);document.activeElement.blur();window.scrollTo(0,0);});
+  await page.evaluate(()=>{document.querySelector('#daily-wisdom-slot .gt-fold-toggle').click();App.setExperience('idleSeconds',30);App.setExperience('idleFold',true);document.activeElement.blur();window.scrollTo(0,0);});
   await page.clock.fastForward(31000);
   assert.equal(await page.locator('#daily-wisdom-slot .quote-card').getAttribute('data-gt-idle-folded'),'true');
   assert.equal(await page.locator('.hero-card').getAttribute('data-gt-idle-folded'),null);

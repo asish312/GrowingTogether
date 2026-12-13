@@ -42,3 +42,8 @@ Quick Add lives in the header (compact + on mobile); Lumi is the only floating s
 ### Continuous universe across the shell
 
 The single fixed canvas extends underneath the desktop navigation rail, sticky header and mobile bottom navigation. With glass enabled, all three use the same palette-derived translucent tint without backdrop blur; startup chrome uses a lighter tint and no hard divider. The brand badge and Lumi dock follow the selected palette. Glass off intentionally restores solid surfaces for legibility. No additional canvas or animation loop is introduced.
+
+
+### Story-first opening and reading surfaces
+
+Startup is a full-viewport Awakening without incomplete navigation or header controls. Its actual request/retry/timeout behavior is unchanged. Once loaded, sticky header and mobile navigation use opaque palette-derived backgrounds so scrolling record text can never show through them. The sidebar remains sky-tinted in glass mode. Together is organized into three chapters: Be here today, Make room for life, Our growing world. Urgent reminders stay visible; other reminders disclose on demand. Next actions and Daily Oxygen have compact live summaries, and their detailed cards, reflective cards and analytical cards begin folded; manual opening is remembered during navigation/refresh and search results remain open. Journey's active chapter remains readable. No workbook changes or extra AI requests.

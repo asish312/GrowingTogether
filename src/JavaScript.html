@@ -597,7 +597,7 @@
         // Titles containing live counts can change. The explicit card class or
         // stable source-key handler is preferred when available.
         var special=['hero-card','quote-card','constellation-card','living-story-card','mindful-dim-card','wins-card'].find(function(cls){return card.classList.contains(cls);});
-        var keyBase=screen+'|'+(card.id||head.getAttribute('onclick')||special||(card.dataset.gtEssential?'action-queue':label));
+        var keyBase=screen+'|'+(card.dataset.gtChapterKey||card.id||head.getAttribute('onclick')||special||(card.dataset.gtEssential?'action-queue':label));
         var n=occurrence[keyBase]||0;occurrence[keyBase]=n+1;
         var key=keyBase+'|'+n;
         card.dataset.gtFoldReady='true';
@@ -624,7 +624,13 @@
           else {card.classList.toggle('is-collapsed');state.visualFolds[key]=card.classList.contains('is-collapsed');syncFoldControl(card);resetIdleFold();}
         });
         head.appendChild(button);
-        if(!existing && Object.prototype.hasOwnProperty.call(state.visualFolds,key))card.classList.toggle('is-collapsed',state.visualFolds[key]);
+        if(!existing){
+          var hasChoice=Object.prototype.hasOwnProperty.call(state.visualFolds,key);
+          // Start with a quiet chapter index. The greeting and roadmap's active
+          // chapter stay readable; urgent reminders are outside folded cards.
+          var defaultFold=screen!=='ROADMAP'&&!card.classList.contains('hero-card')&&!card.hasAttribute('data-gt-start-open');
+          card.classList.toggle('is-collapsed',state.searchQuery?false:hasChoice?state.visualFolds[key]:defaultFold);
+        }
         syncFoldControl(card);
       });
     }
@@ -1401,12 +1407,12 @@
         var row='<div class="gt-alert-row"><div><strong>'+escapeHtml(a.title||'Family reminder')+'</strong><p class="item-sub">'+escapeHtml(a.detail||'')+'</p></div>'+
           '<div class="item-actions-right"><button type="button" class="inline-edit-btn" onclick="App.triggerProactiveAction('+i+')">'+escapeHtml(a.ctaLabel||'Open')+'</button>'+
           '<button type="button" class="quote-refresh-btn" onclick="App.askLumiContextPrompt('+i+')">Ask Lumi</button></div></div>';
-        if(a.severity==='urgent'||!alertHasAction(a,items))visible.push(row);else duplicate.push(row);
+        if(a.severity==='urgent')visible.push(row);else duplicate.push(row);
       });
       var title='✦ '+alerts.length+' family reminder'+(alerts.length===1?'':'s')+(urgent?' · '+urgent+' urgent':'');
       return '<section class="proactive-spotlight gt-attention-summary" aria-label="Family reminders">'+
         (visible.length?'<div class="gt-attention-heading">'+title+'</div><div class="gt-alert-list gt-visible-alerts">'+visible.join('')+'</div>':'')+
-        (duplicate.length?'<details class="gt-duplicate-alerts"><summary><span>'+(visible.length?duplicate.length+' also in Next actions':title)+'</span><span class="gt-attention-review">Review details</span></summary><div class="gt-alert-list">'+duplicate.join('')+'</div></details>':'')+'</section>';
+        (duplicate.length?'<details class="gt-duplicate-alerts"><summary><span>'+(visible.length?duplicate.length+' more reminders':title)+'</span><span class="gt-attention-review">Review details</span></summary><div class="gt-alert-list">'+duplicate.join('')+'</div></details>':'')+'</section>';
     }
 
     function askLumiContextPrompt(alertIdxOrText) {
@@ -1896,8 +1902,9 @@
           '</div></div>';
       }).join('');
 
-      return '<div class="card gt-next-actions" data-gt-essential="true">' +
-        '<div class="card-title"><span>✓ Next actions</span><span class="badge">' + items.length + '</span></div>' +
+      var first=items.find(function(item){return item.tone==='danger';})||items[0];
+      return '<div class="card gt-next-actions" data-gt-essential="true" data-gt-chapter-key="next-actions">' +
+        '<div class="card-title"><span class="gt-chapter-card-title">✓ Next actions<small>'+escapeHtml(first.title||'Family action')+' · '+escapeHtml(first.dueText||'')+'</small></span><span class="badge">' + items.length + '</span></div>' +
         rowsHtml +
       '</div>';
     }
@@ -1962,6 +1969,9 @@
         if(label)label.hidden=!current;
       });
       syncOxygenOrbit();
+      var summary=document.getElementById('gt-oxygen-current'),p=state.appearance||experienceDefaults();
+      var current=DAILY_RITUALS.find(function(r){return r[0]===key&&p.ritualKeys.indexOf(r[0])!==-1;});
+      if(summary)summary.textContent=current?current[3]+' · '+current[4]:'A rhythm, not a race';
     }
     function renderOxygenOrbit(rituals,today,current){
       if(!rituals.length)return '';
@@ -1979,7 +1989,8 @@
       var html='', current=currentRitualKey(getIstHour());
       var care=p.careInvitation?'<div class="gt-care-invitation"><span class="gt-care-light" aria-hidden="true">♡</span><div><strong>One act of care</strong><p>'+escapeHtml(careInvitationForDay(today.date))+'</p></div></div>':'';
       if(p.dailyOxygen&&rituals.length){
-        html+='<div class="card gt-oxygen"><div class="card-title"><span>✦ Daily Oxygen</span><span class="gt-quiet-label">A rhythm, not a race</span></div>'+
+        var now=rituals.find(function(r){return r[0]===current;});
+        html+='<div class="card gt-oxygen" data-gt-chapter-key="daily-oxygen"><div class="card-title"><span class="gt-chapter-card-title">✦ Daily Oxygen<small id="gt-oxygen-current">'+escapeHtml(now?now[3]+' · '+now[4]:'A rhythm, not a race')+'</small></span></div>'+
           renderOxygenOrbit(rituals,today,current)+'<div class="gt-oxygen-grid">'+rituals.map(function(r){
             var on=today.done.indexOf(r[0])!==-1;
             return '<button type="button" class="gt-ritual" data-ritual="'+r[0]+'" aria-pressed="'+on+'"'+(r[0]===current?' aria-current="time"':'')+' aria-label="'+escapeHtml(r[2]+' — '+r[3]+': '+r[4])+'" onclick="App.toggleRitual(\''+r[0]+'\')">'+
@@ -2052,14 +2063,19 @@
         ? renderJourneyConstellation(payload.journeyConstellation)
         : '';
 
-      var html = heroCardHtml + renderProactiveSpotlight(payload.proactiveAlerts,payload.actionQueue);
+      var html = heroCardHtml;
+      var reminders=renderProactiveSpotlight(payload.proactiveAlerts,payload.actionQueue);
       var nextActions=payload.actionQueue&&payload.actionQueue.length?renderActionQueue(payload.actionQueue):'';
-      html += '<div class="gt-home-today">'+nextActions+'<div id="intentional-living-slot">'+renderIntentionalLiving()+'</div></div>';
+      var oxygen=renderIntentionalLiving();
+      if(reminders||nextActions||oxygen)html+='<div class="gt-story-divider"><span>01</span><div><strong>Be here today</strong><small>Care for what matters now.</small></div></div>'+reminders;
+      html += '<div class="gt-home-today">'+nextActions+'<div id="intentional-living-slot">'+oxygen+'</div></div>';
       if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() !== 'false') {
-        html += renderHomePhilosophyStrip(payload);
+        var practices=renderHomePhilosophyStrip(payload);
+        if(practices)html += '<div class="gt-story-divider"><span>02</span><div><strong>Make room for life</strong><small>Small choices, meaningful moments.</small></div></div>'+practices;
       }
       var story = homeWidget('chapter')?renderLivingStoryCard(payload):'';
-      if(constellationHtml || story) html += '<div class="family-chapter-label">✦ Our growing world</div><div class="gt-home-story-grid">'+constellationHtml+story+'</div>';
+      if(constellationHtml || story || homeWidget('wisdom') || homeWidget('constellation'))html+='<div class="gt-story-divider"><span>03</span><div><strong>Our growing world</strong><small>Remember, reflect and look ahead.</small></div></div>';
+      if(constellationHtml || story) html += '<div class="gt-home-story-grid">'+story+constellationHtml+'</div>';
       if(homeWidget('constellation')&&!constellationHtml && !hidePersonal) html += renderFourPillarSpectrum(payload);
       if(homeWidget('wisdom'))html += '<div id="daily-wisdom-slot">'+renderWisdomCard()+'</div>';
       // Detailed records remain accessible without repeating every experience.
@@ -2077,7 +2093,8 @@
       }
 
       if (payload.highlights && payload.highlights.length > 0) {
-        var hlCollapsed = state.collapsedSections['__HIGHLIGHTS__'] ? ' is-collapsed' : '';
+        if(state.collapsedSections['__HIGHLIGHTS__']===undefined)state.collapsedSections['__HIGHLIGHTS__']=true;
+        var hlCollapsed = state.collapsedSections['__HIGHLIGHTS__']&&!state.searchQuery ? ' is-collapsed' : '';
         overview += '<div class="card' + hlCollapsed + '"><div class="card-title is-collapsible" onclick="App.toggleSection(this, \'__HIGHLIGHTS__\')"><span>✦ Journey Snapshot</span><span class="collapse-chevron">▾</span></div><div class="card-body"><div class="card-body-inner">';
         payload.highlights.forEach(function(h) {
           var emoji = getEmojiForIcon(h.iconKey, h.screenName);
@@ -2096,7 +2113,7 @@
 
       if(overview&&(homeWidget('overview')||state.searchQuery)){
         if(state.collapsedSections['__HOME_OVERVIEW__']===undefined)state.collapsedSections['__HOME_OVERVIEW__']=true;
-        var folded=state.collapsedSections['__HOME_OVERVIEW__']?' is-collapsed':'';
+        var folded=state.collapsedSections['__HOME_OVERVIEW__']&&!state.searchQuery?' is-collapsed':'';
         html+='<div class="card gt-home-overview'+folded+'"><div class="card-title is-collapsible" onclick="App.toggleSection(this, \'__HOME_OVERVIEW__\')"><span>✦ Family overview</span><span class="gt-quiet-label">Facts, summaries &amp; records</span><span class="collapse-chevron">▾</span></div><div class="card-body"><div class="card-body-inner gt-overview-content">'+overview+'</div></div></div>';
       }
       return html;
@@ -3059,7 +3076,8 @@
       }).join('');
 
       if (isCompact) {
-        var compassCollapsed = state.collapsedSections['__DOMAIN_COMPASS__'] ? ' is-collapsed' : '';
+        if(state.collapsedSections['__DOMAIN_COMPASS__']===undefined)state.collapsedSections['__DOMAIN_COMPASS__']=true;
+        var compassCollapsed = state.collapsedSections['__DOMAIN_COMPASS__']&&!state.searchQuery ? ' is-collapsed' : '';
         return '<div class="card' + compassCollapsed + '">' +
           '<div class="card-title is-collapsible" onclick="App.toggleSection(this, \'__DOMAIN_COMPASS__\')">' +
             '<span>🧭 8-Pillar Family Compass (Facts &amp; Mindful Guide)</span>' +
