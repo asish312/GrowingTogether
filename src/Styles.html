@@ -2305,5 +2305,43 @@
   .gt-universe-advanced{margin-top:12px;}
   .gt-universe-advanced>summary{cursor:pointer;min-height:44px;padding:12px 0;color:var(--gold-text);font-weight:700;font-size:.85rem;}
   #gt-manual-universe[hidden]{display:none!important;}
+  /* One continuous viewport sky: chrome is a tinted overlay, never a second
+     background. Keep the existing fixed, full-viewport canvas underneath. */
+  html[data-gt-palette] body {
+    --gt-shell-tint:color-mix(in srgb,var(--bg-canvas) 30%,transparent);
+    --gt-shell-divider:color-mix(in srgb,var(--text-muted) 13%,transparent);
+    --gt-shell-startup-tint:color-mix(in srgb,var(--bg-canvas) 12%,transparent);
+  }
+  html[data-theme="light"][data-gt-palette] body {
+    --gt-shell-tint:color-mix(in srgb,var(--bg-canvas) 65%,transparent);
+    --gt-shell-divider:color-mix(in srgb,var(--text-muted) 20%,transparent);
+    --gt-shell-startup-tint:color-mix(in srgb,var(--bg-canvas) 30%,transparent);
+  }
+  html[data-gt-glass="on"] :is(.desktop-sidebar,.app-header,.bottom-nav) {
+    background:var(--gt-shell-tint);
+    border-color:var(--gt-shell-divider);
+    backdrop-filter:none;-webkit-backdrop-filter:none;
+  }
+  html[data-gt-glass="on"] #app-frame[data-gt-ready="false"] :is(.desktop-sidebar,.app-header) {
+    background:var(--gt-shell-startup-tint);
+    border-color:transparent;
+  }
+  html[data-gt-glass="off"] :is(.desktop-sidebar,.app-header,.bottom-nav) {
+    background:var(--surface-solid);
+    border-color:var(--border-color);
+    backdrop-filter:none;-webkit-backdrop-filter:none;
+  }
+  html[data-gt-palette] :is(.sidebar-brand,.header-brand-wrap) .brand-badge {
+    background:var(--gold-soft);
+    border-color:var(--gold-border);
+    color:var(--gold-text);
+    box-shadow:none;
+  }
+  html[data-gt-palette] #floating-lumi-dock .lumi-orb-dot {
+    background:radial-gradient(circle at 35% 28%,var(--surface-elev),var(--gold) 58%,var(--surface-solid) 100%);
+    color:var(--bg-canvas);
+    box-shadow:0 0 14px var(--gold-border);
+  }
+  html[data-gt-palette] .bottom-nav {box-shadow:none;}
   .hidden { display: none !important; }
 </style>

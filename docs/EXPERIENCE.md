@@ -38,3 +38,7 @@ This pass deliberately retains the existing compact server write receipt and cac
 ## Intelligent Rhythm and quick access
 
 Quick Add lives in the header (compact + on mobile); Lumi is the only floating shortcut, enabled by default for new device preferences. Existing saved off preferences remain off; enable under Settings → Intelligence & Lumi. Find retains its local search and contextual Ask mode. Living Universe defaults to Intelligent Rhythm (05–08 Cosmic Fluid, 08–12 Firefly Dreams, 12–16 Living Constellation, 16–20 Aurora Waves, 20–05 Living Galaxy) in the configured family time zone. Daily Surprise advances through six animated backgrounds once per family date; Manual freezes the current scene and allows choosing any background, including Silent Universe. Legacy non-default manual scenes are preserved. Black Starlight and optional palette automation are independent. Motion controls, quiet view and Awakening are disclosed separately; the existing canvas and reduced-motion safeguards remain. No workbook schema or AI provider changes.
+
+### Continuous universe across the shell
+
+The single fixed canvas extends underneath the desktop navigation rail, sticky header and mobile bottom navigation. With glass enabled, all three use the same palette-derived translucent tint without backdrop blur; startup chrome uses a lighter tint and no hard divider. The brand badge and Lumi dock follow the selected palette. Glass off intentionally restores solid surfaces for legibility. No additional canvas or animation loop is introduced.

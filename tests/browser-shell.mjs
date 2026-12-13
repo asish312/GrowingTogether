@@ -26,6 +26,13 @@ try {
     await page.locator('#screen-container').waitFor({state:'visible',timeout:10000});
     assert.equal(await page.locator('#app-frame').getAttribute('data-gt-ready'),'true');
     assert.equal(await page.locator('html').getAttribute('data-gt-palette'),'starlight');
+    const shellStyles=()=>page.evaluate(()=>['.desktop-sidebar','.app-header','.bottom-nav'].map(sel=>{const el=document.querySelector(sel),s=getComputedStyle(el);return [s.backgroundColor,s.backdropFilter];}));
+    const glassShell=await shellStyles();
+    assert.ok(glassShell.every(s=>s[0]===glassShell[0][0]&&s[1]==='none'),'All shell surfaces share one unblurred sky tint');
+    await page.evaluate(()=>App.setExperience('glass',false));
+    const solidShell=await shellStyles();
+    assert.ok(solidShell.every(s=>s[0]===solidShell[0][0]&&s[0]!==glassShell[0][0]),'Solid comfort mode remains available');
+    await page.evaluate(()=>App.setExperience('glass',true));
     assert.ok((await page.locator('#family-greeting').textContent()).includes('Test Parent'));
     assert.equal(await page.locator('#loading-state').isVisible(),false);
     assert.equal(await page.locator('#gt-lumi-flight').count(),0,'Reduced motion suppresses Lumi flight');
@@ -155,6 +162,8 @@ try {
       </script><script>
       window.__GT_SESSION_TICKET__`));
   assert.equal(await page.locator('#loading-state').getAttribute('data-loading-kind'),'startup');
+  const startupChrome=await page.evaluate(()=>['.desktop-sidebar','.app-header'].map(sel=>{const s=getComputedStyle(document.querySelector(sel));return [s.backgroundColor,s.backdropFilter,s.borderColor];}));
+  assert.deepEqual(startupChrome[0],startupChrome[1],'Startup chrome shares the same transparent sky tint without a hard divider');
   assert.equal(await page.locator('#btn-settings').isDisabled(),true);
   assert.equal(await page.locator('#floating-lumi-dock').isVisible(),false);
   assert.equal(await page.locator('#loading-title').getAttribute('aria-label'),'Welcome home.');
