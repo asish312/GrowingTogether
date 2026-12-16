@@ -100,6 +100,15 @@ var GTGalaxy = (function () {
       ctx.globalAlpha=a*.85;ctx.fillStyle='#FFF2D2';ctx.fillRect(m.x,m.y,1.5,1.5);
     }
     function paintAtmosphere(clock, power) {
+      if(settings.startupBurst && settings.theme!=='light'){
+        var pulseA = .06 + .04 * Math.sin(clock * 1.4);
+        ctx.globalAlpha = power * pulseA;
+        ctx.fillStyle = '#E8B85C';
+        ctx.beginPath(); ctx.ellipse(w*.5, h*.36, Math.min(w,h)*.34, Math.min(w,h)*.18, -.2, 0, TAU); ctx.fill();
+        ctx.globalAlpha = power * (pulseA * .75);
+        ctx.fillStyle = '#34F5C5';
+        ctx.beginPath(); ctx.ellipse(w*.5, h*.36, Math.min(w,h)*.24, Math.min(w,h)*.12, .4, 0, TAU); ctx.fill();
+      }
       if(mode==='fluid'||mode==='aurora'){
         var bands=mode==='aurora'?4:3;
         for(var b=0;b<bands;b++){
@@ -200,11 +209,11 @@ var GTGalaxy = (function () {
           ctx.beginPath();ctx.moveTo(before.x-(p.x-before.x)*5,before.y-(p.y-before.y)*5);ctx.lineTo(p.x,p.y);ctx.stroke();
         }
       }
-      if(mode==='galaxy' && settings.meteors!==false && speed>0 && intensity>0 && clock>=nextMeteor && meteors.length<2){
-        meteors.push({x:w*(.15+Math.random()*.7),y:h*Math.random()*.38,vx:140+Math.random()*70,vy:70+Math.random()*40,life:0,duration:.75+Math.random()*.45});
-        nextMeteor=clock+profile.meteors+Math.random()*8;
+      if((mode==='galaxy' || settings.startupBurst) && settings.meteors!==false && speed>0 && intensity>0 && clock>=nextMeteor && meteors.length<2){
+        meteors.push({x:w*(.12+Math.random()*.76),y:h*Math.random()*.42,vx:150+Math.random()*85,vy:72+Math.random()*44,life:0,duration:.78+Math.random()*.42});
+        nextMeteor=clock+(settings.startupBurst?1.8+Math.random()*2.2:profile.meteors+Math.random()*8);
       }
-      if(settings.meteors===false || mode!=='galaxy' || speed===0 || intensity===0)meteors.length=0;
+      if(settings.meteors===false || (!settings.startupBurst && mode!=='galaxy') || speed===0 || intensity===0)meteors.length=0;
       for(var m=meteors.length-1;m>=0;m--){drawMeteor(meteors[m],dt*speed);if(meteors[m].life>=meteors[m].duration)meteors.splice(m,1);}
       ctx.globalAlpha=1;
       var elapsed=now()-begin;

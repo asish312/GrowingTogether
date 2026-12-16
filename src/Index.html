@@ -89,22 +89,29 @@
         <main id="content-container">
           <section id="loading-state" class="state-card loader-hero-card awakening" data-loading-kind="startup" aria-labelledby="loading-title">
             <div class="awakening-scene" aria-hidden="true">
-              <svg class="awakening-constellation" viewBox="0 0 320 190" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <ellipse cx="160" cy="95" rx="122" ry="51" transform="rotate(-18 160 95)" stroke="currentColor" stroke-opacity=".22"/>
-                <ellipse cx="160" cy="95" rx="98" ry="72" transform="rotate(30 160 95)" stroke="currentColor" stroke-opacity=".13"/>
-                <g class="awakening-lines" stroke="currentColor" stroke-opacity=".44" stroke-width=".9">
-                  <path d="M52 71 160 95 253 42 M160 95 274 127 M160 95 69 155"/>
-                </g>
-                <g class="awakening-nodes">
-                  <circle cx="52" cy="71" r="3" fill="#85d6b4"/><circle cx="253" cy="42" r="3" fill="#c5a5ff"/>
-                  <circle cx="274" cy="127" r="3" fill="#a4c9ff"/><circle cx="69" cy="155" r="3" fill="#f9dca1"/>
-                  <g fill="currentColor" font-size="9" text-anchor="middle" opacity=".8"><text x="52" y="58">Care</text><text x="253" y="29">Discovery</text><text x="274" y="145">Future</text><text x="69" y="172">Memories</text></g>
+              <svg class="awakening-constellation" viewBox="0 0 420 240" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <ellipse cx="210" cy="120" rx="164" ry="74" transform="rotate(-14 210 120)" stroke="currentColor" stroke-opacity=".22" stroke-dasharray="4 4"/>
+                <ellipse cx="210" cy="120" rx="134" ry="96" transform="rotate(24 210 120)" stroke="currentColor" stroke-opacity=".16"/>
+                <ellipse cx="210" cy="120" rx="92" ry="92" stroke="var(--gold)" stroke-opacity=".16" stroke-dasharray="2 6"/>
+                <g class="awakening-lines" stroke="currentColor" stroke-opacity=".28" stroke-width=".85">
+                  <path d="M58 92 210 120 356 64 M210 120 364 166 M210 120 68 176"/>
                 </g>
               </svg>
+              <div class="aw-orbit-track aw-track-outer">
+                <div class="aw-planet pos-top p-care"><span class="aw-planet-badge"><i class="aw-dot"></i>Care</span></div>
+                <div class="aw-planet pos-bottom p-memories"><span class="aw-planet-badge"><i class="aw-dot"></i>Memories</span></div>
+              </div>
+              <div class="aw-orbit-track aw-track-inner">
+                <div class="aw-planet pos-right p-discovery"><span class="aw-planet-badge"><i class="aw-dot"></i>Discovery</span></div>
+                <div class="aw-planet pos-left p-future"><span class="aw-planet-badge"><i class="aw-dot"></i>Future</span></div>
+              </div>
               <div class="star-orb-wrap" id="awakening-orb">
+                <span class="aw-sonar w1"></span><span class="aw-sonar w2"></span>
                 <div class="awakening-particles" aria-hidden="true">
                   <i class="aw-spark s1"></i><i class="aw-spark s2"></i><i class="aw-spark s3"></i>
                   <i class="aw-spark s4"></i><i class="aw-spark s5"></i><i class="aw-spark s6"></i>
+                  <i class="aw-spark s7"></i><i class="aw-spark s8"></i><i class="aw-spark s9"></i>
+                  <i class="aw-spark s10"></i>
                 </div>
                 <div class="star-ring-outer"><div class="star-spark"></div></div>
                 <div class="star-ring-inner"></div><div class="star-core">✦</div>
