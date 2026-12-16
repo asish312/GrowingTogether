@@ -167,6 +167,7 @@ function getInitialAppData(sessionTicket) {
       initialScreen: initialScreen,
       viewerLabel: getViewerLabel_(config.settings, sessionTicket),
       childDisplayName: getChildDisplayName_(config.settings),
+      userMemberPrefs: DataService.getUserMemberPreferences_(),
       dailyQuote: null,
       aiStatus: { configured: aiStatus.configured, enabled: aiStatus.enabled }
     });
@@ -288,6 +289,103 @@ function submitQuickEntry(formKey, formValues, requestToken, sessionTicket) {
 }
 
 /**
+ * Public API: Single-tap quick completion for a single record row.
+ */
+function quickCompleteRecord(sourceKey, rowIndex, requestToken, sessionTicket) {
+  try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
+    var config = AppConfig.loadConfiguration_();
+    Security.checkAndRecordSubmissionToken_(requestToken);
+    var result = DataService.quickCompleteRecord_(sourceKey, rowIndex, config);
+    SpreadsheetRepository.clearAllCaches_();
+    return AppUtils.buildSuccessPayload_(result);
+  } catch (err) {
+    console.error('quickCompleteRecord(' + sourceKey + ') failed: ' + err.message);
+    return AppUtils.buildErrorPayload_(err.message || 'Failed to mark item completed.');
+  }
+}
+
+/**
+ * Public API: Single-tap quick completion for all doses in a vaccination visit.
+ */
+function quickCompleteVisit(sourceKey, rowIndices, requestToken, sessionTicket) {
+  try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
+    var config = AppConfig.loadConfiguration_();
+    Security.checkAndRecordSubmissionToken_(requestToken);
+    var result = DataService.quickCompleteVisit_(sourceKey, rowIndices, config);
+    SpreadsheetRepository.clearAllCaches_();
+    return AppUtils.buildSuccessPayload_(result);
+  } catch (err) {
+    console.error('quickCompleteVisit(' + sourceKey + ') failed: ' + err.message);
+    return AppUtils.buildErrorPayload_(err.message || 'Failed to mark visit completed.');
+  }
+}
+
+/**
+ * Public API: Reverts recent 1-tap completion using snapshot values without touching formula cells.
+ */
+function undoQuickComplete(items, requestToken, sessionTicket) {
+  try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
+    var config = AppConfig.loadConfiguration_();
+    Security.checkAndRecordSubmissionToken_(requestToken);
+    var result = DataService.undoQuickCompleteBatch_(items, config);
+    SpreadsheetRepository.clearAllCaches_();
+    return AppUtils.buildSuccessPayload_(result);
+  } catch (err) {
+    console.error('undoQuickComplete failed: ' + err.message);
+    return AppUtils.buildErrorPayload_(err.message || 'Could not undo completion.');
+  }
+}
+
+/**
+ * Public API: Saves a unified Pediatric Clinic Visit (vaccines + optional growth checkup row).
+ */
+function saveClinicVisitBundle(bundle, requestToken, sessionTicket) {
+  try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
+    var config = AppConfig.loadConfiguration_();
+    Security.checkAndRecordSubmissionToken_(requestToken);
+    var result = DataService.saveClinicVisitBundle_(bundle, config);
+    SpreadsheetRepository.clearAllCaches_();
+    return AppUtils.buildSuccessPayload_(result);
+  } catch (err) {
+    console.error('saveClinicVisitBundle failed: ' + err.message);
+    return AppUtils.buildErrorPayload_(err.message || 'Failed to save clinic visit.');
+  }
+}
+
+/**
+ * Public API: Saves per-signed-in-user role and UI perspective preferences in UserProperties.
+ */
+function saveUserMemberPreferences(prefs, sessionTicket) {
+  try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
+    var saved = DataService.saveUserMemberPreferences_(prefs);
+    return AppUtils.buildSuccessPayload_(saved);
+  } catch (err) {
+    console.error('saveUserMemberPreferences failed: ' + err.message);
+    return AppUtils.buildErrorPayload_(err.message || 'Could not save member preferences.');
+  }
+}
+
+/**
+ * Public API: Proactive date predictions & schema-aware Gemini briefing.
+ */
+function getProactiveBriefing(sessionTicket) {
+  try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
+    var config = AppConfig.loadConfiguration_();
+    var briefing = AIAdvisor.generateProactiveBriefing_(config);
+    return AppUtils.buildSuccessPayload_(briefing);
+  } catch (err) {
+    console.error('getProactiveBriefing failed: ' + err.message);
+    return AppUtils.buildErrorPayload_(err.message || 'Failed to generate proactive briefing.');
+  }
+}
+
+/**
  * Public API: Stage 2 optional Gemini Story Brief (gracefully falls back to Stage 1 offline story).
  */
 function getCompanionStoryBrief(sessionTicket) {
@@ -305,11 +403,11 @@ function getCompanionStoryBrief(sessionTicket) {
 /**
  * Public API: Stage 2 optional Gemini conversational story reflection.
  */
-function askCompanionAdvisor(question, history, sessionTicket, screenContext) {
+function askCompanionAdvisor(question, history, sessionTicket, screenContext, itemContext) {
   try {
     Security.verifyWebRequest_(null, sessionTicket, true);
     var config = AppConfig.loadConfiguration_();
-    var reply = AIAdvisor.askStoryAdvisor_(question, history, config, screenContext);
+    var reply = AIAdvisor.askStoryAdvisor_(question, history, config, screenContext, itemContext);
     return AppUtils.buildSuccessPayload_(reply);
   } catch (err) {
     console.error('askCompanionAdvisor failed: ' + err.message);

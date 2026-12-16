@@ -76,8 +76,30 @@
       immFilter: 'all',
       immExpandedStages: {},
       focusSectionId: '',
-      atmosphereState: 'calm'
+      atmosphereState: 'calm',
+      activeFocusItem: null,
+      livingActivityTab: 'jar',
+      proactiveBriefing: null,
+      proactiveBriefBusy: false
     };
+
+    var FAMILY_ROLES = [
+      { key: 'parent', label: 'Parent', emoji: '🌿', hint: 'Care, rhythm, milestones & horizon', homeOrder: 'care' },
+      { key: 'mother', label: 'Mother', emoji: '🌸', hint: 'Care, nourishment, memories & daily calm', homeOrder: 'care' },
+      { key: 'father', label: 'Father', emoji: '🧭', hint: 'Care, timelines, SSY/SIP & play', homeOrder: 'care' },
+      { key: 'grandparent', label: 'Grandparent', emoji: '🕊️', hint: 'Blessings, stories, memories & warmth', homeOrder: 'story' },
+      { key: 'aunt_uncle', label: 'Aunt / Uncle', emoji: '✨', hint: 'Play, curiosity, gratitude & memory sparks', homeOrder: 'story' },
+      { key: 'child', label: 'Child (Growing Up)', emoji: '🌱', hint: 'My journey, wins, skills & memories', homeOrder: 'growth' },
+      { key: 'caregiver', label: 'Caregiver', emoji: '🤍', hint: 'Today’s schedule, care & quick log', homeOrder: 'care' }
+    ];
+
+    var FAMILY_ACTIVITIES = [
+      { key: 'jar', label: '👍 Thumbs-Up Jar', tag: 'Thumbs-Up Win', type: 'Thumbs-Up Win', prompt: 'Celebrate one small effort, recovery, or steady step today.', placeholder: 'e.g. Stayed calm during evening routine...' },
+      { key: 'emptybox', label: '💛 Empty Box', tag: 'Empty Box', type: 'Empty Box', prompt: 'Put care, appreciation, or quiet help into your family before expecting anything back.', placeholder: 'e.g. Made warm tea without being asked...' },
+      { key: 'gratitude', label: '🙏 Gratitude', tag: 'Gratitude Spark', type: 'Thumbs-Up Win', prompt: 'Thank someone in the family for one specific quiet thing they did today.', placeholder: 'e.g. Thank you for handling the clinic visit calmly...' },
+      { key: 'rhythm', label: '🏡 Home Rhythm', tag: 'Home Rhythm', type: 'Daily Priority', prompt: 'Finish one small household loop (bag, bills, kitchen reset, or walk) so home feels lighter.', placeholder: 'e.g. Packed baby clinic file & extra clothes...' },
+      { key: 'capsule', label: '💬 Memory Spark', tag: 'Memory Spark', type: 'Thumbs-Up Win', prompt: 'Write one tiny sentence about today’s smile, sound, or moment to look back on years from now.', placeholder: 'e.g. Smiled wide when hearing morning singing...' }
+    ];
 
     var FAMILY_TAGLINE = 'Live Fully. Love Deeply. Grow Gently.';
     var EXPERIENCE_NAMES = {HOME:['Home','Together'],CARE:['Care','Vitality'],EXPLORE:['Explore','Discovery'],FUTURE:['Future','Possibilities'],JOURNAL:['Journal','Memories'],ROADMAP:['Roadmap','Journey']};
@@ -219,7 +241,7 @@
 
     var HOME_WIDGETS=[['priorities','Today’s priorities'],['wins','Little Wins & Empty Box'],['constellation','Journey Constellation'],['chapter','Today’s chapter'],['wisdom','Daily Wisdom'],['overview','Family Overview']];
     function experienceDefaults() {
-      return { palette: '', background: 'galaxy', universeMode:'rhythm', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true, typewriter: true, typingSpeed: 'slow', starlight: true, glass: true, idleFold: false, idleSeconds: 60, sectionGuidance: true, floatingLumi:true, lumiIdentity:'star', lumiMotion:true, homeWidgets:HOME_WIDGETS.map(function(w){return w[0];}), dailyOxygen: true, experienceNames: true, careInvitation: true, ritualKeys: DAILY_RITUALS.map(function(r){return r[0];}) };
+      return { palette: '', background: 'galaxy', universeMode:'rhythm', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true, typewriter: true, typingSpeed: 'slow', starlight: true, glass: true, idleFold: false, idleSeconds: 60, sectionGuidance: true, floatingLumi:true, lumiIdentity:'star', lumiMotion:true, homeWidgets:HOME_WIDGETS.map(function(w){return w[0];}), dailyOxygen: true, experienceNames: true, careInvitation: true, ritualKeys: DAILY_RITUALS.map(function(r){return r[0];}), familyRole: 'parent', familyMemberName: '' };
     }
     function normalizeExperience(raw) {
       var d = experienceDefaults(); raw = raw && typeof raw === 'object' ? raw : {};
@@ -236,6 +258,8 @@
       if([30,60,120,300].indexOf(raw.idleSeconds)!==-1)d.idleSeconds=raw.idleSeconds;
       d.dailyOxygen=raw.dailyOxygen!==false;d.experienceNames=raw.experienceNames!==false;d.careInvitation=raw.careInvitation!==false;
       if(Array.isArray(raw.ritualKeys))d.ritualKeys=DAILY_RITUALS.map(function(r){return r[0];}).filter(function(k){return raw.ritualKeys.indexOf(k)!==-1;});
+      if(FAMILY_ROLES.some(function(r){return r.key===raw.familyRole;}))d.familyRole=raw.familyRole;
+      if(typeof raw.familyMemberName==='string')d.familyMemberName=raw.familyMemberName.trim().slice(0,40);
       d.followTime = raw.followTime === true; d.particles = raw.particles !== false;
       ['cinematic','personalized','thoughts','lumiArrival','typewriter'].forEach(function(k){d[k]=raw[k]!==false;});
       if (['slow','gentle'].indexOf(raw.typingSpeed)!==-1) d.typingSpeed=raw.typingSpeed;
@@ -327,17 +351,33 @@
       var manual=document.getElementById('gt-manual-universe');if(manual)manual.hidden=p.universeMode!=='manual';
       var current=document.getElementById('gt-universe-current');if(current){var bg=APPEARANCE_BACKGROUNDS.find(function(t){return t[0]===state.resolvedBackground;});current.textContent=bg?bg[1]:state.resolvedBackground;}
     }
+    function computeSkyDataSignals(payload) {
+      if (state.privacyMode || !state.hasInitialized) return { progressRatio: 0.35, urgentCount: 0, atmosphere: 'calm' };
+      var p = payload || state.screenCache[state.activeScreen] || state.screenCache.HOME || {};
+      var imm = p.analytics && p.analytics.immunisationOverview;
+      var ratio = imm && imm.total > 0 ? (imm.done / imm.total) : 0.35;
+      var alerts = p.proactiveAlerts || state.proactiveAlerts || [];
+      var urgent = (imm && imm.overdue ? imm.overdue : 0) + alerts.filter(function(a) { return a.severity === 'urgent'; }).length;
+      return {
+        progressRatio: Math.max(0, Math.min(1, ratio)),
+        urgentCount: urgent,
+        atmosphere: state.atmosphereState || 'calm'
+      };
+    }
+
     function initLivingSkyCanvas() {
       if (SKY_CONTROLLER) { SKY_CONTROLLER.sync(); return; }
       if (typeof GTGalaxy === 'undefined') return;
       SKY_CONTROLLER = GTGalaxy.create(document.getElementById('livingSkyCanvas'), function() {
+        var sig = computeSkyDataSignals();
         return { theme: state.theme, enabled: state.ambientSkyEnabled,
           profile: state.galaxyProfile, pointer: state.galaxyPointer, meteors: state.galaxyMeteors,
           background: state.resolvedBackground || 'galaxy', intensity: (state.appearance || experienceDefaults()).intensity,
           speed: state.loadingKind==='startup' && (state.appearance || experienceDefaults()).cinematic && state.resolvedBackground==='galaxy' && (state.appearance || experienceDefaults()).speed>0
             ? Math.min(100,(state.appearance || experienceDefaults()).speed*2.2) : (state.appearance || experienceDefaults()).speed,
           particles: (state.appearance || experienceDefaults()).particles,
-          sparkle: (state.appearance || experienceDefaults()).starlight, palette: state.resolvedPalette };
+          sparkle: (state.appearance || experienceDefaults()).starlight, palette: state.resolvedPalette,
+          progressRatio: sig.progressRatio, urgentCount: sig.urgentCount, atmosphere: sig.atmosphere };
       });
     }
 
@@ -419,6 +459,20 @@
         if(orb && orb.getBoundingClientRect().width) origin=orb.getBoundingClientRect();
       }
       state.settings = data.settings || {};
+      if (data.userMemberPrefs && typeof data.userMemberPrefs === 'object') {
+        var storedExp = readStorage(STORAGE_KEYS.EXPERIENCE, null);
+        if (!storedExp) {
+          state.appearance = normalizeExperience(Object.assign({}, state.appearance || experienceDefaults(), data.userMemberPrefs));
+          if (data.userMemberPrefs.theme === 'light' || data.userMemberPrefs.theme === 'dark') state.theme = data.userMemberPrefs.theme;
+          writeStorage(STORAGE_KEYS.EXPERIENCE, state.appearance);
+        } else if ((!storedExp.familyRole || storedExp.familyRole === 'parent') && data.userMemberPrefs.familyRole && data.userMemberPrefs.familyRole !== 'parent') {
+          state.appearance = normalizeExperience(Object.assign({}, state.appearance || experienceDefaults(), {
+            familyRole: data.userMemberPrefs.familyRole,
+            familyMemberName: storedExp.familyMemberName || data.userMemberPrefs.familyMemberName || ''
+          }));
+          writeStorage(STORAGE_KEYS.EXPERIENCE, state.appearance);
+        }
+      }
       state.viewerLabel = typeof data.viewerLabel==='string' && /^[A-Za-z][A-Za-z ._-]{0,31}$/.test(data.viewerLabel) ? data.viewerLabel : '';
       state.childDisplayName = normalizeChildDisplayName(data.childDisplayName);
       state.screens = data.screens || [];
@@ -924,6 +978,7 @@
         document.documentElement.setAttribute('data-gt-atmosphere', key);
       }
       var layer = ensureFamilyAtmosphereLayer();
+      if (SKY_CONTROLLER && typeof SKY_CONTROLLER.sync === 'function') SKY_CONTROLLER.sync();
       if (layer) layer.setAttribute('data-gt-atmosphere', key);
       return key;
     }
@@ -1184,9 +1239,71 @@
       document.getElementById('viewer-initial').textContent=alias?alias.charAt(0).toUpperCase():'';
       document.getElementById('viewer-label').textContent=alias;
     }
+    function currentFamilyRole() {
+      var p = state.appearance || experienceDefaults();
+      return FAMILY_ROLES.find(function(r) { return r.key === p.familyRole; }) || FAMILY_ROLES[0];
+    }
+    function saveMemberPrefsToServer() {
+      if (!state.hasInitialized || typeof google === 'undefined' || !google.script || !google.script.run || typeof google.script.run.saveUserMemberPreferences !== 'function') return;
+      var p = state.appearance || experienceDefaults();
+      google.script.run
+        .withSuccessHandler(function() {})
+        .withFailureHandler(function() {})
+        .saveUserMemberPreferences({
+          familyRole: p.familyRole || 'parent',
+          familyMemberName: p.familyMemberName || '',
+          palette: p.palette || 'starlight',
+          universeMode: p.universeMode || 'rhythm',
+          background: p.background || 'galaxy',
+          theme: state.theme || 'dark'
+        }, SESSION_TICKET);
+    }
+    function setFamilyRole(roleKey, memberName) {
+      var next = Object.assign({}, state.appearance || experienceDefaults());
+      if (FAMILY_ROLES.some(function(r) { return r.key === roleKey; })) next.familyRole = roleKey;
+      if (memberName !== undefined) next.familyMemberName = String(memberName || '').trim().slice(0, 40);
+      state.appearance = normalizeExperience(next);
+      writeStorage(STORAGE_KEYS.EXPERIENCE, state.appearance);
+      if (roleKey === 'child' && (!state.livingActivityTab || state.livingActivityTab === 'emptybox')) state.livingActivityTab = 'story';
+      updateGreeting();
+      if (state.screenCache[state.activeScreen]) {
+        renderActiveScreen(state.screenCache[state.activeScreen], false);
+      }
+      saveMemberPrefsToServer();
+    }
+    function openFamilyRoleModal() {
+      if (!state.hasInitialized) return;
+      var p = state.appearance || experienceDefaults();
+      var role = currentFamilyRole();
+      var childName = visibleChildName(false);
+      document.getElementById('modal-title').textContent = '👪 Family Member & Child View';
+      var body = document.getElementById('modal-body');
+      var rolesHtml = FAMILY_ROLES.map(function(r) {
+        return '<button type="button" class="gt-role-btn" aria-pressed="' + String(r.key === role.key) + '" onclick="App.setFamilyRole(\'' + r.key + '\'); App.openFamilyRoleModal();">' +
+          '<strong>' + r.emoji + ' ' + escapeHtml(r.label) + '</strong>' +
+          '<small>' + escapeHtml(r.hint) + '</small></button>';
+      }).join('');
+      body.innerHTML =
+        '<p class="item-sub">Choose who is opening Growing Together right now — every family member gets a tailored greeting, home focus, and Lumi perspective on the same shared records.</p>' +
+        '<div class="gt-role-grid">' + rolesHtml + '</div>' +
+        '<form onsubmit="event.preventDefault(); App.setFamilyRole(\'' + escapeHtml(role.key) + '\', this.elements.memberName.value); App.closeModal(); App.showToast(\'ok\', \'View updated\', \'Now viewing as ' + escapeHtml(role.label) + '.\');">' +
+          '<div class="form-group"><label class="form-label">Your Display Name (optional, this device)</label>' +
+            '<input class="form-control" name="memberName" value="' + escapeHtml(p.familyMemberName || '') + '" placeholder="e.g. Mom, Dad, Babai, Nani, ' + escapeHtml(childName || 'Name') + '"></div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
+            '<button type="submit" class="btn-primary">Save Member View</button>' +
+            '<button type="button" class="btn-secondary" onclick="App.closeModal(); App.openSettings(\'profile\');">⚙️ Configure Child Name &amp; DOB</button>' +
+          '</div>' +
+        '</form>';
+      openDialog('modal-backdrop');
+    }
     function getPersonalGreeting() {
       var base=getTimeGreeting(),alias=visibleViewerLabel();
-      return alias?base+', '+alias:base;
+      var p=state.appearance||experienceDefaults();
+      var customName=!state.privacyMode&&p.personalized&&p.familyMemberName?p.familyMemberName:'';
+      var role=currentFamilyRole();
+      var who=customName||(role.key!=='parent'&&!state.privacyMode?role.label:'');
+      if(alias&&who&&alias.toLowerCase()!==who.toLowerCase())return base+', '+alias+' ('+who+')';
+      return (alias||who)?base+', '+(alias||who):base;
     }
     function updateGreeting() {
       syncViewerIdentity();
@@ -1539,13 +1656,26 @@
         return item.sourceKey===alert.sourceKey && Number(item.rowIndex)===Number(alert.rowIndex);
       }));
     }
+    function formatScannableTitle(rawTitle) {
+      var str = String(rawTitle || '');
+      var m = str.match(/^(.*?)\s+\(((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s+[\d]{1,2}\s+[A-Za-z]{3}\s+[\d]{4}(?:\s+\([^)]+\))?)\)$/);
+      if (!m) return { main: str, due: '' };
+      return { main: m[1].trim(), due: m[2].trim() };
+    }
+
     function renderProactiveSpotlight(alerts,items) {
       if(!alerts||!alerts.length)return '';
       var urgent=alerts.filter(function(a){return a.severity==='urgent';}).length;
       var visible=[],duplicate=[];
       alerts.forEach(function(a,i){
-        var row='<div class="gt-alert-row"><div><strong>'+escapeHtml(a.title||'Family reminder')+'</strong><p class="item-sub">'+escapeHtml(a.detail||'')+'</p></div>'+
-          '<div class="item-actions-right"><button type="button" class="inline-edit-btn" onclick="App.triggerProactiveAction('+i+')">'+escapeHtml(a.ctaLabel||'Open')+'</button>'+
+        var doneBtn = (a.quickCompleteSupported && a.sourceKey && a.rowIndex)
+          ? '<button type="button" class="gt-quick-done-btn" onclick="App.quickCompleteAlert('+i+', this)">✓ Done</button>'
+          : '';
+        var actionBtn = '<button type="button" class="inline-edit-btn" onclick="App.triggerProactiveAction('+i+')">'+escapeHtml(a.ctaLabel||'Open')+'</button>';
+        var parsed = formatScannableTitle(a.title || 'Family reminder');
+        var duePill = parsed.due ? '<span class="gt-due-pill '+(a.severity==='urgent'?'is-danger':'is-warning')+'">'+escapeHtml(parsed.due)+'</span>' : '';
+        var row='<div class="gt-alert-row"><div><div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;"><strong>'+escapeHtml(parsed.main)+'</strong>'+duePill+'</div><p class="item-sub">'+escapeHtml(a.detail||'')+'</p></div>'+
+          '<div class="item-actions-right">'+doneBtn+actionBtn+
           '<button type="button" class="quote-refresh-btn" onclick="App.askLumiContextPrompt('+i+')">Ask Lumi</button></div></div>';
         if(a.severity==='urgent')visible.push(row);else duplicate.push(row);
       });
@@ -1555,15 +1685,381 @@
         (duplicate.length?'<details class="gt-duplicate-alerts"><summary><span>'+(visible.length?duplicate.length+' more reminders':title)+'</span><span class="gt-attention-review">Review details</span></summary><div class="gt-alert-list">'+duplicate.join('')+'</div></details>':'')+'</section>';
     }
 
-    function askLumiContextPrompt(alertIdxOrText) {
+    function buildFocusPromptFromItem(item) {
+      if (!item) return '';
+      var title = String(item.itemTitle || item.title || '').trim();
+      var cat = String(item.category || '').trim();
+      var due = String(item.dueText || '').trim();
+      if (item.aiPrompt && String(item.aiPrompt).indexOf('without sharing private') === -1) {
+        return String(item.aiPrompt);
+      }
+      if (cat === 'Vaccine' || /vaccine|pentavalent|bopv|rotavirus|pcv|mmr|bcg|hpv/i.test(title)) {
+        return 'What should we prepare for "' + title + '"' + (due ? ' (' + due + ')' : '') + ', what reactions are normal, and can it be bundled with a growth checkup?';
+      }
+      if (cat === 'Growth' || /checkup/i.test(title)) {
+        return 'What measurements, feeding observations, and milestones should we notice for "' + title + '"' + (due ? ' (' + due + ')' : '') + '?';
+      }
+      if (/ssy|sukanya|sip|mutual fund/i.test(title)) {
+        return 'What are the exact practical steps, documents, and best monthly deposit timing for "' + title + '"?';
+      }
+      return 'Help me with practical next steps and timing for "' + title + '"' + (due ? ' (' + due + ')' : '') + '.';
+    }
+
+    function askLumiContextPrompt(alertIdxOrText, explicitContext) {
       var promptText = '';
       if (typeof alertIdxOrText === 'number') {
         var a = (state.proactiveAlerts || [])[alertIdxOrText];
-        promptText = a ? 'How can I prepare thoughtfully for a family reminder without sharing private details?' : '';
+        if (a) {
+          state.activeFocusItem = {
+            title: a.itemTitle || a.title || 'Family reminder',
+            category: a.category || '',
+            dueText: a.dueText || '',
+            detail: a.detail || '',
+            screenKey: a.screenKey || '',
+            sourceKey: a.sourceKey || '',
+            rowIndex: a.rowIndex || null
+          };
+          promptText = buildFocusPromptFromItem(a);
+        }
+      } else if (explicitContext && typeof explicitContext === 'object') {
+        state.activeFocusItem = {
+          title: explicitContext.title || 'Selected item',
+          category: explicitContext.category || '',
+          dueText: explicitContext.dueText || '',
+          detail: explicitContext.detail || '',
+          screenKey: explicitContext.screenKey || '',
+          sourceKey: explicitContext.sourceKey || '',
+          rowIndex: explicitContext.rowIndex || null
+        };
+        promptText = String(alertIdxOrText || '') || buildFocusPromptFromItem(state.activeFocusItem);
       } else {
         promptText = String(alertIdxOrText || '');
       }
       openContextualLumi(promptText);
+    }
+
+    function clearFocusItemContext() {
+      state.activeFocusItem = null;
+      renderCompanionTab('story');
+    }
+
+    function renderProactivePredictionsCard(payload) {
+      var preds = (payload && payload.proactivePredictions) || [];
+      var brief = state.proactiveBriefing;
+      if (!preds.length && !brief) return '';
+      if (state.privacyMode) return '';
+      var canGemini = storyAIEnabled() && String(state.settings.AI_INCLUDE_WORKBOOK_CONTEXT || 'false').toLowerCase() === 'true';
+
+      var rowsHtml = preds.map(function(p, idx) {
+        var toneCls = p.tone === 'danger' ? ' row-tone-danger' : (p.tone === 'warning' || p.tone === 'gold' ? ' row-tone-warning' : ' row-tone-info');
+        var doneBtn = (p.sourceKey === 'IMMUNISATION_SCHEDULE' && Array.isArray(p.rowIndices) && p.rowIndices.length > 0)
+          ? '<button type="button" class="gt-quick-done-btn" onclick="App.openClinicVisitModal(\'' + escapeHtml(p.stageLabel || p.title).replace(/'/g, '\\\'') + '\', \'' + escapeHtml(p.bestDate || '').replace(/'/g, '\\\'') + '\', [' + p.rowIndices.join(',') + '], ' + Number(p.growthRowIndex || 0) + ', \'' + escapeHtml(p.vaccinesList || '').replace(/'/g, '\\\'') + '\')">🩺 Log Visit</button>'
+          : (p.sourceKey && p.rowIndex
+              ? '<button type="button" class="gt-quick-done-btn" onclick="App.quickCompleteItem(\'' + escapeHtml(p.sourceKey) + '\', ' + Number(p.rowIndex) + ', \'' + escapeHtml(p.title) + '\', this)">✓ Done</button>'
+              : '');
+        var briefBtn = (p.bestDate || p.sourceKey === 'IMMUNISATION_SCHEDULE')
+          ? '<button type="button" class="quote-refresh-btn" title="Copy brief for WhatsApp / family" onclick="App.shareVisitBrief(\'' + escapeHtml(p.title).replace(/'/g, '\\\'') + '\', \'' + escapeHtml(p.bestDate || '').replace(/'/g, '\\\'') + '\', \'' + escapeHtml(p.detail || '').replace(/'/g, '\\\'') + '\')">📋</button>'
+          : '';
+        var openBtn = '<button type="button" class="inline-edit-btn" onclick="App.navigate(\'' + escapeHtml(p.screenKey || 'HOME') + '\'' + (p.sourceKey === 'IMMUNISATION_SCHEDULE' ? ', \'immunisation-schedule-card\'' : '') + ')">Open</button>';
+        var lumiBtn = '<button type="button" class="quote-refresh-btn" onclick="App.askLumiPrediction(' + idx + ')">Ask Lumi</button>';
+        return '<div class="item-row' + toneCls + '">' +
+          '<div class="item-top">' +
+            '<div style="min-width:0;"><div class="item-main">' + escapeHtml(p.emoji + ' ' + p.title) + '</div>' +
+            '<div class="item-sub">' + escapeHtml(p.tag + ' · ' + p.detail) + '</div></div>' +
+            '<div class="item-actions-right">' + doneBtn + briefBtn + openBtn + lumiBtn + '</div>' +
+          '</div></div>';
+      }).join('');
+
+      var briefBanner = brief && brief.summary
+        ? '<div class="item-row row-tone-info" style="margin-bottom:8px;"><div class="item-main">' + (brief.aiAvailable ? '✦ Gemini Proactive Insight' : '✦ Smart Schedule Summary') + '</div><div class="item-sub" style="color:var(--text-primary);">' + escapeHtml(brief.summary) + '</div></div>'
+        : '';
+      var topHint = preds[0] ? (preds[0].tag + ': ' + preds[0].title) : 'Date predictions & visit bundling';
+
+      return '<div class="card is-collapsed gt-pred-card" data-gt-chapter-key="smart-predictions">' +
+        '<div class="card-title is-collapsible" onclick="App.toggleSection(this, \'__SMART_PREDICTIONS__\')">' +
+          '<span class="gt-chapter-card-title">✨ Smart Brief &amp; Best Dates<small>' + escapeHtml(topHint) + '</small></span>' +
+          '<div class="card-title-right">' +
+            (canGemini ? '<button type="button" class="quote-refresh-btn" onclick="event.stopPropagation(); App.requestProactiveBriefing();">' + (state.proactiveBriefBusy ? 'Thinking…' : '✦ Ask Gemini') + '</button>' : '') +
+            '<span class="badge">' + preds.length + '</span><span class="collapse-chevron">▾</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card-body"><div class="card-body-inner">' + briefBanner + rowsHtml + '</div></div>' +
+      '</div>';
+    }
+
+    function askLumiPrediction(idx) {
+      var home = state.screenCache.HOME || state.screenCache[state.activeScreen] || {};
+      var preds = home.proactivePredictions || [];
+      var p = preds[idx];
+      if (!p) return;
+      askLumiContextPrompt('Help me plan for "' + p.title + '": ' + p.detail, {
+        title: p.title,
+        category: p.tag,
+        dueText: p.bestDate || '',
+        detail: p.detail,
+        screenKey: p.screenKey,
+        sourceKey: p.sourceKey,
+        rowIndex: p.rowIndex
+      });
+    }
+
+    function requestProactiveBriefing() {
+      if (state.proactiveBriefBusy || state.privacyMode) return;
+      state.proactiveBriefBusy = true;
+      if (state.screenCache[state.activeScreen]) renderActiveScreen(state.screenCache[state.activeScreen], false);
+      google.script.run
+        .withSuccessHandler(function(res) {
+          state.proactiveBriefBusy = false;
+          if (res && res.success && res.data) {
+            state.proactiveBriefing = res.data;
+          } else {
+            showToast('info', 'Smart Brief', 'Local schedule predictions are active.');
+          }
+          if (state.screenCache[state.activeScreen]) renderActiveScreen(state.screenCache[state.activeScreen], false);
+        })
+        .withFailureHandler(function() {
+          state.proactiveBriefBusy = false;
+          if (state.screenCache[state.activeScreen]) renderActiveScreen(state.screenCache[state.activeScreen], false);
+        })
+        .getProactiveBriefing(SESSION_TICKET);
+    }
+
+    function applyOptimisticQuickComplete(sourceKey, rowIndices) {
+      var idSet = {};
+      (rowIndices || []).forEach(function(id) { idSet[Number(id)] = true; });
+      var todayIso = getTodayIso();
+      Object.keys(state.screenCache).forEach(function(k) {
+        var payload = state.screenCache[k];
+        if (!payload) return;
+        (payload.sections || []).forEach(function(sec) {
+          if (sec.sourceKey !== sourceKey || !Array.isArray(sec.rows)) return;
+          sec.rows.forEach(function(r) {
+            if (!idSet[Number(r._rowIndex)]) return;
+            if (sourceKey === 'IMMUNISATION_SCHEDULE') { r.Done = true; r['Given Date'] = todayIso; r['🔒 Status'] = 'Completed'; r.Status = 'Completed'; }
+            else if (sourceKey === 'MASTER_TIMELINE') { r['Completed Date'] = todayIso; r['🔒 Status'] = 'Done'; r.Status = 'Done'; }
+            else if (sourceKey === 'GROWTH_CHECKUPS') { r['Visit Date'] = todayIso; }
+            else if (sourceKey === 'DOCUMENTS_IDENTITY') { r.Status = 'Verified'; }
+          });
+        });
+        if (payload.analytics && payload.analytics.immunisationOverview && sourceKey === 'IMMUNISATION_SCHEDULE') {
+          var immSec = (payload.sections || []).filter(function(s) { return s.sourceKey === 'IMMUNISATION_SCHEDULE'; })[0];
+          if (immSec) payload.analytics.immunisationOverview = buildClientImmunisationOverview(immSec);
+        }
+        if (Array.isArray(payload.actionQueue)) {
+          payload.actionQueue = payload.actionQueue.filter(function(it) { return !(it.sourceKey === sourceKey && idSet[Number(it.rowIndex)]); });
+        }
+        if (Array.isArray(payload.proactiveAlerts)) {
+          payload.proactiveAlerts = payload.proactiveAlerts.filter(function(al) { return !(al.sourceKey === sourceKey && idSet[Number(al.rowIndex)]); });
+        }
+      });
+      if (state.screenCache[state.activeScreen]) {
+        renderActiveScreen(state.screenCache[state.activeScreen], false);
+      }
+    }
+
+    function undoLastQuickComplete(rollbackItems, btnEl) {
+      if (!state.hasInitialized || !Array.isArray(rollbackItems) || !rollbackItems.length) return;
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Undoing…'; }
+      var token = Date.now() + '_undo_' + Math.random().toString(36).slice(2);
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success) {
+            invalidateScreenCache();
+            showToast('info', '↺ Change Reverted', 'Previous workbook state restored.', 3500);
+            requestInitialData(true);
+          } else {
+            showToast('warn', 'Could not undo', (res && res.error) || 'Open Edit Details if needed.');
+          }
+        })
+        .withFailureHandler(function(err) {
+          showToast('warn', 'Undo error', (err && err.message) || 'Please check the sheet.');
+        })
+        .undoQuickComplete(rollbackItems, token, SESSION_TICKET);
+    }
+
+    function openClinicVisitModal(stageLabel, dueDateText, rowIndices, growthRowIndex, vaccinesList) {
+      if (!state.hasInitialized) return;
+      var ids = Array.isArray(rowIndices) ? rowIndices.filter(Boolean) : [];
+      var gIdx = Number(growthRowIndex || 0);
+      if (!gIdx) {
+        var careSec = null;
+        Object.keys(state.screenCache).forEach(function(k) {
+          (state.screenCache[k].sections || []).forEach(function(s) {
+            if (s.sourceKey === 'GROWTH_CHECKUPS') careSec = s;
+          });
+        });
+        if (careSec && Array.isArray(careSec.rows)) {
+          var stLow = String(stageLabel || '').toLowerCase();
+          var gMatch = careSec.rows.filter(function(r) {
+            return stLow && String(r['Visit / Age Stage'] || '').toLowerCase() === stLow && !String(r['Visit Date'] || '').trim();
+          })[0];
+          if (gMatch) gIdx = Number(gMatch._rowIndex || 0);
+        }
+      }
+      document.getElementById('modal-title').textContent = '🩺 Log Clinic Visit · ' + (stageLabel || 'Checkup');
+      var body = document.getElementById('modal-body');
+      body.innerHTML =
+        '<p class="item-sub" style="margin-bottom:10px;">Confirm vaccinations and optional growth measurements from one clinic visit without opening multiple forms.' +
+          (vaccinesList ? ' <strong style="color:var(--text-primary);">Doses:</strong> ' + escapeHtml(vaccinesList) : '') +
+        '</p>' +
+        '<form onsubmit="event.preventDefault(); App.submitClinicVisitBundle(this);">' +
+          '<input type="hidden" name="vaccineRowIndices" value="' + escapeHtml(ids.join(',')) + '">' +
+          '<input type="hidden" name="growthRowIndex" value="' + Number(gIdx || 0) + '">' +
+          '<div class="analytics-charts-grid" style="gap:10px;margin-bottom:10px;">' +
+            '<div class="form-group"><label class="form-label">Visit / Given Date</label><input class="form-control" type="date" name="visitDate" value="' + escapeHtml(getTodayIso()) + '" required></div>' +
+            '<div class="form-group"><label class="form-label">Hospital / Pediatrician (optional)</label><input class="form-control" type="text" name="doctorPlace" maxlength="120" placeholder="Clinic or pediatrician"></div>' +
+            '<div class="form-group"><label class="form-label">Weight (kg, optional)</label><input class="form-control" type="number" step="0.01" min="0.5" max="45" name="weightKg" placeholder="e.g. 5.4"></div>' +
+            '<div class="form-group"><label class="form-label">Length / Height (cm, optional)</label><input class="form-control" type="number" step="0.1" min="25" max="170" name="heightCm" placeholder="e.g. 58.5"></div>' +
+          '</div>' +
+          '<div class="form-group"><label class="form-label">Clinic Notes / Observations (optional)</label><textarea class="form-control gt-note-editor" rows="2" name="notes" maxlength="450" placeholder="Batch, feeding notes, doctor advice..."></textarea></div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
+            '<button type="submit" class="btn-primary">✓ Save Complete Clinic Visit</button>' +
+            '<button type="button" class="btn-secondary" onclick="App.closeModal()">Cancel</button>' +
+          '</div>' +
+        '</form>';
+      openDialog('modal-backdrop');
+    }
+
+    function submitClinicVisitBundle(formEl) {
+      if (!state.hasInitialized || !formEl) return;
+      var btn = formEl.querySelector('button[type="submit"]');
+      if (btn) { btn.disabled = true; btn.textContent = 'Saving visit…'; }
+      var fd = new FormData(formEl);
+      var rawIds = String(fd.get('vaccineRowIndices') || '').split(',').map(function(x) { return Number(x.trim()); }).filter(function(n) { return Number.isInteger(n) && n >= 2; });
+      var bundle = {
+        visitDate: String(fd.get('visitDate') || getTodayIso()),
+        doctorPlace: String(fd.get('doctorPlace') || '').trim(),
+        weightKg: String(fd.get('weightKg') || '').trim(),
+        heightCm: String(fd.get('heightCm') || '').trim(),
+        notes: String(fd.get('notes') || '').trim(),
+        vaccineRowIndices: rawIds,
+        growthRowIndex: Number(fd.get('growthRowIndex') || 0) || null
+      };
+      var token = Date.now() + '_clinic_' + Math.random().toString(36).slice(2);
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success && res.data) {
+            closeModal();
+            if (rawIds.length) applyOptimisticQuickComplete('IMMUNISATION_SCHEDULE', rawIds);
+            if (bundle.growthRowIndex) applyOptimisticQuickComplete('GROWTH_CHECKUPS', [bundle.growthRowIndex]);
+            markStreakToday();
+            var rb = Array.isArray(res.data.rollbackItems) ? res.data.rollbackItems : [];
+            celebrateSparkle('🩺 Clinic Visit Saved', res.data.completedVaccines + ' dose(s)' + (res.data.growthUpdated ? ' + growth checkup' : '') + ' logged.', rb.length ? function() { undoLastQuickComplete(rb); } : null);
+            if (state.hasInitialized) requestInitialData(true);
+          } else {
+            if (btn) { btn.disabled = false; btn.textContent = '✓ Save Complete Clinic Visit'; }
+            showToast('warn', 'Could not save visit', (res && res.error) || 'Please check fields.');
+          }
+        })
+        .withFailureHandler(function(err) {
+          if (btn) { btn.disabled = false; btn.textContent = '✓ Save Complete Clinic Visit'; }
+          showToast('warn', 'Sync error', (err && err.message) || 'Please retry.');
+        })
+        .saveClinicVisitBundle(bundle, token, SESSION_TICKET);
+    }
+
+    function shareVisitBrief(title, dueText, detail) {
+      var lines = ['Growing Together · Family Brief', title + (dueText ? ' (' + dueText + ')' : ''), detail || ''].filter(Boolean).join('\n');
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(lines).then(function() {
+          showToast('ok', '📋 Brief Copied', 'Ready to paste into WhatsApp or family chat.', 3200);
+        }).catch(function() {
+          showToast('info', 'Family Brief', lines, 6500);
+        });
+      } else {
+        showToast('info', 'Family Brief', lines, 6500);
+      }
+    }
+
+    function downloadVisitIcs(title, dueDateRaw, detail) {
+      if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return;
+      var iso = String(dueDateRaw || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+        var parsed = new Date(dueDateRaw);
+        iso = isNaN(parsed.getTime()) ? getTodayIso() : parsed.toISOString().slice(0, 10);
+      }
+      var compact = iso.replace(/-/g, '');
+      var ics = [
+        'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//GrowingTogether//FamilyCare//EN',
+        'BEGIN:VEVENT', 'UID:gt-' + compact + '@growingtogether.local',
+        'DTSTAMP:' + compact + 'T090000Z',
+        'DTSTART;VALUE=DATE:' + compact, 'DTEND;VALUE=DATE:' + compact,
+        'SUMMARY:' + String(title || 'Pediatric Visit').replace(/[\r\n]/g, ' '),
+        'DESCRIPTION:' + String(detail || 'Scheduled care visit in Growing Together').replace(/[\r\n]/g, ' '),
+        'END:VEVENT', 'END:VCALENDAR'
+      ].join('\r\n');
+      var blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'growing-together-visit-' + compact + '.ics';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showToast('ok', '📅 Calendar Event Ready', 'Downloaded reminder for ' + iso + '.', 3500);
+    }
+
+    function quickCompleteItem(sourceKey, rowIndex, label, btnEl) {
+      if (!state.hasInitialized || !sourceKey || !rowIndex) return;
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Saving…'; }
+      var token = Date.now() + '_qc_' + Math.random().toString(36).slice(2);
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success) {
+            applyOptimisticQuickComplete(sourceKey, [rowIndex]);
+            markStreakToday();
+            var prev = res.data && res.data.previousValues;
+            var undoFn = prev ? function() { undoLastQuickComplete([{ sourceKey: sourceKey, rowIndex: Number(rowIndex), previousValues: prev }]); } : null;
+            celebrateSparkle('✓ Marked Completed', (label || 'Record') + ' synced cleanly.', undoFn);
+            if (state.hasInitialized) requestInitialData(true);
+          } else {
+            if (btnEl) { btnEl.disabled = false; btnEl.textContent = '✓ Done'; }
+            var reason = String(res && res.error || '');
+            if (/access restricted|session expired/i.test(reason)) { onError(reason); return; }
+            showToast('warn', 'Could not mark done', reason || 'Open Edit Details to update manually.', 6000);
+          }
+        })
+        .withFailureHandler(function(err) {
+          if (btnEl) { btnEl.disabled = false; btnEl.textContent = '✓ Done'; }
+          showToast('warn', 'Sync not confirmed', (err && err.message) || 'Check the workbook before retrying.', 6000);
+        })
+        .quickCompleteRecord(sourceKey, Number(rowIndex), token, SESSION_TICKET);
+    }
+
+    function quickCompleteVisit(sourceKey, rowIndices, label, btnEl) {
+      if (!state.hasInitialized || !sourceKey || !Array.isArray(rowIndices) || !rowIndices.length) return;
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Saving visit…'; }
+      var token = Date.now() + '_qcv_' + Math.random().toString(36).slice(2);
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success) {
+            applyOptimisticQuickComplete(sourceKey, rowIndices);
+            markStreakToday();
+            var updates = res.data && Array.isArray(res.data.updates) ? res.data.updates : [];
+            var rb = updates.filter(function(u) { return u && u.previousValues; }).map(function(u) { return { sourceKey: u.sourceKey || sourceKey, rowIndex: u.rowIndex, previousValues: u.previousValues }; });
+            celebrateSparkle('✓ Visit Completed', (label || 'Vaccination visit') + ' (' + rowIndices.length + ' doses) synced.', rb.length ? function() { undoLastQuickComplete(rb); } : null);
+            if (state.hasInitialized) requestInitialData(true);
+          } else {
+            if (btnEl) { btnEl.disabled = false; btnEl.textContent = '✓ Mark All ' + rowIndices.length + ' Done'; }
+            var reason = String(res && res.error || '');
+            if (/access restricted|session expired/i.test(reason)) { onError(reason); return; }
+            showToast('warn', 'Visit sync issue', reason || 'Try logging individual doses.', 6000);
+          }
+        })
+        .withFailureHandler(function(err) {
+          if (btnEl) { btnEl.disabled = false; btnEl.textContent = '✓ Mark All ' + rowIndices.length + ' Done'; }
+          showToast('warn', 'Sync not confirmed', (err && err.message) || 'Check the workbook before retrying.', 6000);
+        })
+        .quickCompleteVisit(sourceKey, rowIndices, token, SESSION_TICKET);
+    }
+
+    function quickCompleteAlert(idx, btnEl) {
+      var a = (state.proactiveAlerts || [])[idx];
+      if (!a || !a.sourceKey) return;
+      if (Array.isArray(a.rowIndices) && a.rowIndices.length > 1) {
+        quickCompleteVisit(a.sourceKey, a.rowIndices, a.itemTitle || a.title, btnEl);
+      } else if (a.rowIndex) {
+        quickCompleteItem(a.sourceKey, a.rowIndex, a.itemTitle || a.title, btnEl);
+      }
     }
 
     function selectRoadmapEra(idx) {
@@ -1745,7 +2241,7 @@
       return stored;
     }
 
-    function showToast(type, title, msg, durationMs) {
+    function showToast(type, title, msg, durationMs, undoFn) {
       var stack = document.getElementById('toast-stack');
       if (!stack) return;
       var el = document.createElement('div');
@@ -1753,14 +2249,26 @@
       el.innerHTML = '<div class="toast-head"><span>' + escapeHtml(title || 'Notice') + '</span>' +
         '<button type="button" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:0.85rem;" onclick="this.closest(\'.toast-item\').remove()">✕</button></div>' +
         (msg ? '<div class="toast-msg">' + escapeHtml(msg) + '</div>' : '');
+      if (typeof undoFn === 'function') {
+        var uBtn = document.createElement('button');
+        uBtn.type = 'button';
+        uBtn.className = 'gt-toast-undo-btn';
+        uBtn.textContent = '↺ Undo';
+        uBtn.addEventListener('click', function() {
+          if (el.parentNode) el.parentNode.removeChild(el);
+          undoFn();
+        });
+        el.appendChild(uBtn);
+      }
       stack.appendChild(el);
       setTimeout(function() {
         if (el.parentNode) el.parentNode.removeChild(el);
-      }, durationMs || 3800);
+      }, durationMs || (undoFn ? 7200 : 3800));
     }
 
-    function celebrateSparkle(title, msg) {
-      showToast('ok', title || '👍 Added to Thumbs-Up Jar', msg || 'Small consistent wins build quiet confidence.', 3400);
+    function celebrateSparkle(title, msg, undoFn) {
+      showToast('ok', title || '👍 Added to Thumbs-Up Jar', msg || 'Small consistent wins build quiet confidence.', undoFn ? 7200 : 3400, undoFn);
+      if (SKY_CONTROLLER && typeof SKY_CONTROLLER.celebrate === 'function') SKY_CONTROLLER.celebrate();
       if (prefersReducedMotion() || !state.ambientSkyEnabled) return;
       var icons = ['✦', '🌟', '💛', '✨'];
       for (var i = 0; i < 6; i++) {
@@ -2006,6 +2514,24 @@
       '</div>';
     }
 
+    function renderVisualThumbsUpJar(todayCount, totalCount) {
+      var starsCount = Math.max(0, Math.min(8, Number(totalCount || 0)));
+      var coords = [[22,38],[30,36],[17,33],[25,31],[33,31],[20,25],[28,24],[24,18]];
+      var starsSvg = coords.slice(0, starsCount).map(function(pt, i) {
+        var fill = i % 2 === 0 ? '#F5B544' : '#34F5C5';
+        return '<circle class="gt-jar-star-dot" cx="' + pt[0] + '" cy="' + pt[1] + '" r="2.7" fill="' + fill + '" style="animation-delay:' + (i * 55) + 'ms"/>';
+      }).join('');
+      return '<div class="gt-jar-visual-row">' +
+        '<svg class="gt-jar-svg" viewBox="0 0 48 54" aria-hidden="true">' +
+          '<rect x="14" y="5" width="20" height="5" rx="2" fill="rgba(245,181,68,0.28)" stroke="var(--gold-border)" stroke-width="1"/>' +
+          '<path d="M12 12 C12 10 36 10 36 12 L38 42 C38 46 34 49 24 49 C14 49 10 46 10 42 Z" fill="rgba(255,255,255,0.04)" stroke="var(--border-color)" stroke-width="1.2"/>' +
+          starsSvg +
+        '</svg>' +
+        '<div style="min-width:0;flex:1;"><div style="font-size:0.81rem;font-weight:700;color:var(--text-primary);">👍 ' + totalCount + ' Star' + (totalCount === 1 ? '' : 's') + ' in Your Jar</div>' +
+        '<div class="item-sub">' + todayCount + ' captured today · every kind moment fills the jar without pressure.</div></div>' +
+      '</div>';
+    }
+
     function renderHomePhilosophyStrip(payload) {
       var priorities = getPrioritiesForToday().items;
       var localWins = getLocalJarWins();
@@ -2037,32 +2563,78 @@
       }
       priHtml += '</div>';
 
+      var activeTab = state.livingActivityTab || 'jar';
+      var activeAct = FAMILY_ACTIVITIES.find(function(a) { return a.key === activeTab; }) || FAMILY_ACTIVITIES[0];
+      var tabsHtml = FAMILY_ACTIVITIES.map(function(a) {
+        return '<button type="button" class="gt-living-tab" aria-pressed="' + String(a.key === activeAct.key) + '" onclick="App.setLivingActivityTab(\'' + a.key + '\')">' + escapeHtml(a.label) + '</button>';
+      }).join('');
+
+      var quickChips = activeAct.key === 'jar'
+        ? '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">' +
+            (comp.thumbsUpQuickWins || []).slice(0, 3).map(function(w) {
+              return '<button type="button" class="pill-tab" onclick="App.dropJarWin(\'' + escapeHtml(w.label) + '\', \'' + escapeHtml(w.tag) + '\')">+ ' + escapeHtml(w.label) + '</button>';
+            }).join('') +
+          '</div>'
+        : '';
+
+      var jarVisual = activeAct.key === 'jar' ? renderVisualThumbsUpJar(todayWins.length, localWins.length) : '';
       var jarHtml = '<div class="card">' +
-        '<div class="card-title"><span>👍 Thumbs-Up Jar &amp; Empty Box</span>' +
+        '<div class="card-title"><span>✨ Family Living Studio · Jar, Empty Box &amp; Rituals</span>' +
           '<button type="button" class="quote-refresh-btn" onclick="App.openCompanion(\'jar\')">Open Jar (' + localWins.length + ')</button></div>' +
-        '<div style="font-size:0.82rem;margin-bottom:8px;"><strong>Empty Box:</strong> ' + escapeHtml(comp.emptyBoxPrompt || 'Put care, appreciation, and time into your relationships today.') + '</div>' +
-        '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">' +
-          (comp.thumbsUpQuickWins || []).slice(0, 3).map(function(w) {
-            return '<button type="button" class="pill-tab" onclick="App.dropJarWin(\'' + escapeHtml(w.label) + '\', \'' + escapeHtml(w.tag) + '\')">+ ' + escapeHtml(w.label) + '</button>';
-          }).join('') +
-        '</div>' +
-        '<div class="wins-meta">✨ ' + todayWins.length + ' win' + (todayWins.length === 1 ? '' : 's') + ' added today · ' +
-          ((payload.littleWins && payload.littleWins.momentsCaptured) || 0) + ' workbook moments · Progress, not perfection.</div>' +
+        '<div class="gt-living-tabs" role="group" aria-label="Family living activities">' + tabsHtml + '</div>' +
+        jarVisual +
+        '<div style="font-size:0.81rem;margin-bottom:8px;"><strong>' + escapeHtml(activeAct.label) + ':</strong> ' + escapeHtml(activeAct.key === 'emptybox' && comp.emptyBoxPrompt ? comp.emptyBoxPrompt : activeAct.prompt) + '</div>' +
+        quickChips +
+        '<form class="gt-priority-form" onsubmit="event.preventDefault(); var inp=this.querySelector(\'input\'); App.submitLivingActivityEntry(\'' + activeAct.key + '\', inp.value); inp.value=\'\';">' +
+          '<input class="form-control" type="text" placeholder="' + escapeHtml(activeAct.placeholder) + '" maxlength="160">' +
+          '<button type="submit" class="inline-edit-btn" style="padding:0 14px;min-height:44px;">Save</button>' +
+        '</form>' +
+        '<div class="wins-meta" style="margin-top:7px;">✨ ' + todayWins.length + ' win' + (todayWins.length === 1 ? '' : 's') + ' today · ' +
+          ((payload.littleWins && payload.littleWins.momentsCaptured) || 0) + ' workbook moments · Consistency over perfection.</div>' +
       '</div>';
 
       var cards=(homeWidget('priorities')?priHtml:'')+(homeWidget('wins')?jarHtml:'');return cards?'<div class="philosophy-strip">'+cards+'</div>':'';
     }
 
+    function setLivingActivityTab(tabKey) {
+      if (!FAMILY_ACTIVITIES.some(function(a) { return a.key === tabKey; })) return;
+      state.livingActivityTab = tabKey;
+      if (state.screenCache[state.activeScreen]) renderActiveScreen(state.screenCache[state.activeScreen], false);
+    }
+
+    function submitLivingActivityEntry(tabKey, text) {
+      var clean = String(text || '').trim();
+      if (!clean) return;
+      var act = FAMILY_ACTIVITIES.find(function(a) { return a.key === tabKey; }) || FAMILY_ACTIVITIES[0];
+      if (act.key === 'jar' || act.key === 'gratitude' || act.key === 'capsule') {
+        dropJarWin(clean, act.tag);
+      } else {
+        var list = readStorage(STORAGE_KEYS.EMPTY_BOX_NOTES, []);
+        list.unshift({ id: Date.now(), date: getTodayIso(), text: clean, tag: act.tag });
+        writeStorage(STORAGE_KEYS.EMPTY_BOX_NOTES, list.slice(0, 60));
+        markStreakToday();
+        syncCompanionEntryToSheet(act.type, clean, act.tag, true);
+        celebrateSparkle(act.label + ' Saved', clean);
+        refreshActiveHomeOrCompanion();
+      }
+    }
+
     function renderActionQueue(items) {
       if (!items || items.length === 0) return '';
-      var rowsHtml = items.map(function(item) {
+      var rowsHtml = items.map(function(item, idx) {
         var toneCls = item.tone === 'danger' ? ' row-tone-danger' : (item.tone === 'warning' ? ' row-tone-warning' : ' row-tone-info');
+        var doneBtn = (item.quickCompleteSupported && item.sourceKey && item.rowIndex)
+          ? (Array.isArray(item.rowIndices) && item.rowIndices.length > 1
+              ? '<button type="button" class="gt-quick-done-btn" onclick="App.quickCompleteVisit(\'' + escapeHtml(item.sourceKey) + '\', [' + item.rowIndices.join(',') + '], \'' + escapeHtml(item.title) + '\', this)">✓ Done (' + item.rowIndices.length + ')</button>'
+              : '<button type="button" class="gt-quick-done-btn" onclick="App.quickCompleteItem(\'' + escapeHtml(item.sourceKey) + '\', ' + Number(item.rowIndex) + ', \'' + escapeHtml(item.title) + '\', this)">✓ Done</button>')
+          : '';
         var scheduleBtn = item.sourceKey === 'IMMUNISATION_SCHEDULE'
           ? '<button type="button" class="quote-refresh-btn" onclick="App.navigate(\'CARE\', \'immunisation-schedule-card\')">Schedule</button>'
           : '';
+        var lumiBtn = '<button type="button" class="quote-refresh-btn" onclick="App.askLumiActionItem(' + idx + ')">Ask Lumi</button>';
         var btnHtml = item.formKey
-          ? scheduleBtn + '<button type="button" class="inline-edit-btn" onclick="App.openActionItem(\'' + escapeHtml(item.sourceKey) + '\', ' + Number(item.rowIndex || 0) + ', \'' + escapeHtml(item.formKey) + '\')">Log / Resolve</button>'
-          : '<button type="button" class="inline-edit-btn" onclick="App.navigate(\'' + escapeHtml(item.screenKey) + '\'' + (item.sourceKey === 'IMMUNISATION_SCHEDULE' ? ', \'immunisation-schedule-card\'' : '') + ')">Open</button>';
+          ? doneBtn + scheduleBtn + '<button type="button" class="inline-edit-btn" onclick="App.openActionItem(\'' + escapeHtml(item.sourceKey) + '\', ' + Number(item.rowIndex || 0) + ', \'' + escapeHtml(item.formKey) + '\')">Edit</button>' + lumiBtn
+          : doneBtn + '<button type="button" class="inline-edit-btn" onclick="App.navigate(\'' + escapeHtml(item.screenKey) + '\'' + (item.sourceKey === 'IMMUNISATION_SCHEDULE' ? ', \'immunisation-schedule-card\'' : '') + ')">Open</button>' + lumiBtn;
         return '<div class="item-row' + toneCls + '">' +
           '<div class="item-top">' +
             '<div><div class="item-main">' + escapeHtml(item.title) + '</div>' +
@@ -2076,6 +2648,13 @@
         '<div class="card-title"><span class="gt-chapter-card-title">✓ Next actions<small>'+escapeHtml(first.title||'Family action')+' · '+escapeHtml(first.dueText||'')+'</small></span><span class="badge">' + items.length + '</span></div>' +
         rowsHtml +
       '</div>';
+    }
+
+    function askLumiActionItem(idx) {
+      var payload = state.screenCache[state.activeScreen] || state.screenCache.HOME || {};
+      var item = (payload.actionQueue || [])[idx];
+      if (!item) return;
+      askLumiContextPrompt(buildFocusPromptFromItem(item), item);
     }
 
     function openActionItem(sourceKey, rowIndex, formKey, loaded) {
@@ -2213,6 +2792,10 @@
       var greeting = getPersonalGreeting();
       var childName=visibleChildName(hidePersonal);
 
+      var role = currentFamilyRole();
+      var rolePillHtml = '<button type="button" class="gt-role-pill" onclick="App.openFamilyRoleModal()" title="Switch family member or configure child profile">' +
+        role.emoji + ' Viewing as ' + escapeHtml(role.label) + ' ▾</button>';
+
       var heroCardHtml = '<div class="hero-card gt-home-welcome">' +
         '<div class="hero-top"><div class="gt-welcome-main">' +
           '<div class="gt-chapter-kicker">✦ Today, together</div>'+
@@ -2220,7 +2803,7 @@
           '<div id="live-datetime" class="hero-datetime"></div>' +
         '</div><div class="gt-journey-meta"><span class="gt-journey-label">'+escapeHtml(childName?'Growing with '+childName:'Our time together')+'</span>'+
           '<strong class="gt-journey-age">' + escapeHtml(togetherText.replace(/ passed together$/i,'')) + '</strong>'+
-          '<span class="gt-journey-stage">' + escapeHtml(stageLabel) + '</span></div></div>' +
+          '<span class="gt-journey-stage">' + escapeHtml(stageLabel) + '</span>' + rolePillHtml + '</div></div>' +
         '<button type="button" id="welcome-rotator" class="hero-welcome-rotator" onclick="App.cycleWelcomeMessage()" title="Tap for next thought">' +
           '<span class="gt-thought-mark" aria-hidden="true">✧</span>'+
           '<span id="welcome-rotator-text" class="hero-welcome-text">' + narrativeMarkup('') + '</span>' +
@@ -2233,10 +2816,23 @@
         : '';
 
       var html = heroCardHtml;
-      var reminders=renderProactiveSpotlight(payload.proactiveAlerts,payload.actionQueue);
-      var nextActions=payload.actionQueue&&payload.actionQueue.length?renderActionQueue(payload.actionQueue):'';
+      if (role.key !== 'parent' && !hidePersonal) {
+        var roleTips = {
+          mother: 'Maternal care rhythm, feeding & comfort notes, and gentle daily priorities are highlighted.',
+          father: 'Vaccine logistics, clinic dates, SSY/SIP timing, and family presence stay front-and-center.',
+          grandparent: 'Warmth, blessings, milestones, Thumbs-Up Jar wins & comfort routines — technical ledgers stay neatly tucked below.',
+          aunt_uncle: 'Fun bonding sparks, story moments, and playful gifts without administrative clutter.',
+          child: 'Keepsake view: memories, family stories, and your Thumbs-Up Star Jar shine here.',
+          caregiver: 'Daily care cadence, safety details, and upcoming clinic schedules at a glance.'
+        };
+        html += '<div class="gt-role-banner"><span><strong>' + role.emoji + ' ' + escapeHtml(role.label) + ' Lens:</strong> ' + escapeHtml(roleTips[role.key] || role.hint) + '</span>' +
+          '<button type="button" class="quote-refresh-btn" onclick="App.openFamilyRoleModal()">Switch</button></div>';
+      }
+      var reminders=role.key==='child'?'':renderProactiveSpotlight(payload.proactiveAlerts,payload.actionQueue);
+      var predictionsCard=role.key==='child'?'':renderProactivePredictionsCard(payload);
+      var nextActions=role.key!=='child'&&payload.actionQueue&&payload.actionQueue.length?renderActionQueue(payload.actionQueue):'';
       var oxygen=renderIntentionalLiving();
-      if(reminders||nextActions||oxygen)html+='<div class="gt-story-divider"><span>01</span><div><strong>Be here today</strong><small>Care for what matters now.</small></div></div>'+reminders;
+      if(reminders||predictionsCard||nextActions||oxygen)html+='<div class="gt-story-divider"><span>01</span><div><strong>Be here today</strong><small>Care for what matters now.</small></div></div>'+reminders+predictionsCard;
       html += '<div class="gt-home-today">'+nextActions+'<div id="intentional-living-slot">'+oxygen+'</div></div>';
       if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() !== 'false') {
         var practices=renderHomePhilosophyStrip(payload);
@@ -2544,6 +3140,7 @@
           '<div class="form-group"><label class="form-label">Stage 1 Living Companion (Lumi)</label><select class="form-control" name="COMPANION_ENABLED">' + boolOpt(s.COMPANION_ENABLED, true) + '</select></div>' +
           '<div class="form-group"><label class="form-label">Stage 2 Gemini AI Enabled</label><select class="form-control" name="AI_ENABLED">' + boolOpt(s.AI_ENABLED, false) + '</select></div>' +
           '<div class="form-group"><label class="form-label">Allow external AI processing</label><select class="form-control" name="AI_EXTERNAL_PROCESSING_CONSENT">' + boolOpt(s.AI_EXTERNAL_PROCESSING_CONSENT, false) + '</select><small class="item-sub">Only generic reflection prompts and questions you submit are sent to Gemini. Workbook records stay local to the app.</small></div>' +
+          '<div class="form-group"><label class="form-label">Proactive Gemini Schedule Predictions</label><select class="form-control" name="AI_INCLUDE_WORKBOOK_CONTEXT">' + boolOpt(s.AI_INCLUDE_WORKBOOK_CONTEXT, false) + '</select><small class="item-sub">Share de-identified schedule dates, age stage &amp; dynamic prompts (no names/IDs) so Gemini predicts best dates proactively.</small></div>' +
           '<div class="form-group"><label class="form-label">Little Wins Jar Card</label><select class="form-control" name="LITTLE_WINS_ENABLED">' + boolOpt(s.LITTLE_WINS_ENABLED, true) + '</select></div>' +
           '<div class="form-group"><label class="form-label">Daily Gita Verse Path</label><input class="form-control" name="DAILY_QUOTE_ENDPOINT" value="' + escapeHtml(s.DAILY_QUOTE_ENDPOINT || 'slok') + '"></div>' +
         '</div>' +
@@ -2559,7 +3156,15 @@
       if (isNaN(stepNum)) stepNum = 10;
       else if (stepNum <= 1) stepNum = Math.round(stepNum * 100);
 
-      return '<form onsubmit="event.preventDefault(); App.submitDynamicSettings(\'profile\', this);">' +
+      var role = currentFamilyRole();
+      var roleSelector = '<div class="card gt-studio" style="margin-bottom:12px;"><div class="card-title">Active Family Member Perspective</div>' +
+        '<p class="item-sub">Switch between family members (Mother, Father, Grandparent, Uncle/Aunt, Child) — each member gets a tailored home perspective.</p>' +
+        '<div class="gt-role-grid">' + FAMILY_ROLES.map(function(r) {
+          return '<button type="button" class="gt-role-btn" aria-pressed="' + String(r.key === role.key) + '" onclick="App.setFamilyRole(\'' + r.key + '\'); App.renderSettingsTab(\'profile\');">' +
+            '<strong>' + r.emoji + ' ' + escapeHtml(r.label) + '</strong><small>' + escapeHtml(r.hint) + '</small></button>';
+        }).join('') + '</div></div>';
+
+      return roleSelector + '<form onsubmit="event.preventDefault(); App.submitDynamicSettings(\'profile\', this);">' +
         '<div class="item-sub" style="margin-bottom:10px;">Safely updates non-formula parameters in <strong>SETUP &amp; MASTER DATA</strong> &amp; <strong>FINANCIAL PLANNING</strong> (formula cells remain locked).</div>' +
         '<div class="analytics-charts-grid" style="margin-bottom:10px;gap:10px;">' +
           '<div class="form-group"><label class="form-label">Child Display Name</label><input class="form-control" name="childName" value="' + escapeHtml(p.childName || '') + '"></div>' +
@@ -2631,6 +3236,7 @@
           COMPANION_ENABLED: String(fd.get('COMPANION_ENABLED') || 'TRUE'),
           AI_ENABLED: String(fd.get('AI_ENABLED') || 'FALSE'),
           AI_EXTERNAL_PROCESSING_CONSENT: String(fd.get('AI_EXTERNAL_PROCESSING_CONSENT') || 'FALSE'),
+          AI_INCLUDE_WORKBOOK_CONTEXT: String(fd.get('AI_INCLUDE_WORKBOOK_CONTEXT') || 'FALSE'),
           LITTLE_WINS_ENABLED: String(fd.get('LITTLE_WINS_ENABLED') || 'TRUE'),
           DAILY_QUOTE_ENDPOINT: String(fd.get('DAILY_QUOTE_ENDPOINT') || 'slok').trim(),
           WELCOME_MESSAGES: rawWelcome || DEFAULT_WELCOME_MESSAGES.join('|')
@@ -2786,13 +3392,20 @@
         return '<button type="button" class="gt-lumi-prompt" data-question="'+escapeHtml(s.question)+'" onclick="var i=document.getElementById(\'lumi-question-input\');if(i){i.value=this.dataset.question;i.focus();}"><span aria-hidden="true">✦</span><span><strong>'+escapeHtml(s.title)+'</strong><small>'+escapeHtml(s.detail)+'</small></span><span aria-hidden="true">↗</span></button>';
       }).join('');
 
+      var focusItem = state.activeFocusItem;
+      var focusPillHtml = focusItem && focusItem.title
+        ? '<div class="chart-ctx-pill"><span>🎯 Focused on: <strong>' + escapeHtml(focusItem.title) + '</strong>' + (focusItem.dueText ? ' · ' + escapeHtml(focusItem.dueText) : '') + '</span>' +
+            '<button type="button" class="inline-edit-btn" onclick="App.clearFocusItemContext()">✕ Clear</button></div>'
+        : '';
+
       var chartCtxHtml = state.activeChartContext
         ? '<div class="chart-ctx-pill"><span>📊 Focus: <strong>' + escapeHtml(state.activeChartContext) + '</strong></span>' +
             '<button type="button" class="inline-edit-btn" onclick="App.clearChartContext()">✕ Clear</button></div>'
         : '';
 
-      return '<div class="gt-lumi-scroll"><div class="gt-lumi-context"><span>'+escapeHtml(currentExperienceName(state.activeScreen||'HOME'))+'</span>'+aiBadge+'<button type="button" class="gt-settings-back" onclick="App.resetLumiConversation()"'+(state.advisorBusy?' disabled':'')+'>New conversation</button></div>'+chartCtxHtml+
-        (!state.advisorHistory.length?'<div class="gt-lumi-welcome"><span class="gt-lumi-welcome-star" aria-hidden="true">✦</span><h3>What is on your mind?</h3><div id="lumi-intro" class="gt-lumi-intro">'+narrativeMarkup('You belong here. What would help you live with more care today?')+'</div><div class="gt-lumi-suggestion-label">Ways Lumi can help · based on this experience</div><div class="gt-lumi-prompts">'+contextPrompts+'</div></div>':'')+
+      var roleHint = currentFamilyRole();
+      return '<div class="gt-lumi-scroll"><div class="gt-lumi-context"><span>'+escapeHtml(currentExperienceName(state.activeScreen||'HOME'))+' · '+escapeHtml(roleHint.label)+'</span>'+aiBadge+'<button type="button" class="gt-settings-back" onclick="App.resetLumiConversation()"'+(state.advisorBusy?' disabled':'')+'>New conversation</button></div>'+focusPillHtml+chartCtxHtml+
+        (!state.advisorHistory.length?'<div class="gt-lumi-welcome"><span class="gt-lumi-welcome-star" aria-hidden="true">✦</span><h3>'+(focusItem?escapeHtml(focusItem.title):'What is on your mind?')+'</h3><div id="lumi-intro" class="gt-lumi-intro">'+narrativeMarkup(focusItem?(focusItem.detail||'Ask anything about timing, preparation, or next steps for this item.'):'You belong here. What would help you live with more care today?')+'</div><div class="gt-lumi-suggestion-label">Ways Lumi can help · '+(focusItem?'tailored to this item':'based on this experience')+'</div><div class="gt-lumi-prompts">'+contextPrompts+'</div></div>':'')+
         '<details class="gt-lumi-reflections"><summary>Family reflections &amp; little wins</summary>'+renderWeeklyReflection()+
         (celebrationsHtml?'<div class="card"><div class="card-title">Little wins</div>'+celebrationsHtml+'</div>':'')+
         (remindersHtml?'<div class="card"><div class="card-title">Gentle reminders</div>'+remindersHtml+'</div>':'')+
@@ -2800,14 +3413,14 @@
         (state.advisorBrief?'<div class="gt-lumi-brief">'+briefHtml+'</div>':'')+
         '<div class="gt-lumi-thread" aria-live="polite">'+chatHistoryHtml+(state.advisorBusy?'<p class="gt-lumi-thinking" role="status">✦ Lumi is reflecting…</p>':'')+'</div></div>'+
         '<div class="gt-lumi-composer"><form class="gt-lumi-form" onsubmit="event.preventDefault();App.submitAdvisorQuestion(this);">'+
-        '<textarea id="lumi-question-input" class="form-control gt-note-editor" name="question" rows="3" maxlength="600" aria-label="Ask Lumi" placeholder="Ask a question. Leave out private details." required></textarea>'+
+        '<textarea id="lumi-question-input" class="form-control gt-note-editor" name="question" rows="3" maxlength="600" aria-label="Ask Lumi" placeholder="Ask a question..." required></textarea>'+
         '<button type="submit" id="btn-ask-advisor" class="inline-edit-btn gt-lumi-send" aria-label="Send question"'+(state.advisorBusy?' disabled':'')+'>↑</button></form>'+
-        '<p class="item-sub">'+(storyAIEnabled()?'Optional Gemini · only your submitted question · no private details':'Local guide · no external AI request.')+'</p></div>';
+        '<p class="item-sub">'+(storyAIEnabled()?(String(state.settings.AI_INCLUDE_WORKBOOK_CONTEXT||'false').toLowerCase()==='true'?'Gemini Proactive Mode · schema & de-identified dates enabled':'Optional Gemini · only your submitted question'):'Local guide · no external AI request.')+'</p></div>';
     }
 
     function resetLumiConversation(){
       if(state.advisorBusy||state.privacyMode)return;
-      state.advisorHistory=[];state.advisorBrief=null;state.activeChartContext='';renderCompanionTab('story');
+      state.advisorHistory=[];state.advisorBrief=null;state.activeChartContext='';state.activeFocusItem=null;renderCompanionTab('story');
       var inp=document.getElementById('lumi-question-input');if(inp)inp.focus();
     }
 
@@ -2833,7 +3446,7 @@
       }
       try{
         var runner=google.script.run.withSuccessHandler(finish).withFailureHandler(function(){finish(null);});
-        if(question)runner.askCompanionAdvisor(question,[],SESSION_TICKET,state.activeScreen||'HOME');
+        if(question)runner.askCompanionAdvisor(question,[],SESSION_TICKET,state.activeScreen||'HOME',state.activeFocusItem||null);
         else runner.getCompanionStoryBrief(SESSION_TICKET);
       }catch(e){finish(null);}
     }
@@ -3588,12 +4201,14 @@
       var items = rows.map(function(r, idx) {
         var stRaw = String(r['🔒 Status'] || r.Status || '').trim();
         var stLow = stRaw.toLowerCase();
-        var done = r.Done === true || r.Done === 1 || String(r.Done).trim().toLowerCase() === 'true' || String(r.Done).trim() === '1' || stLow === 'completed' || stLow === 'done';
-        var status = done ? 'Completed' : (stRaw || 'Upcoming');
-        var isOverdue = !done && stLow === 'overdue';
-        var isDueSoon = !done && (stLow === 'due soon' || stLow === 'due');
-        var dueRaw = r['🔒 Due Date'] || r['Due Date'] || '';
         var givenRaw = r['Given Date'] || '';
+        var done = r.Done === true || r.Done === 1 || String(r.Done).trim().toLowerCase() === 'true' || String(r.Done).trim() === '1' || Boolean(givenRaw && String(givenRaw).trim()) || stLow === 'completed' || stLow === 'done';
+        var optedLow = String(r['Opted Channel'] || '').trim().toLowerCase();
+        var inactive = !done && (stLow === 'superseded' || stLow === 'not in mode' || stLow === 'conditional' || stLow === 'skipped / n/a' || stLow === 'skipped' || stLow === 'n/a' || stLow === 'optional' || optedLow === 'skipped / n/a' || optedLow === 'skipped');
+        var status = done ? 'Completed' : (stRaw || 'Upcoming');
+        var isOverdue = !done && !inactive && stLow === 'overdue';
+        var isDueSoon = !done && !inactive && (stLow === 'due soon' || stLow === 'due');
+        var dueRaw = r['🔒 Due Date'] || r['Due Date'] || '';
         var offRaw = r['Offset (Days)'];
         var sortKey = (offRaw !== undefined && offRaw !== null && offRaw !== '' && !isNaN(Number(offRaw)))
           ? Number(offRaw)
@@ -3605,10 +4220,12 @@
           dueDateReadable: dueRaw ? formatImmunisationDateClient(dueRaw) : '',
           givenDateReadable: givenRaw ? formatImmunisationDateClient(givenRaw) : '',
           done: done,
+          inactive: inactive,
           status: status,
           isOverdue: isOverdue,
           isDueSoon: isDueSoon,
           route: String(r['Type / Route'] || r['Route'] || '').trim(),
+          channel: String(r['Opted Channel'] || r['Hybrid Plan'] || '').trim(),
           notes: String(r['Notes / Reminders'] || r['Notes'] || '').trim(),
           brand: String(r['Brand Name'] || '').trim(),
           manufacturer: String(r['Manufacturer'] || '').trim(),
@@ -3625,8 +4242,10 @@
         return a.order - b.order;
       });
 
-      var doneItems = items.filter(function(x) { return x.done; });
-      var pendingItems = items.filter(function(x) { return !x.done; });
+      var activeItems = items.filter(function(x) { return !x.inactive; });
+      var inactiveItems = items.filter(function(x) { return x.inactive; });
+      var doneItems = activeItems.filter(function(x) { return x.done; });
+      var pendingItems = activeItems.filter(function(x) { return !x.done; });
       var overdueCount = pendingItems.filter(function(x) { return x.isOverdue; }).length;
       var visitMap = Object.create(null);
       var visits = [];
@@ -3655,11 +4274,13 @@
       var upcomingVisits = visits.filter(function(v) { return !v.isOverdue; });
       var nextVisit = overdueVisits[0] || upcomingVisits[0] || null;
       return {
-        total: items.length,
+        total: activeItems.length,
+        allRowsTotal: items.length,
+        inactiveCount: inactiveItems.length,
         done: doneItems.length,
         overdue: overdueCount,
         upcoming: pendingItems.length - overdueCount,
-        pct: items.length > 0 ? Math.round((doneItems.length / items.length) * 100) : 0,
+        pct: activeItems.length > 0 ? Math.round((doneItems.length / activeItems.length) * 100) : 0,
         nextVisit: nextVisit,
         nextUpcomingVisit: upcomingVisits[0] || null,
         overdueVisitCount: overdueVisits.length,
@@ -3706,8 +4327,12 @@
       else if (it.done && it.notes) metaParts.push(it.notes);
 
       var routeHtml = it.route ? '<span class="gt-imm-route">' + escapeHtml(formatImmunisationRoute(it.route)) + '</span>' : '';
+      var channelHtml = it.channel ? '<span class="gt-imm-route">' + escapeHtml(it.channel) + '</span>' : '';
+      var quickDoneBtn = (!it.done && !it.inactive && it.rowIndex)
+        ? '<button type="button" class="gt-quick-done-btn" onclick="App.quickCompleteItem(\'IMMUNISATION_SCHEDULE\', ' + Number(it.rowIndex) + ', \'' + escapeHtml(it.vaccineName).replace(/'/g, '\\\'') + '\', this)">✓ Mark Done</button>'
+        : '';
       var editBtn = (updateForm && it.rowIndex)
-        ? '<button type="button" class="inline-edit-btn" onclick="App.openInlineEdit(\'IMMUNISATION_SCHEDULE\', ' + Number(it.rowIndex) + ')" aria-label="Edit ' + escapeHtml(it.vaccineName) + '">✏️ ' + (it.done ? 'Edit' : 'Log Dose') + '</button>'
+        ? '<button type="button" class="inline-edit-btn" onclick="App.openInlineEdit(\'IMMUNISATION_SCHEDULE\', ' + Number(it.rowIndex) + ')" aria-label="Edit ' + escapeHtml(it.vaccineName) + '">✏️ ' + (it.done ? 'Edit' : 'Details') + '</button>'
         : '';
 
       return '<div class="gt-imm-dose tone-' + tone + '">' +
@@ -3718,10 +4343,10 @@
           '</div>' +
           '<div class="item-actions-right">' +
             '<span class="badge badge-' + tone + '">' + (stEmoji ? stEmoji + ' ' : '') + escapeHtml(it.status) + '</span>' +
-            editBtn +
+            quickDoneBtn + editBtn +
           '</div>' +
         '</div>' +
-        '<div class="gt-imm-dose-meta">' + routeHtml + (metaParts.length ? '<span>' + escapeHtml(metaParts.join(' · ')) + '</span>' : '') + '</div>' +
+        '<div class="gt-imm-dose-meta">' + routeHtml + channelHtml + (metaParts.length ? '<span>' + escapeHtml(metaParts.join(' · ')) + '</span>' : '') + '</div>' +
       '</div>';
     }
 
@@ -3744,15 +4369,31 @@
         var dueText = nextVisit.dueDateReadable ? formatImmunisationDateClient(nextVisit.dueDateReadable) : nextVisit.status;
         var doseListHtml = nextVisit.vaccines.map(function(v) {
           var vRoute = v.route ? '<span class="gt-imm-route">' + escapeHtml(formatImmunisationRoute(v.route)) + '</span>' : '';
+          var vChan = v.channel ? '<span class="gt-imm-route">' + escapeHtml(v.channel) + '</span>' : '';
+          var vQuick = v.rowIndex
+            ? '<button type="button" class="gt-quick-done-btn" onclick="App.quickCompleteItem(\'IMMUNISATION_SCHEDULE\', ' + Number(v.rowIndex) + ', \'' + escapeHtml(v.vaccineName).replace(/'/g, '\\\'') + '\', this)">✓ Done</button>'
+            : '';
           var vEdit = (updateForm && v.rowIndex)
-            ? '<button type="button" class="inline-edit-btn" onclick="App.openInlineEdit(\'IMMUNISATION_SCHEDULE\', ' + Number(v.rowIndex) + ')">✏️ Log Dose</button>'
+            ? '<button type="button" class="inline-edit-btn" onclick="App.openInlineEdit(\'IMMUNISATION_SCHEDULE\', ' + Number(v.rowIndex) + ')">✏️ Details</button>'
             : '';
           return '<div class="gt-imm-dose tone-' + (isOv ? 'danger' : 'warning') + '">' +
             '<div class="gt-imm-dose-top"><div class="gt-imm-dose-name">' + escapeHtml(v.vaccineName) + '</div>' +
-              '<div class="item-actions-right">' + vRoute + vEdit + '</div></div>' +
+              '<div class="item-actions-right">' + vRoute + vChan + vQuick + vEdit + '</div></div>' +
             (v.notes ? '<div class="item-sub">' + escapeHtml(v.notes) + '</div>' : '') +
           '</div>';
         }).join('');
+        var visitIds = nextVisit.vaccines.map(function(v) { return Number(v.rowIndex); }).filter(Boolean);
+        var visitNamesCsv = nextVisit.vaccines.map(function(v) { return v.vaccineName; }).join(', ');
+        var markVisitBtn = visitIds.length > 1
+          ? '<button type="button" class="gt-quick-done-btn" onclick="App.quickCompleteVisit(\'IMMUNISATION_SCHEDULE\', [' + visitIds.join(',') + '], \'' + escapeHtml(stageLabel).replace(/'/g, '\\\'') + '\', this)">✓ Mark All ' + visitIds.length + ' Done</button>'
+          : '';
+        var clinicBtn = visitIds.length > 0
+          ? '<button type="button" class="inline-edit-btn" onclick="App.openClinicVisitModal(\'' + escapeHtml(stageLabel).replace(/'/g, '\\\'') + '\', \'' + escapeHtml(dueText).replace(/'/g, '\\\'') + '\', [' + visitIds.join(',') + '], 0, \'' + escapeHtml(visitNamesCsv).replace(/'/g, '\\\'') + '\')">🩺 Clinic Visit</button>'
+          : '';
+        var briefBtn = '<button type="button" class="quote-refresh-btn" title="Copy brief for WhatsApp / family" onclick="App.shareVisitBrief(\'' + escapeHtml(stageLabel + ' Vaccines').replace(/'/g, '\\\'') + '\', \'' + escapeHtml(dueText).replace(/'/g, '\\\'') + '\', \'' + escapeHtml(visitNamesCsv).replace(/'/g, '\\\'') + '\')">📋 Brief</button>';
+        var icsBtn = nextVisit.dueDateRaw
+          ? '<button type="button" class="quote-refresh-btn" title="Download calendar reminder (.ics)" onclick="App.downloadVisitIcs(\'' + escapeHtml(stageLabel + ' Vaccines').replace(/'/g, '\\\'') + '\', \'' + escapeHtml(nextVisit.dueDateRaw).replace(/'/g, '\\\'') + '\', \'' + escapeHtml(visitNamesCsv).replace(/'/g, '\\\'') + '\')">📅 .ics</button>'
+          : '';
 
         var nextUpNote = '';
         if (isOv && nextUp && nextUp.vaccines && nextUp.vaccines.length > 0) {
@@ -3769,22 +4410,24 @@
           '<div class="gt-imm-spot-kicker">' + (isOv ? '⚠️ Needs Attention First · Overdue Visit' : '📅 Next Scheduled Vaccination Visit') + '</div>' +
           '<div class="gt-imm-spot-head">' +
             '<div class="gt-imm-spot-title">' + escapeHtml(stageLabel) + ' · ' + nextVisit.vaccines.length + ' vaccine' + (nextVisit.vaccines.length === 1 ? '' : 's') + '</div>' +
-            '<div class="gt-imm-spot-date">' + escapeHtml(dueText) + '</div>' +
+            '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;"><div class="gt-imm-spot-date">' + escapeHtml(dueText) + '</div>' + clinicBtn + markVisitBtn + briefBtn + icsBtn + '</div>' +
           '</div>' +
           '<div class="gt-imm-spot-list">' + doseListHtml + '</div>' +
           nextUpNote +
         '</div>';
       } else {
         spotlightHtml = '<div class="gt-imm-spotlight is-done"><div class="gt-imm-spot-kicker">✅ Schedule Up to Date</div>' +
-          '<div class="gt-imm-spot-title">All ' + ov.total + ' scheduled immunisations are marked completed.</div></div>';
+          '<div class="gt-imm-spot-title">All ' + ov.total + ' active scheduled immunisations are marked completed.</div></div>';
       }
 
       var filteredItems = ov.items.filter(function(it) {
+        if (filter === 'skipped') return Boolean(it.inactive);
+        if (it.inactive && !q) return false;
         if (filter === 'overdue' && !it.isOverdue) return false;
         if (filter === 'upcoming' && (it.done || it.isOverdue)) return false;
         if (filter === 'completed' && !it.done) return false;
         if (!q) return true;
-        return [it.vaccineName, it.ageStage, it.status, it.route, it.notes, it.dueDateReadable, it.brand].join(' ').toLowerCase().indexOf(q) !== -1;
+        return [it.vaccineName, it.ageStage, it.status, it.route, it.channel, it.notes, it.dueDateReadable, it.brand].join(' ').toLowerCase().indexOf(q) !== -1;
       });
 
       var stageMap = Object.create(null);
@@ -3854,8 +4497,26 @@
         return '<button type="button" class="gt-imm-filter-btn" aria-pressed="' + String(filter === key) + '" onclick="App.setImmunisationFilter(\'' + key + '\')">' + escapeHtml(label) + '</button>';
       };
 
+      var stepperHtml = '';
+      if (!state.privacyMode && stages.length > 1) {
+        stepperHtml = '<div class="gt-imm-stepper" aria-label="Vaccination milestone timeline">' +
+          stages.slice(0, 8).map(function(sg, idx) {
+            var domKey = hashStageKey(sg.key);
+            var doneAll = sg.doneCount === sg.items.length;
+            var isNxt = sg.key === nextKey || sg.key === firstUpcomingStageKey;
+            var cls = doneAll ? 'is-done' : (sg.overdueCount > 0 ? 'is-overdue' : (isNxt ? 'is-next' : ''));
+            var ico = doneAll ? '✓' : (sg.overdueCount > 0 ? '!' : (isNxt ? '●' : '○'));
+            return (idx > 0 ? '<span class="gt-step-conn" aria-hidden="true"></span>' : '') +
+              '<button type="button" class="gt-step-pill ' + cls + '" onclick="App.toggleImmunisationStage(\'' + domKey + '\')">' +
+                ico + ' ' + escapeHtml(sg.ageStage) +
+              '</button>';
+          }).join('') +
+        '</div>';
+      }
+
       return '<div id="immunisation-schedule-card" class="card gt-imm-card">' +
         '<div class="card-title"><span>🛡️ Immunisation Schedule</span><span class="badge badge-' + (ov.overdue > 0 ? 'danger' : 'success') + '">' + ov.done + ' / ' + ov.total + ' Protected</span></div>' +
+        stepperHtml +
         '<div class="gt-imm-summary-strip">' +
           '<span class="badge badge-success">✅ ' + ov.done + ' Completed</span>' +
           (ov.overdue > 0 ? '<span class="badge badge-danger">⚠️ ' + ov.overdue + ' Overdue</span>' : '') +
@@ -3863,10 +4524,11 @@
         '</div>' +
         spotlightHtml +
         '<div class="gt-imm-filters" role="group" aria-label="Filter immunisation schedule">' +
-          filterBtn('all', 'All Stages (' + ov.total + ')') +
+          filterBtn('all', 'Active Stages (' + ov.total + ')') +
           (ov.overdue > 0 ? filterBtn('overdue', 'Overdue (' + ov.overdue + ')') : '') +
           filterBtn('upcoming', 'Upcoming (' + ov.upcoming + ')') +
           filterBtn('completed', 'Completed (' + ov.done + ')') +
+          (ov.inactiveCount > 0 ? filterBtn('skipped', 'Skipped / Alt (' + ov.inactiveCount + ')') : '') +
         '</div>' +
         '<div class="gt-imm-stages">' + stagesHtml + '</div>' +
       '</div>';
@@ -4546,6 +5208,22 @@
       setImmunisationFilter: setImmunisationFilter,
       toggleImmunisationStage: toggleImmunisationStage,
       computeFamilyAtmosphereState: computeFamilyAtmosphereState,
+      quickCompleteItem: quickCompleteItem,
+      quickCompleteVisit: quickCompleteVisit,
+      quickCompleteAlert: quickCompleteAlert,
+      openClinicVisitModal: openClinicVisitModal,
+      submitClinicVisitBundle: submitClinicVisitBundle,
+      shareVisitBrief: shareVisitBrief,
+      downloadVisitIcs: downloadVisitIcs,
+      saveMemberPrefsToServer: saveMemberPrefsToServer,
+      askLumiActionItem: askLumiActionItem,
+      askLumiPrediction: askLumiPrediction,
+      clearFocusItemContext: clearFocusItemContext,
+      requestProactiveBriefing: requestProactiveBriefing,
+      setFamilyRole: setFamilyRole,
+      openFamilyRoleModal: openFamilyRoleModal,
+      setLivingActivityTab: setLivingActivityTab,
+      submitLivingActivityEntry: submitLivingActivityEntry,
       toggleTheme: toggleTheme,
       toggleAmbientSky: toggleAmbientSky,
       setGalaxyPreference: setGalaxyPreference,

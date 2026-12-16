@@ -590,6 +590,7 @@ var DataService = (function() {
       tlOverdue: tlOverdue,
       memCount: memCount
     });
+    var proactivePredictions = buildProactivePredictions_(config, timeZone, childPayload, finReality, hidePersonalData);
 
     return {
       screen: screenDef,
@@ -601,6 +602,7 @@ var DataService = (function() {
       journeyConstellation: journeyConstellation,
       livingStory: livingStory,
       proactiveAlerts: proactiveAlerts,
+      proactivePredictions: proactivePredictions,
       companion: companion,
       actionQueue: actionQueue,
       domainInsights: domainInsights,
@@ -629,11 +631,15 @@ var DataService = (function() {
           title: visitTitle,
           category: 'Vaccine',
           dueText: nextVisit.dueDateReadable || (nextVisit.isOverdue ? 'Overdue' : 'Upcoming'),
+          dueDateIso: nextVisit.dueDateRaw || '',
+          ageStage: nextVisit.ageStage || '',
           tone: nextVisit.isOverdue ? 'danger' : 'warning',
           screenKey: 'CARE',
           sourceKey: 'IMMUNISATION_SCHEDULE',
           rowIndex: firstDose.rowIndex || null,
-          formKey: hasForm('RECORD_VACCINE') ? 'RECORD_VACCINE' : ''
+          rowIndices: nextVisit.vaccines.map(function(v) { return v.rowIndex; }).filter(Boolean),
+          formKey: hasForm('RECORD_VACCINE') ? 'RECORD_VACCINE' : '',
+          quickCompleteSupported: true
         });
       }
     }
@@ -650,11 +656,14 @@ var DataService = (function() {
           title: String(nextVisit['Visit / Age Stage'] || 'Growth Checkup') + ' Checkup',
           category: 'Growth',
           dueText: nextVisit['🔒 Target Date'] ? AppUtils.formatReadableDateWithDay_(nextVisit['🔒 Target Date'], timeZone) : 'Scheduled',
+          dueDateIso: nextVisit['🔒 Target Date'] ? String(nextVisit['🔒 Target Date']) : '',
+          ageStage: String(nextVisit['Visit / Age Stage'] || ''),
           tone: 'info',
           screenKey: 'CARE',
           sourceKey: 'GROWTH_CHECKUPS',
           rowIndex: nextVisit._rowIndex || null,
-          formKey: hasForm('LOG_GROWTH_CHECKUP') ? 'LOG_GROWTH_CHECKUP' : ''
+          formKey: hasForm('LOG_GROWTH_CHECKUP') ? 'LOG_GROWTH_CHECKUP' : '',
+          quickCompleteSupported: true
         });
       }
     }
@@ -673,11 +682,13 @@ var DataService = (function() {
           title: String(nextTl['Task / Milestone'] || 'Milestone'),
           category: 'Milestone',
           dueText: nextTl['🔒 Due Date'] ? AppUtils.formatReadableDateWithDay_(nextTl['🔒 Due Date'], timeZone) : 'Upcoming',
+          dueDateIso: nextTl['🔒 Due Date'] ? String(nextTl['🔒 Due Date']) : '',
           tone: tlSt === 'overdue' ? 'danger' : (tlSt === 'due soon' ? 'warning' : 'info'),
           screenKey: 'FUTURE',
           sourceKey: 'MASTER_TIMELINE',
           rowIndex: nextTl._rowIndex || null,
-          formKey: hasForm('COMPLETE_MILESTONE') ? 'COMPLETE_MILESTONE' : ''
+          formKey: hasForm('COMPLETE_MILESTONE') ? 'COMPLETE_MILESTONE' : '',
+          quickCompleteSupported: true
         });
       }
     }
@@ -1042,15 +1053,21 @@ var DataService = (function() {
           severity: severity,
           emoji: item.category === 'Vaccine' ? '💉' : (item.category === 'Growth' ? '📏' : (item.category === 'Document' ? '📄' : '🗓️')),
           title: item.title + ' (' + item.dueText + ')',
+          itemTitle: item.title,
+          category: item.category,
+          dueText: item.dueText,
+          dueDateIso: item.dueDateIso || '',
           detail: item.category === 'Vaccine'
-            ? 'Scheduled immunisation window approaching — check clinic notes or log once done.'
+            ? 'Scheduled immunisation window approaching — check clinic notes or mark done in 1 tap.'
             : (item.category + ' action waiting for clean closure ("Finish What You Start").'),
-          ctaLabel: item.formKey ? 'Resolve Now' : 'View Details',
+          ctaLabel: item.formKey ? 'Edit Details' : 'View Details',
+          quickCompleteSupported: Boolean(item.quickCompleteSupported && item.rowIndex),
           screenKey: item.screenKey,
           sourceKey: item.sourceKey,
           rowIndex: item.rowIndex || null,
+          rowIndices: item.rowIndices || null,
           formKey: item.formKey || '',
-          aiPrompt: 'Help me calmly prepare for "' + item.title + '" (' + item.dueText + ') with practical next steps.'
+          aiPrompt: 'What are the best practical steps, timing tips, and checklist for "' + item.title + '" (' + item.dueText + ')?'
         });
       }
     });
@@ -1740,8 +1757,20 @@ var DataService = (function() {
     if (!r) return false;
     var doneVal = r.Done;
     if (doneVal === true || doneVal === 1 || String(doneVal).trim().toLowerCase() === 'true' || String(doneVal).trim() === '1') return true;
+    if (r['Given Date'] !== undefined && r['Given Date'] !== null && String(r['Given Date']).trim() !== '') return true;
     var st = String(r['🔒 Status'] || r.Status || '').trim().toLowerCase();
     return st === 'completed' || st === 'done';
+  }
+
+  function isImmunisationInactive_(r) {
+    if (!r || isImmunisationDone_(r)) return false;
+    var st = String(r['🔒 Status'] || r.Status || '').trim().toLowerCase();
+    if (st === 'superseded' || st === 'not in mode' || st === 'conditional' || st === 'skipped / n/a' || st === 'skipped' || st === 'n/a' || st === 'optional') {
+      return true;
+    }
+    var opted = String(r['Opted Channel'] || '').trim().toLowerCase();
+    if (opted === 'skipped / n/a' || opted === 'skipped') return true;
+    return false;
   }
 
   function parseImmunisationSortKey_(r, idx) {
@@ -1761,11 +1790,12 @@ var DataService = (function() {
     var list = Array.isArray(rows) ? rows : [];
     var items = list.map(function(r, idx) {
       var done = isImmunisationDone_(r);
+      var inactive = isImmunisationInactive_(r);
       var rawStatus = String(r['🔒 Status'] || r.Status || '').trim();
       var stLower = rawStatus.toLowerCase();
       var status = done ? 'Completed' : (rawStatus || 'Upcoming');
-      var isOverdue = !done && stLower === 'overdue';
-      var isDueSoon = !done && (stLower === 'due soon' || stLower === 'due');
+      var isOverdue = !done && !inactive && stLower === 'overdue';
+      var isDueSoon = !done && !inactive && (stLower === 'due soon' || stLower === 'due');
       var dueRaw = r['🔒 Due Date'] || r['Due Date'] || '';
       var givenRaw = r['Given Date'] || '';
       var ageStage = hidePersonalData ? '••••••' : String(r['Age Stage'] || r['Stage'] || '').trim();
@@ -1777,10 +1807,12 @@ var DataService = (function() {
         dueDateReadable: dueRaw ? AppUtils.formatReadableDateWithDay_(dueRaw, timeZone) : '',
         givenDateReadable: givenRaw ? AppUtils.formatReadableDateWithDay_(givenRaw, timeZone) : '',
         done: done,
+        inactive: inactive,
         status: status,
         isOverdue: isOverdue,
         isDueSoon: isDueSoon,
         route: String(r['Type / Route'] || r['Route'] || '').trim(),
+        channel: String(r['Opted Channel'] || r['Hybrid Plan'] || '').trim(),
         notes: String(r['Notes / Reminders'] || r['Notes'] || '').trim(),
         brand: String(r['Brand Name'] || '').trim(),
         manufacturer: String(r['Manufacturer'] || '').trim(),
@@ -1797,8 +1829,10 @@ var DataService = (function() {
       return a.order - b.order;
     });
 
-    var doneItems = items.filter(function(x) { return x.done; });
-    var pendingItems = items.filter(function(x) { return !x.done; });
+    var activeItems = items.filter(function(x) { return !x.inactive; });
+    var inactiveItems = items.filter(function(x) { return x.inactive; });
+    var doneItems = activeItems.filter(function(x) { return x.done; });
+    var pendingItems = activeItems.filter(function(x) { return !x.done; });
     var overdueCount = pendingItems.filter(function(x) { return x.isOverdue; }).length;
     var upcomingCount = pendingItems.length - overdueCount;
 
@@ -1839,11 +1873,13 @@ var DataService = (function() {
     }
 
     return {
-      total: items.length,
+      total: activeItems.length,
+      allRowsTotal: items.length,
+      inactiveCount: inactiveItems.length,
       done: doneItems.length,
       overdue: overdueCount,
       upcoming: upcomingCount,
-      pct: items.length > 0 ? Math.round((doneItems.length / items.length) * 100) : 0,
+      pct: activeItems.length > 0 ? Math.round((doneItems.length / activeItems.length) * 100) : 0,
       nextVisit: nextVisit,
       nextUpcomingVisit: nextUpcomingVisit,
       overdueVisitCount: overdueVisits.length,
@@ -1970,15 +2006,15 @@ var DataService = (function() {
 
     if (domCfg.domainKey === 'HEALTH') {
       var immRows = loadRows('IMMUNISATION_SCHEDULE');
-      var doneImm = immRows.filter(function(r) { return r.Done === true || String(r['🔒 Status'] || '').toLowerCase() === 'completed'; }).length;
-      var nextImm = immRows.filter(function(r) { return r.Done !== true && String(r['🔒 Status'] || '').toLowerCase() !== 'completed'; })[0];
+      var immSum = summarizeImmunisationRows_(immRows, timeZone, AppUtils.parseBoolean_(config.settings && config.settings.HIDE_PERSONAL_DATA, false));
+      var nv = immSum.nextVisit;
       var grRows = loadRows('GROWTH_CHECKUPS');
       var measured = grRows.filter(function(r) { return r['Actual Weight (kg)']; });
       var latestGr = measured[measured.length - 1];
-      facts.push(doneImm + '/' + immRows.length + ' vaccines done' + (nextImm ? '; next: ' + nextImm['Vaccine Name'] + ' (' + AppUtils.formatReadableDateWithDay_(nextImm['🔒 Due Date'], timeZone) + ')' : ''));
+      facts.push(immSum.done + '/' + immSum.total + ' active vaccines done' + (nv ? '; next: ' + immSum.nextSummaryTitle + (nv.dueDateReadable ? ' (' + nv.dueDateReadable + ')' : '') : ''));
       if (latestGr) {
         facts.push('Latest weight (' + latestGr['Visit / Age Stage'] + '): ' + latestGr['Actual Weight (kg)'] + ' kg');
-        suggestion = 'Keep next checkup (' + (nextImm ? nextImm['Age Stage'] : 'upcoming') + ') measurements ready to log Weight, Length & Head Circ.';
+        suggestion = 'Keep next checkup (' + (nv ? nv.ageStage : 'upcoming') + ') measurements ready to log Weight, Length & Head Circ.';
       }
     } else if (domCfg.domainKey === 'IDENTITY_LEGAL') {
       var tlRows = loadRows('MASTER_TIMELINE');
@@ -2302,6 +2338,18 @@ var DataService = (function() {
         );
         delete cleanValues[sourceDef.primaryHeader];
       }
+      // If a derived field (such as formula-driven Done in Immunisation Schedule) is paired
+      // with its source input (e.g., Given Date), drop the formula column instead of failing.
+      var existingRow = (SpreadsheetRepository.fetchSheetRows_(sourceDef.sheetName, sourceDef.headerRow || 1, sourceDef.firstDataRow || 2).rows || [])
+        .filter(function(r) { return Number(r._rowIndex) === Number(rIdx); })[0];
+      if (existingRow && Array.isArray(existingRow._formulaColumns) && existingRow._formulaColumns.length > 0) {
+        var nonFormulaKeys = Object.keys(cleanValues).filter(function(k) {
+          return existingRow._formulaColumns.indexOf(k) === -1;
+        });
+        if (nonFormulaKeys.length > 0) {
+          existingRow._formulaColumns.forEach(function(fc) { delete cleanValues[fc]; });
+        }
+      }
       return SpreadsheetRepository.updateRecord_(
         sourceDef.sheetName,
         sourceDef.headerRow || 1,
@@ -2372,7 +2420,8 @@ var DataService = (function() {
         'APP_NAME', 'APP_SUBTITLE', 'DEFAULT_THEME', 'AMBIENT_SKY_ENABLED',
         'HIDE_PERSONAL_DATA', 'COMPANION_ENABLED', 'AI_ENABLED',
         'LITTLE_WINS_ENABLED', 'LITTLE_WINS_TITLE', 'DAILY_QUOTE_ENDPOINT',
-        'CACHE_TTL_SECONDS', 'WELCOME_MESSAGES', 'AI_EXTERNAL_PROCESSING_CONSENT'
+        'CACHE_TTL_SECONDS', 'WELCOME_MESSAGES', 'AI_EXTERNAL_PROCESSING_CONSENT',
+        'AI_INCLUDE_WORKBOOK_CONTEXT'
       ];
       var filtered = {};
       allowedSettingKeys.forEach(function(k) {
@@ -2427,6 +2476,435 @@ var DataService = (function() {
     return result;
   }
 
+  /**
+   * Builds deterministic, cross-sheet predictions & best-date recommendations
+   * linking Immunisation Schedule, Growth Checkups, Master Timeline, Documents & Financial Planning.
+   */
+  function buildProactivePredictions_(config, timeZone, childPayload, reality, hidePersonalData) {
+    if (hidePersonalData) return [];
+    var tz = timeZone || 'Asia/Kolkata';
+    var predictions = [];
+    var loadAll = function(sKey) {
+      var src = findSource_(config, sKey);
+      if (!src) return [];
+      return SpreadsheetRepository.fetchSheetRows_(src.sheetName, src.headerRow, src.firstDataRow).rows || [];
+    };
+
+    var immSummary = summarizeImmunisationRows_(loadAll('IMMUNISATION_SCHEDULE'), tz, false);
+    var grRows = loadAll('GROWTH_CHECKUPS');
+    var nextGrowth = grRows.filter(function(r) { return !r['Visit Date'] && !r['Actual Weight (kg)']; })[0];
+    var nv = immSummary.nextVisit;
+
+    if (nv && nv.vaccines && nv.vaccines.length > 0) {
+      var vaccineNames = nv.vaccines.map(function(v) { return v.vaccineName; }).join(', ');
+      var channelHint = nv.vaccines[0].channel ? (' (' + nv.vaccines[0].channel + ')') : '';
+      var matchedGrowth = nextGrowth && (
+        (nextGrowth['🔒 Target Date'] && nv.dueDateRaw && String(nextGrowth['🔒 Target Date']).slice(0, 10) === String(nv.dueDateRaw).slice(0, 10)) ||
+        (nextGrowth['Visit / Age Stage'] && nv.ageStage && String(nextGrowth['Visit / Age Stage']).toLowerCase() === String(nv.ageStage).toLowerCase())
+      );
+      if (matchedGrowth) {
+        predictions.push({
+          id: 'pred_bundle_visit',
+          tone: nv.isOverdue ? 'danger' : 'gold',
+          emoji: '📅',
+          tag: 'Best Date · Combined Visit',
+          title: (nv.isOverdue ? 'Catch-Up Clinic Visit: ' : 'Combine ' + nv.ageStage + ' Visit on ') + (nv.dueDateReadable || 'Next Scheduled Date'),
+          detail: 'Bundle ' + nv.vaccines.length + ' vaccine(s) (' + vaccineNames + ')' + channelHint + ' with the ' + nextGrowth['Visit / Age Stage'] + ' weight & length checkup in one trip.',
+          bestDate: nv.dueDateReadable || '',
+          screenKey: 'CARE',
+          sourceKey: 'IMMUNISATION_SCHEDULE',
+          rowIndex: nv.vaccines[0].rowIndex || null,
+          rowIndices: nv.vaccines.map(function(v) { return v.rowIndex; }).filter(Boolean),
+          stageLabel: nv.ageStage || '',
+          vaccinesList: vaccineNames,
+          growthRowIndex: nextGrowth._rowIndex || null
+        });
+      } else {
+        predictions.push({
+          id: 'pred_next_vaccine',
+          tone: nv.isOverdue ? 'danger' : 'sage',
+          emoji: '💉',
+          tag: nv.isOverdue ? 'Catch-Up Window' : 'Optimal Vaccine Date',
+          title: (nv.ageStage || 'Next Visit') + ' · ' + (nv.dueDateReadable || nv.status),
+          detail: 'Scheduled doses' + channelHint + ': ' + vaccineNames + '.',
+          bestDate: nv.dueDateReadable || '',
+          screenKey: 'CARE',
+          sourceKey: 'IMMUNISATION_SCHEDULE',
+          rowIndex: nv.vaccines[0].rowIndex || null,
+          rowIndices: nv.vaccines.map(function(v) { return v.rowIndex; }).filter(Boolean),
+          stageLabel: nv.ageStage || '',
+          vaccinesList: vaccineNames,
+          growthRowIndex: null
+        });
+      }
+    }
+
+    var tlRows = loadAll('MASTER_TIMELINE');
+    var openTl = tlRows.filter(function(r) {
+      var st = String(r['🔒 Status'] || r.Status || '').toLowerCase();
+      return st === 'overdue' || st === 'due soon';
+    });
+    var ssyOpen = openTl.filter(function(r) { return String(r['Task / Milestone'] || '').toLowerCase().indexOf('sukanya') !== -1; })[0];
+    if (ssyOpen || (reality && String(reality.actualStartDate || '').toLowerCase().indexOf('not started') !== -1)) {
+      predictions.push({
+        id: 'pred_fin_best_date',
+        tone: ssyOpen ? 'warning' : 'gold',
+        emoji: '🪙',
+        tag: 'Best Financial Window',
+        title: ssyOpen ? 'Open SSY this month & deposit before the 5th' : 'Start SIP & deposit SSY before the 5th of the month',
+        detail: 'Deposits made on or before the 5th earn full-month SSY interest (8.2%). Starting at ' + formatCurrency_(reality ? reality.comfortablePush : 5000, config.settings) + '/mo keeps Age-18 readiness strong.',
+        bestDate: 'Before 5th of month',
+        screenKey: 'FUTURE',
+        sourceKey: ssyOpen ? 'MASTER_TIMELINE' : 'FINANCIAL_ACCOUNTS',
+        rowIndex: ssyOpen ? (ssyOpen._rowIndex || null) : null
+      });
+    }
+
+    var docRows = loadAll('DOCUMENTS_IDENTITY');
+    var birthDocOk = docRows.some(function(r) {
+      return String(r['Document Name'] || '').toLowerCase().indexOf('birth') !== -1 && String(r.Status || '').toLowerCase() === 'verified';
+    });
+    var pendingAadhaar = docRows.filter(function(r) {
+      return String(r['Document Name'] || '').toLowerCase().indexOf('aadhaar') !== -1 && String(r.Status || '').toLowerCase() === 'pending';
+    })[0];
+    if (birthDocOk && pendingAadhaar) {
+      var aadhaarTl = openTl.filter(function(r) { return String(r['Task / Milestone'] || '').toLowerCase().indexOf('aadhaar') !== -1; })[0];
+      predictions.push({
+        id: 'pred_doc_chain',
+        tone: 'info',
+        emoji: '📄',
+        tag: 'Ready Next · Sequence',
+        title: 'Birth Certificate ready → Apply for Baal Aadhaar',
+        detail: 'No biometrics needed under age 5. ' + (aadhaarTl && aadhaarTl['🔒 Due Date'] ? ('Target window: ' + AppUtils.formatReadableDateWithDay_(aadhaarTl['🔒 Due Date'], tz) + '.') : 'Link to parent Aadhaar when ready.'),
+        bestDate: aadhaarTl && aadhaarTl['🔒 Due Date'] ? AppUtils.formatReadableDateWithDay_(aadhaarTl['🔒 Due Date'], tz) : '',
+        screenKey: 'FUTURE',
+        sourceKey: 'DOCUMENTS_IDENTITY',
+        rowIndex: pendingAadhaar._rowIndex || null
+      });
+    }
+
+    return predictions.slice(0, 4);
+  }
+
+  /**
+   * Single-tap completion for supported sheets. Inspects _formulaColumns on the target row
+   * so derived formula cells (like formula-driven Done) are preserved automatically.
+   */
+  function quickCompleteRecord_(sourceKey, rowIndex, config) {
+    var key = String(sourceKey || '').toUpperCase();
+    var rIdx = Number(rowIndex);
+    if (!key || !Number.isInteger(rIdx) || rIdx < 2) {
+      throw new Error('Invalid record reference for quick completion.');
+    }
+    var sourceDef = findSource_(config, key);
+    if (!sourceDef) {
+      throw new Error('Source "' + key + '" is not configured in APP CONFIG.');
+    }
+    if (sourceDef.writeMode === 'READ_ONLY') {
+      throw new Error('Source "' + sourceDef.sheetName + '" is read-only.');
+    }
+
+    var timeZone = (config && config.settings && config.settings.TIME_ZONE) || 'Asia/Kolkata';
+    var todayIso = AppUtils.formatIsoDate_(new Date(), timeZone);
+    var fetched = SpreadsheetRepository.fetchSheetRows_(sourceDef.sheetName, sourceDef.headerRow || 1, sourceDef.firstDataRow || 2);
+    var targetRow = (fetched.rows || []).filter(function(r) { return Number(r._rowIndex) === rIdx; })[0];
+    if (!targetRow) {
+      throw new Error('Record #' + rIdx + ' not found. Please refresh.');
+    }
+    var formulas = Array.isArray(targetRow._formulaColumns) ? targetRow._formulaColumns : [];
+    var fieldConfigs = config.fieldsBySource[key] || {};
+    var editableHeaders = Object.keys(fieldConfigs).filter(function(h) { return fieldConfigs[h] && fieldConfigs[h].editable; });
+    if (editableHeaders.length === 0) {
+      editableHeaders = fetched.headers.filter(function(h) { return formulas.indexOf(h) === -1; });
+    }
+
+    var updates = {};
+    if (key === 'IMMUNISATION_SCHEDULE') {
+      if (fetched.headers.indexOf('Given Date') !== -1 && formulas.indexOf('Given Date') === -1) {
+        updates['Given Date'] = todayIso;
+        if (editableHeaders.indexOf('Given Date') === -1) editableHeaders.push('Given Date');
+      }
+      if (fetched.headers.indexOf('Done') !== -1 && formulas.indexOf('Done') === -1) {
+        updates['Done'] = true;
+        if (editableHeaders.indexOf('Done') === -1) editableHeaders.push('Done');
+      }
+    } else if (key === 'MASTER_TIMELINE') {
+      if (fetched.headers.indexOf('Completed Date') !== -1 && formulas.indexOf('Completed Date') === -1) {
+        updates['Completed Date'] = todayIso;
+        if (editableHeaders.indexOf('Completed Date') === -1) editableHeaders.push('Completed Date');
+      }
+    } else if (key === 'GROWTH_CHECKUPS') {
+      if (fetched.headers.indexOf('Visit Date') !== -1 && formulas.indexOf('Visit Date') === -1) {
+        updates['Visit Date'] = todayIso;
+        if (editableHeaders.indexOf('Visit Date') === -1) editableHeaders.push('Visit Date');
+      }
+    } else if (key === 'DOCUMENTS_IDENTITY') {
+      if (fetched.headers.indexOf('Status') !== -1 && formulas.indexOf('Status') === -1) {
+        updates['Status'] = 'Verified';
+        if (editableHeaders.indexOf('Status') === -1) editableHeaders.push('Status');
+      }
+    } else if (key === 'MINDFUL_LIVING') {
+      if (fetched.headers.indexOf('Last Practised') !== -1 && formulas.indexOf('Last Practised') === -1) {
+        updates['Last Practised'] = todayIso;
+        if (editableHeaders.indexOf('Last Practised') === -1) editableHeaders.push('Last Practised');
+      }
+    }
+
+    if (Object.keys(updates).length === 0) {
+      throw new Error('No editable completion field found for "' + sourceDef.sheetName + '". Use Edit Details instead.');
+    }
+
+    var previousValues = {};
+    Object.keys(updates).forEach(function(colName) {
+      var prev = targetRow[colName];
+      previousValues[colName] = (prev === undefined || prev === null) ? '' : prev;
+    });
+
+    var res = SpreadsheetRepository.updateRecord_(
+      sourceDef.sheetName,
+      sourceDef.headerRow || 1,
+      sourceDef.firstDataRow || 2,
+      rIdx,
+      updates,
+      editableHeaders
+    );
+    res.previousValues = previousValues;
+    res.sourceKey = key;
+    return res;
+  }
+
+  function quickCompleteVisit_(sourceKey, rowIndices, config) {
+    var list = Array.isArray(rowIndices) ? rowIndices.slice(0, 10) : [];
+    if (list.length === 0) throw new Error('No visit rows supplied.');
+    var results = [];
+    for (var i = 0; i < list.length; i++) {
+      results.push(quickCompleteRecord_(sourceKey, list[i], config));
+    }
+    return { completedCount: results.length, updates: results };
+  }
+
+  /**
+   * Reverts a recent 1-tap completion using the exact prior non-formula field snapshot.
+   */
+  function undoQuickCompleteBatch_(items, config) {
+    var list = Array.isArray(items) ? items.slice(0, 12) : [];
+    if (list.length === 0) throw new Error('Nothing to undo.');
+    var restored = [];
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i] || {};
+      var key = String(item.sourceKey || '').toUpperCase();
+      var rIdx = Number(item.rowIndex);
+      var prev = item.previousValues;
+      if (!key || !Number.isInteger(rIdx) || rIdx < 2 || !prev || typeof prev !== 'object') {
+        throw new Error('Invalid undo payload.');
+      }
+      var sourceDef = findSource_(config, key);
+      if (!sourceDef || sourceDef.writeMode === 'READ_ONLY') {
+        throw new Error('Source "' + key + '" cannot be modified.');
+      }
+      var fetched = SpreadsheetRepository.fetchSheetRows_(sourceDef.sheetName, sourceDef.headerRow || 1, sourceDef.firstDataRow || 2);
+      var targetRow = (fetched.rows || []).filter(function(r) { return Number(r._rowIndex) === rIdx; })[0];
+      if (!targetRow) throw new Error('Record #' + rIdx + ' no longer exists.');
+      var formulas = Array.isArray(targetRow._formulaColumns) ? targetRow._formulaColumns : [];
+      var fieldConfigs = config.fieldsBySource[key] || {};
+      var editableHeaders = Object.keys(fieldConfigs).filter(function(h) { return fieldConfigs[h] && fieldConfigs[h].editable; });
+      if (editableHeaders.length === 0) editableHeaders = fetched.headers.filter(function(h) { return formulas.indexOf(h) === -1; });
+
+      var restoreUpdates = {};
+      Object.keys(prev).forEach(function(col) {
+        if (formulas.indexOf(col) !== -1 || fetched.headers.indexOf(col) === -1) return;
+        if (editableHeaders.indexOf(col) === -1) editableHeaders.push(col);
+        restoreUpdates[col] = prev[col] === null || prev[col] === undefined ? '' : prev[col];
+      });
+      if (Object.keys(restoreUpdates).length > 0) {
+        restored.push(SpreadsheetRepository.updateRecord_(
+          sourceDef.sheetName,
+          sourceDef.headerRow || 1,
+          sourceDef.firstDataRow || 2,
+          rIdx,
+          restoreUpdates,
+          editableHeaders
+        ));
+      }
+    }
+    return { restoredCount: restored.length, restored: restored };
+  }
+
+  /**
+   * Commits a combined Pediatric Clinic Visit (selected vaccines + optional Growth checkup metrics)
+   * in one user action while preserving all formula cells.
+   */
+  function saveClinicVisitBundle_(bundle, config) {
+    if (!bundle || typeof bundle !== 'object') throw new Error('Invalid clinic visit bundle.');
+    var timeZone = (config && config.settings && config.settings.TIME_ZONE) || 'Asia/Kolkata';
+    var rawDate = String(bundle.visitDate || '').trim();
+    var visitDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : AppUtils.formatIsoDate_(new Date(), timeZone);
+    var doctorPlace = bundle.doctorPlace ? String(bundle.doctorPlace).trim().slice(0, 140) : '';
+    var notes = bundle.notes ? String(bundle.notes).trim().slice(0, 500) : '';
+    var vaccineRows = Array.isArray(bundle.vaccineRowIndices) ? bundle.vaccineRowIndices.slice(0, 10) : [];
+
+    var completedVaccines = 0;
+    var rollbackItems = [];
+    var immDef = findSource_(config, 'IMMUNISATION_SCHEDULE');
+    if (immDef && immDef.writeMode !== 'READ_ONLY' && vaccineRows.length > 0) {
+      var immFetched = SpreadsheetRepository.fetchSheetRows_(immDef.sheetName, immDef.headerRow || 1, immDef.firstDataRow || 2);
+      var immFields = config.fieldsBySource.IMMUNISATION_SCHEDULE || {};
+      var immEditable = Object.keys(immFields).filter(function(h) { return immFields[h] && immFields[h].editable; });
+      if (immEditable.length === 0) immEditable = immFetched.headers.slice();
+
+      for (var i = 0; i < vaccineRows.length; i++) {
+        var rIdx = Number(vaccineRows[i]);
+        if (!Number.isInteger(rIdx) || rIdx < 2) continue;
+        var row = (immFetched.rows || []).filter(function(r) { return Number(r._rowIndex) === rIdx; })[0];
+        if (!row) continue;
+        var formulas = Array.isArray(row._formulaColumns) ? row._formulaColumns : [];
+        var updates = {};
+        if (immFetched.headers.indexOf('Given Date') !== -1 && formulas.indexOf('Given Date') === -1) {
+          updates['Given Date'] = visitDate;
+          if (immEditable.indexOf('Given Date') === -1) immEditable.push('Given Date');
+        }
+        if (immFetched.headers.indexOf('Done') !== -1 && formulas.indexOf('Done') === -1) {
+          updates['Done'] = true;
+          if (immEditable.indexOf('Done') === -1) immEditable.push('Done');
+        }
+        if (doctorPlace) {
+          var placeCol = immFetched.headers.filter(function(h) { return /place|doctor|clinic|hospital/i.test(h) && formulas.indexOf(h) === -1; })[0];
+          if (placeCol) {
+            updates[placeCol] = doctorPlace;
+            if (immEditable.indexOf(placeCol) === -1) immEditable.push(placeCol);
+          }
+        }
+        if (notes && immFetched.headers.indexOf('Notes') !== -1 && formulas.indexOf('Notes') === -1) {
+          updates['Notes'] = notes;
+          if (immEditable.indexOf('Notes') === -1) immEditable.push('Notes');
+        }
+        if (Object.keys(updates).length > 0) {
+          var prev = {};
+          Object.keys(updates).forEach(function(k) { prev[k] = row[k] === undefined || row[k] === null ? '' : row[k]; });
+          SpreadsheetRepository.updateRecord_(immDef.sheetName, immDef.headerRow || 1, immDef.firstDataRow || 2, rIdx, updates, immEditable);
+          rollbackItems.push({ sourceKey: 'IMMUNISATION_SCHEDULE', rowIndex: rIdx, previousValues: prev });
+          completedVaccines++;
+        }
+      }
+    }
+
+    var growthUpdated = false;
+    var gIdx = Number(bundle.growthRowIndex);
+    var gDef = findSource_(config, 'GROWTH_CHECKUPS');
+    if (gDef && gDef.writeMode !== 'READ_ONLY' && Number.isInteger(gIdx) && gIdx >= 2) {
+      var gFetched = SpreadsheetRepository.fetchSheetRows_(gDef.sheetName, gDef.headerRow || 1, gDef.firstDataRow || 2);
+      var gRow = (gFetched.rows || []).filter(function(r) { return Number(r._rowIndex) === gIdx; })[0];
+      if (gRow) {
+        var gFormulas = Array.isArray(gRow._formulaColumns) ? gRow._formulaColumns : [];
+        var gFields = config.fieldsBySource.GROWTH_CHECKUPS || {};
+        var gEditable = Object.keys(gFields).filter(function(h) { return gFields[h] && gFields[h].editable; });
+        if (gEditable.length === 0) gEditable = gFetched.headers.filter(function(h) { return gFormulas.indexOf(h) === -1; });
+        var gUpdates = {};
+        if (gFetched.headers.indexOf('Visit Date') !== -1 && gFormulas.indexOf('Visit Date') === -1) {
+          gUpdates['Visit Date'] = visitDate;
+          if (gEditable.indexOf('Visit Date') === -1) gEditable.push('Visit Date');
+        }
+        var wNum = parseFloat(String(bundle.weightKg || '').trim());
+        if (isFinite(wNum) && wNum > 0.3 && wNum < 60) {
+          var wCol = gFetched.headers.filter(function(h) { return /weight/i.test(h) && gFormulas.indexOf(h) === -1; })[0];
+          if (wCol) { gUpdates[wCol] = wNum; if (gEditable.indexOf(wCol) === -1) gEditable.push(wCol); }
+        }
+        var hNum = parseFloat(String(bundle.heightCm || '').trim());
+        if (isFinite(hNum) && hNum > 20 && hNum < 200) {
+          var hCol = gFetched.headers.filter(function(h) { return /length|height/i.test(h) && gFormulas.indexOf(h) === -1; })[0];
+          if (hCol) { gUpdates[hCol] = hNum; if (gEditable.indexOf(hCol) === -1) gEditable.push(hCol); }
+        }
+        if (notes) {
+          var nCol = gFetched.headers.filter(function(h) { return /note|remark|observation/i.test(h) && gFormulas.indexOf(h) === -1; })[0];
+          if (nCol) { gUpdates[nCol] = notes; if (gEditable.indexOf(nCol) === -1) gEditable.push(nCol); }
+        }
+        if (Object.keys(gUpdates).length > 0) {
+          var gPrev = {};
+          Object.keys(gUpdates).forEach(function(k) { gPrev[k] = gRow[k] === undefined || gRow[k] === null ? '' : gRow[k]; });
+          SpreadsheetRepository.updateRecord_(gDef.sheetName, gDef.headerRow || 1, gDef.firstDataRow || 2, gIdx, gUpdates, gEditable);
+          rollbackItems.push({ sourceKey: 'GROWTH_CHECKUPS', rowIndex: gIdx, previousValues: gPrev });
+          growthUpdated = true;
+        }
+      }
+    }
+
+    if (completedVaccines === 0 && !growthUpdated) {
+      throw new Error('No editable vaccine or growth cells matched for this visit.');
+    }
+    return { visitDate: visitDate, completedVaccines: completedVaccines, growthUpdated: growthUpdated, rollbackItems: rollbackItems };
+  }
+
+  /**
+   * Syncs personal view/role preferences per Google user (no PII or sheet mutations).
+   */
+  function getUserMemberPreferences_() {
+    try {
+      if (typeof PropertiesService === 'undefined' || !PropertiesService.getUserProperties) return null;
+      var raw = PropertiesService.getUserProperties().getProperty('GT_MEMBER_PREFS_V1');
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveUserMemberPreferences_(prefs) {
+    if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) throw new Error('Invalid member preferences.');
+    var clean = {
+      familyRole: String(prefs.familyRole || 'parent').replace(/[^a-z_]/g, '').slice(0, 24) || 'parent',
+      familyMemberName: String(prefs.familyMemberName || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40),
+      palette: String(prefs.palette || 'starlight').replace(/[^a-z]/g, '').slice(0, 20) || 'starlight',
+      universeMode: String(prefs.universeMode || 'rhythm').replace(/[^a-z]/g, '').slice(0, 16) || 'rhythm',
+      background: String(prefs.background || 'galaxy').replace(/[^a-z]/g, '').slice(0, 20) || 'galaxy',
+      theme: prefs.theme === 'light' ? 'light' : 'dark'
+    };
+    if (typeof PropertiesService !== 'undefined' && PropertiesService.getUserProperties) {
+      PropertiesService.getUserProperties().setProperty('GT_MEMBER_PREFS_V1', JSON.stringify(clean));
+    }
+    return clean;
+  }
+
+  /**
+   * Builds a compact, de-identified operational summary of the linked workbook tabs
+   * and APP CONFIG dynamic prompts for optional Stage 2 Gemini guidance when consented.
+   */
+  function buildWorkbookOperationalContext_(config) {
+    var hidePersonalData = AppUtils.parseBoolean_(config && config.settings && config.settings.HIDE_PERSONAL_DATA, false);
+    if (hidePersonalData) return null;
+    var timeZone = (config && config.settings && config.settings.TIME_ZONE) || 'Asia/Kolkata';
+    var child = buildChildPayload_(config, false);
+    var reality = buildFinancialReality_(config, []);
+    var predictions = buildProactivePredictions_(config, timeZone, child, reality, false);
+    var immSrc = findSource_(config, 'IMMUNISATION_SCHEDULE');
+    var immSummary = immSrc
+      ? summarizeImmunisationRows_(SpreadsheetRepository.fetchSheetRows_(immSrc.sheetName, immSrc.headerRow, immSrc.firstDataRow).rows, timeZone, false)
+      : null;
+    var domainPrompts = (config && config.domainInsights ? config.domainInsights : [])
+      .filter(function(d) { return d.enabled !== false; })
+      .map(function(d) {
+        return d.label + ' [' + (d.sourceKeys || []).join(',') + ']: ' + (d.dynamicPrompt || d.parentPriority || '');
+      });
+
+    return {
+      schemaMap: 'Central DOB anchors Immunisation Schedule (Offset Days), Growth Checkups (Target Age Days), Master Timeline (Target Age Months), Documents (Expiry/Renewal), Financial Planning (Years to 18/21). Education, Skills, Life Skills, Digital/AI, Mindful Living, Memories, Capabilities and Companion Log capture daily life without pressure.',
+      ageStage: child.ageFormatted || 'Active stage',
+      totalMonths: child.totalMonths,
+      immunisation: immSummary ? {
+        done: immSummary.done,
+        total: immSummary.total,
+        overdue: immSummary.overdue,
+        nextVisitStage: immSummary.nextVisit ? immSummary.nextVisit.ageStage : '',
+        nextVisitDate: immSummary.nextVisit ? immSummary.nextVisit.dueDateReadable : '',
+        nextVaccines: immSummary.nextVisit ? immSummary.nextVisit.vaccines.map(function(v) { return v.vaccineName; }) : []
+      } : null,
+      predictions: predictions.map(function(p) {
+        return { tag: p.tag, title: p.title, detail: p.detail, bestDate: p.bestDate };
+      }),
+      domainPrompts: domainPrompts
+    };
+  }
+
   return {
     PERSONAL_RULES: PERSONAL_RULES,
     DAILY_REFLECTION_PROMPTS: DAILY_REFLECTION_PROMPTS,
@@ -2442,6 +2920,14 @@ var DataService = (function() {
     buildSettingsPayload_: buildSettingsPayload_,
     saveDynamicSettings_: saveDynamicSettings_,
     saveQuickEntry_: saveQuickEntry_,
+    quickCompleteRecord_: quickCompleteRecord_,
+    quickCompleteVisit_: quickCompleteVisit_,
+    undoQuickCompleteBatch_: undoQuickCompleteBatch_,
+    saveClinicVisitBundle_: saveClinicVisitBundle_,
+    getUserMemberPreferences_: getUserMemberPreferences_,
+    saveUserMemberPreferences_: saveUserMemberPreferences_,
+    buildProactivePredictions_: buildProactivePredictions_,
+    buildWorkbookOperationalContext_: buildWorkbookOperationalContext_,
     summarizeImmunisationRows_: summarizeImmunisationRows_
   };
 

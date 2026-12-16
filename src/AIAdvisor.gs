@@ -132,28 +132,65 @@ var AIAdvisor = (function() {
     }
   }
 
-  function askStoryAdvisor_(question, history, config, screenContext) {
+  function askStoryAdvisor_(question, history, config, screenContext, itemContext) {
     var cleanQuestion = String(question || '').trim().slice(0, 600);
     if (!cleanQuestion) {
       throw new Error('Please enter a question or reflection to explore.');
     }
 
-    function fallback(){return buildStage1FallbackStory_(DataService.buildAdvisorSnapshot_(config,screenContext),cleanQuestion);}
+    var focusHint = (itemContext && typeof itemContext === 'object' && itemContext.title)
+      ? String(itemContext.title).trim().slice(0, 140)
+      : '';
+
+    function fallback() {
+      var snap = buildStage1FallbackStory_(DataService.buildAdvisorSnapshot_(config, screenContext), cleanQuestion);
+      if (focusHint) {
+        snap.headline = 'Local Guide · ' + focusHint;
+        var itemLow = focusHint.toLowerCase();
+        if (itemLow.indexOf('ssy') !== -1 || itemLow.indexOf('sukanya') !== -1) {
+          snap.story = 'For ' + focusHint + ': keep Birth Certificate + parent Aadhaar + PAN ready, open at a post office or bank this month, and set monthly deposits before the 5th so full-month 8.2% interest counts.';
+        } else if (itemLow.indexOf('vaccine') !== -1 || itemLow.indexOf('pentavalent') !== -1 || itemLow.indexOf('checkup') !== -1 || itemLow.indexOf('weeks') !== -1 || itemLow.indexOf('months') !== -1) {
+          snap.story = 'For ' + focusHint + ': carry the vaccination booklet/MCP card, note feeding or weight questions ahead of time, and mark the visit done in 1 tap right after.';
+        } else if (itemLow.indexOf('aadhaar') !== -1 || itemLow.indexOf('passport') !== -1) {
+          snap.story = 'For ' + focusHint + ': keep the verified Birth Certificate and parent ID handy, and store only the Drive reference link after verification.';
+        }
+      }
+      return snap;
+    }
+
     var gemCfg = getGeminiConfig_(config && config.settings);
     if (!gemCfg.configured) {
       return fallback();
     }
 
-    // The user explicitly submits this question. Never append sheet records or chat history.
-    var prompt='Give general family guidance, not a record summary. Parent question: '+cleanQuestion;
+    var includeWorkbook = AppUtils.parseBoolean_(config && config.settings && config.settings.AI_INCLUDE_WORKBOOK_CONTEXT, false);
+    var opCtx = (includeWorkbook && typeof DataService.buildWorkbookOperationalContext_ === 'function')
+      ? DataService.buildWorkbookOperationalContext_(config)
+      : null;
+
+    var promptParts = ['Give practical, calm family guidance.'];
+    if (opCtx) {
+      promptParts.push('Workbook structure: ' + opCtx.schemaMap);
+      promptParts.push('Current age stage: ' + opCtx.ageStage + '.');
+      if (opCtx.immunisation && opCtx.immunisation.nextVisitStage) {
+        promptParts.push('Next vaccine visit: ' + opCtx.immunisation.nextVisitStage + ' (' + opCtx.immunisation.nextVisitDate + ') — ' + opCtx.immunisation.nextVaccines.join(', ') + '.');
+      }
+      if (opCtx.predictions && opCtx.predictions.length) {
+        promptParts.push('Active predictions: ' + opCtx.predictions.map(function(p) { return p.title + ' [' + p.bestDate + ']'; }).join(' | '));
+      }
+    } else {
+      promptParts[0] = 'Give general family guidance, not a record summary.';
+    }
+    if (focusHint) promptParts.push('Focused item: ' + focusHint + (itemContext.dueText ? ' (' + String(itemContext.dueText).slice(0, 60) + ')' : '') + '.');
+    promptParts.push('Parent question: ' + cleanQuestion);
 
     try {
-      var reply = callGeminiApi_(gemCfg, prompt, 650);
+      var reply = callGeminiApi_(gemCfg, promptParts.join(' '), 650);
       if (!reply) return fallback();
       return {
         mode: 'stage2_gemini',
         aiAvailable: true,
-        headline: 'Story Reflection',
+        headline: focusHint ? ('Guide · ' + focusHint) : 'Story Reflection',
         story: reply,
         factsUsed: [],
         suggestedNextStep: ''
@@ -161,6 +198,56 @@ var AIAdvisor = (function() {
     } catch (err) {
       console.warn('askStoryAdvisor_ failed safely: ' + err.message);
       return fallback();
+    }
+  }
+
+  function generateProactiveBriefing_(config) {
+    var timeZone = (config && config.settings && config.settings.TIME_ZONE) || 'Asia/Kolkata';
+    var hidePersonalData = AppUtils.parseBoolean_(config && config.settings && config.settings.HIDE_PERSONAL_DATA, false);
+    var child = (typeof DataService.buildChildPayload_ === 'function') ? null : null;
+    var reality = typeof DataService.buildFinancialReality_ === 'function' ? DataService.buildFinancialReality_(config, []) : null;
+    var predictions = typeof DataService.buildProactivePredictions_ === 'function'
+      ? DataService.buildProactivePredictions_(config, timeZone, child, reality, hidePersonalData)
+      : [];
+
+    var gemCfg = getGeminiConfig_(config && config.settings);
+    var includeWorkbook = AppUtils.parseBoolean_(config && config.settings && config.settings.AI_INCLUDE_WORKBOOK_CONTEXT, false);
+    if (!gemCfg.configured || !includeWorkbook || typeof DataService.buildWorkbookOperationalContext_ !== 'function') {
+      return {
+        mode: 'stage1_predictive',
+        aiAvailable: false,
+        predictions: predictions,
+        summary: predictions.length
+          ? predictions[0].title + ' — ' + predictions[0].detail
+          : 'All tracked family schedules are looking calm and steady.'
+      };
+    }
+
+    var opCtx = DataService.buildWorkbookOperationalContext_(config);
+    if (!opCtx) {
+      return { mode: 'stage1_predictive', aiAvailable: false, predictions: predictions, summary: '' };
+    }
+
+    var prompt = [
+      'You are the proactive Growing Together Family Agent.',
+      'Workbook map: ' + opCtx.schemaMap,
+      'Current age stage: ' + opCtx.ageStage + '.',
+      'Key schedule signals: ' + JSON.stringify(opCtx.predictions),
+      'Configured domain priorities: ' + opCtx.domainPrompts.slice(0, 6).join(' | '),
+      'Recommend the single best combined next action and optimal date window in 2 calm, practical sentences.'
+    ].join('\n');
+
+    try {
+      var reply = callGeminiApi_(gemCfg, prompt, 260);
+      return {
+        mode: reply ? 'stage2_gemini_proactive' : 'stage1_predictive',
+        aiAvailable: Boolean(reply),
+        predictions: predictions,
+        summary: reply || (predictions[0] ? (predictions[0].title + ' — ' + predictions[0].detail) : '')
+      };
+    } catch (err) {
+      console.warn('generateProactiveBriefing_ failed safely: ' + err.message);
+      return { mode: 'stage1_predictive', aiAvailable: false, predictions: predictions, summary: '' };
     }
   }
 
@@ -211,6 +298,7 @@ var AIAdvisor = (function() {
   return {
     getGeminiConfig_: getGeminiConfig_,
     generateStoryBrief_: generateStoryBrief_,
+    generateProactiveBriefing_: generateProactiveBriefing_,
     askStoryAdvisor_: askStoryAdvisor_,
     askDomainInsight_: askDomainInsight_
   };

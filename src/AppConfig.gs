@@ -77,6 +77,7 @@ var AppConfig = (function() {
       COMPANION_ENABLED: 'true',
       AI_ENABLED: 'false',
       AI_EXTERNAL_PROCESSING_CONSENT: 'false',
+      AI_INCLUDE_WORKBOOK_CONTEXT: 'false',
       AI_PROVIDER: 'GEMINI',
       AI_MODEL: 'gemini-3.6-flash',
       AI_ALLOWED_SOURCE_KEYS: '',

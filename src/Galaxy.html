@@ -23,14 +23,14 @@ var GTGalaxy = (function () {
   function create(canvas, readOptions, env) {
     env = env || window;
     var doc = env.document, ctx = canvas && canvas.getContext && canvas.getContext('2d');
-    if (!ctx) return { sync: function(){}, destroy: function(){} };
+    if (!ctx) return { sync: function(){}, celebrate: function(){}, destroy: function(){} };
     var texture = doc.createElement('canvas'), tex = texture.getContext('2d');
     var media = env.matchMedia ? env.matchMedia('(prefers-reduced-motion: reduce)') : null;
     var w = 1, h = 1, dpr = 1, raf = null, last = 0, clock = 0, resizePending = false;
     var stars = [], meteors = [], quality = 1, slow = 0, fast = 0, nextMeteor = 4;
     var pointer = {x:0,y:0}, target = {x:0,y:0}, lastProfile = '', disposed = false;
     var mouseInfluence = 0, mouseTarget = 0, mode = 'galaxy';
-    var settings = {};
+    var settings = {}, celebrationFlash = 0;
     var colors = ['#E8F2FF','#A4C8FF','#E1C5FA','#F8DCA0','#99DCD8'];
     function now() { return env.performance && env.performance.now ? env.performance.now() : Date.now(); }
     function canRun() {
@@ -112,12 +112,13 @@ var GTGalaxy = (function () {
           ctx.globalAlpha=power*.17;ctx.lineWidth=1.2;ctx.stroke();
         }
       } else if(mode==='planetary'){
+        var progressRatio = typeof settings.progressRatio === 'number' ? clamp(settings.progressRatio, 0, 1) : 0.35;
         for(var o=0;o<3;o++){
           var rx=Math.min(w,h)*(.12+o*.09),ry=rx*.45,cx=w*.72+pointer.x*12,cy=h*.33;
-          ctx.globalAlpha=power*.21;ctx.strokeStyle='#C3D3EE';ctx.lineWidth=.75;
+          ctx.globalAlpha=power*(.16 + progressRatio*.14);ctx.strokeStyle=o===0&&settings.urgentCount>0?'#FB7185':'#C3D3EE';ctx.lineWidth=.75;
           ctx.beginPath();
           for(var q=0;q<=40;q++){var a=q*TAU/40,xx=cx+Math.cos(a)*rx,yy=cy+Math.sin(a)*ry;if(q===0)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy);}ctx.stroke();
-          var ang=clock*(.11-o*.024)+o*2.2;ctx.globalAlpha=power*.76;ctx.fillStyle=['#F8DCA0','#A4C8FF','#E1C5FA'][o];ctx.beginPath();ctx.arc(cx+Math.cos(ang)*rx,cy+Math.sin(ang)*ry,3+o,0,TAU);ctx.fill();
+          var ang=clock*(.11-o*.024)+o*2.2+progressRatio*1.4;ctx.globalAlpha=power*(.68+progressRatio*.22);ctx.fillStyle=['#F8DCA0','#A4C8FF','#E1C5FA'][o];ctx.beginPath();ctx.arc(cx+Math.cos(ang)*rx,cy+Math.sin(ang)*ry,3+o,0,TAU);ctx.fill();
         }
       } else if(mode==='natural'){
         var nowD=new Date(), hr=nowD.getHours()+nowD.getMinutes()/60, sunAlt=-Math.cos(hr/24*TAU);
@@ -166,11 +167,15 @@ var GTGalaxy = (function () {
           var distance=Math.sqrt(dx*dx+dy*dy), influence=Math.max(0,1-distance/145)*mouseInfluence;
           if(distance>1){p.x+=dx/distance*influence*14;p.y+=dy/distance*influence*14;}
         }
-        var black=settings.palette==='starlight';
+      var black=settings.palette==='starlight';
+        var progressBoost = typeof settings.progressRatio === 'number' ? clamp(settings.progressRatio, 0, 1) * .10 : 0;
+        var flashBoost = celebrationFlash > 0 ? Math.min(.22, celebrationFlash * .22) : 0;
+        if(i===0 && celebrationFlash>0) celebrationFlash = Math.max(0, celebrationFlash - dt * .9);
         var naturalNight=mode==='natural'?clamp((0.35-(-Math.cos((new Date().getHours()+new Date().getMinutes()/60)/24*TAU)))/0.65,0.16,1):1;
-        var alpha=((black?.42:.2)+.55*(1-star.z))*naturalNight;
+        var alpha=((black?.42:.2)+.55*(1-star.z)+progressBoost+flashBoost)*naturalNight;
         alpha*=.76+.24*Math.sin(clock*1.25+star.phase);
-        var particleColor=mode==='fireflies'?'#E8BF65':settings.theme==='light'?'#63728F':star.color;
+        var urgentGlow = settings.urgentCount > 0 && i % 19 === 0;
+        var particleColor=urgentGlow?'#FCA5A5':(mode==='fireflies'?'#E8BF65':settings.theme==='light'?'#63728F':star.color);
         ctx.globalAlpha=alpha*intensity;ctx.fillStyle=particleColor;ctx.strokeStyle=particleColor;
         var size=star.size*(1.15-star.z*.45)*(black?1.25:1);
         ctx.beginPath();ctx.arc(p.x,p.y,size,0,TAU);ctx.fill();
@@ -245,8 +250,13 @@ var GTGalaxy = (function () {
       if(media&&media.removeEventListener)media.removeEventListener('change',sync);
       stars.length=meteors.length=0;texture.width=texture.height=1;
     }
+    function celebrate(){
+      celebrationFlash = 1;
+      if(!canRun() || meteors.length>=2 || mode==='silent') return;
+      meteors.push({x:w*(.18+Math.random()*.64),y:h*(.12+Math.random()*.28),vx:165+Math.random()*55,vy:78+Math.random()*32,life:0,duration:.9});
+    }
     sync();
-    return {sync:sync,destroy:destroy};
+    return {sync:sync,celebrate:celebrate,destroy:destroy};
   }
   return {create:create,normalizeProfile:normalizeProfile,normalizeBackground:normalizeBackground,project:project};
 })();

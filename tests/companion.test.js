@@ -805,3 +805,128 @@ function testImmunisationAndLivingUpgrades(){
   console.log('[PASS] Clear Immunisation Schedule, FINORA atmosphere/constellation & YUTORI Natural Sky');
 }
 testImmunisationAndLivingUpgrades();
+
+function testHybridSyncQuickCompleteAndFamilyRoles(){
+  // 1. Superseded / Not in Mode / Conditional vaccines excluded from pending + formula-safe quickCompleteRecord_
+  let updatedArgs = null;
+  const mockRepo = {
+    fetchSheetRows_: (name) => {
+      if (name === 'Immunisation Schedule') {
+        return {
+          missing: false,
+          headers: ['Done', 'Age Stage', '🔒 Due Date', 'Given Date', '🔒 Status', 'Vaccine Name', 'Opted Channel', 'Offset (Days)'],
+          rows: [
+            {_rowIndex:15,_formulaColumns:['Done','🔒 Due Date','🔒 Status'],'Done':true,'Age Stage':'6 Weeks','Offset (Days)':42,'🔒 Due Date':'2026-12-16','Given Date':'2026-12-16','🔒 Status':'Completed','Vaccine Name':'Pentavalent-1','Opted Channel':'Govt (Free)'},
+            {_rowIndex:18,_formulaColumns:['Done','🔒 Due Date','🔒 Status'],'Done':false,'Age Stage':'6 Weeks','Offset (Days)':42,'🔒 Due Date':'2026-12-16','Given Date':'','🔒 Status':'Superseded','Vaccine Name':'DTwP-1 / DTaP-1 + IPV-1 + Hib-1','Opted Channel':'Alt (Skip)'},
+            {_rowIndex:22,_formulaColumns:['Done','🔒 Due Date','🔒 Status'],'Done':false,'Age Stage':'10 Weeks','Offset (Days)':70,'🔒 Due Date':'2027-01-13','Given Date':'','🔒 Status':'Upcoming','Vaccine Name':'Pentavalent-2','Opted Channel':'Govt (Free)'},
+            {_rowIndex:24,_formulaColumns:['Done','🔒 Due Date','🔒 Status'],'Done':false,'Age Stage':'10 Weeks','Offset (Days)':70,'🔒 Due Date':'2027-01-13','Given Date':'','🔒 Status':'Not in Mode','Vaccine Name':'DTwP-2','Opted Channel':'Alt (Skip)'}
+          ]
+        };
+      }
+      if (name === 'Growth & Checkups (0-5Y)') {
+        return { missing: false, headers: ['Visit / Age Stage', '🔒 Target Date', 'Visit Date', 'Actual Weight (kg)'], rows: [{_rowIndex:15,'Visit / Age Stage':'10 Weeks','🔒 Target Date':'2027-01-13','Visit Date':'','Actual Weight (kg)':''}] };
+      }
+      if (name === 'MASTER TIMELINE') {
+        return { missing: false, headers: ['Task / Milestone', '🔒 Due Date', '🔒 Status'], rows: [{_rowIndex:7,'Task / Milestone':'Open Sukanya Samriddhi Yojana (SSY)','🔒 Due Date':'2026-12-10','🔒 Status':'Overdue'}] };
+      }
+      if (name === 'DOCUMENTS & IDENTITY') {
+        return { missing: false, headers: ['Document Name', 'Status'], rows: [{_rowIndex:5,'Document Name':'Official Birth Certificate','Status':'Verified'},{_rowIndex:9,'Document Name':'Baal Aadhaar (Blue Aadhaar)','Status':'Pending'}] };
+      }
+      return { missing: false, headers: [], rows: [] };
+    },
+    getCentralDob_: () => '2026-11-04',
+    readRangeGrid_: () => [],
+    updateRecord_: (sheet, hr, fr, rIdx, updates, editable) => {
+      updatedArgs = { sheet, rIdx, updates, editable };
+      return { rowIndex: rIdx, sheetName: sheet };
+    }
+  };
+  const gsSandbox = {
+    console,
+    Utilities: { formatDate: (d) => d.toISOString().slice(0, 10) },
+    SpreadsheetRepository: mockRepo
+  };
+  vm.createContext(gsSandbox);
+  vm.runInContext([read('src/Utilities.gs'), read('src/Security.gs'), read('src/DataService.gs')].join('\n'), gsSandbox);
+
+  const immRows = mockRepo.fetchSheetRows_('Immunisation Schedule').rows;
+  const ov = gsSandbox.DataService.summarizeImmunisationRows_(immRows, 'Asia/Kolkata', false);
+  assert.equal(ov.total, 2, 'Only active non-superseded vaccines counted in active schedule');
+  assert.equal(ov.inactiveCount, 2, 'Superseded and Not in Mode counted as inactive');
+  assert.equal(ov.nextVisit.ageStage, '10 Weeks', 'Superseded DTwP-1 must not block 10 Weeks visit');
+  assert.equal(ov.nextSummaryTitle, 'Pentavalent-2');
+
+  const cfg = {
+    settings: { TIME_ZONE: 'Asia/Kolkata', HIDE_PERSONAL_DATA: 'false' },
+    sources: [{ sourceKey: 'IMMUNISATION_SCHEDULE', sheetName: 'Immunisation Schedule', headerRow: 11, firstDataRow: 12, writeMode: 'CONTROLLED_UPDATE' }],
+    fieldsBySource: { IMMUNISATION_SCHEDULE: { 'Done': { editable: true }, 'Given Date': { editable: true } } },
+    domainInsights: []
+  };
+  const qcRes = gsSandbox.DataService.quickCompleteRecord_('IMMUNISATION_SCHEDULE', 22, cfg);
+  assert.ok(updatedArgs && updatedArgs.updates['Given Date'], 'Given Date written in 1-tap complete');
+  assert.equal(updatedArgs.updates['Done'], undefined, 'Formula-protected Done column must not be overwritten');
+  assert.deepEqual(qcRes.previousValues, { 'Given Date': '' }, 'Previous values snapshot captured for Undo');
+
+  gsSandbox.DataService.undoQuickCompleteBatch_([{ sourceKey: 'IMMUNISATION_SCHEDULE', rowIndex: 22, previousValues: qcRes.previousValues }], cfg);
+  assert.equal(updatedArgs.updates['Given Date'], '', 'Undo restores previous empty Given Date without touching Done');
+
+  const bundleCfg = Object.assign({}, cfg, {
+    sources: [
+      ...cfg.sources,
+      { sourceKey: 'GROWTH_CHECKUPS', sheetName: 'Growth & Checkups (0-5Y)', headerRow: 11, firstDataRow: 12, writeMode: 'CONTROLLED_UPDATE' },
+      { sourceKey: 'MASTER_TIMELINE', sheetName: 'MASTER TIMELINE', headerRow: 4, firstDataRow: 5 },
+      { sourceKey: 'DOCUMENTS_IDENTITY', sheetName: 'DOCUMENTS & IDENTITY', headerRow: 4, firstDataRow: 5 }
+    ]
+  });
+  const clinicRes = gsSandbox.DataService.saveClinicVisitBundle_({
+    visitDate: '2027-01-13',
+    vaccineRowIndices: [22],
+    growthRowIndex: 15,
+    weightKg: '5.4',
+    heightCm: '58.2'
+  }, bundleCfg);
+  assert.equal(clinicRes.completedVaccines, 1, 'Clinic visit marks selected vaccine rows completed');
+  assert.equal(clinicRes.growthUpdated, true, 'Clinic visit updates paired growth checkup row');
+
+  const preds = gsSandbox.DataService.buildProactivePredictions_(bundleCfg, 'Asia/Kolkata', { totalMonths: 1 }, { actualStartDate: 'Not Started Yet', comfortablePush: 5000 }, false);
+  assert.ok(preds.some(p => p.id === 'pred_bundle_visit' && p.growthRowIndex === 15), 'Bundled 10 Weeks vaccine + growth visit predicted with growthRowIndex');
+  assert.ok(preds.some(p => p.id === 'pred_fin_best_date'), 'Best SSY deposit timing before 5th predicted');
+  assert.ok(preds.some(p => p.id === 'pred_doc_chain'), 'Birth Certificate -> Baal Aadhaar sequence predicted');
+
+  // 2. Context-aware Ask Lumi + Family Roles + Clinic Visit Modal + Visual Stepper + Jar SVG
+  const source = read('src/JavaScript.html').match(/<script[^>]*>([\s\S]*?)<\/script>/i)[1];
+  const exposed = source.replace('      init: init,', '      init: init, __state:state,__askCtx:askLumiContextPrompt,__role:setFamilyRole,__greet:getPersonalGreeting,__prefs:normalizeExperience,__preds:renderProactivePredictionsCard,__jarSvg:renderVisualThumbsUpJar,__scannable:formatScannableTitle,__immCard:renderImmunisationScheduleCard,__skySignals:computeSkyDataSignals,');
+  const mockEl = () => ({ innerHTML: '', textContent: '', value: '', dataset: {}, style: {}, setAttribute(){}, getAttribute(){ return ''; }, classList: { add(){}, remove(){}, toggle(){}, contains(){ return true; } }, querySelector: () => null, focus(){} });
+  const feSandbox = { window: {}, document: { documentElement: mockEl(), body: mockEl(), addEventListener() {}, getElementById: mockEl, querySelector: () => null, querySelectorAll: () => [] } };
+  vm.createContext(feSandbox);
+  vm.runInContext(exposed, feSandbox);
+  const app = feSandbox.App, s = app.__state;
+  s.hasInitialized = true;
+  s.proactiveAlerts = [{ itemTitle: 'Open Sukanya Samriddhi Yojana (SSY)', category: 'Milestone', dueText: 'Overdue', detail: 'Open before month-end', screenKey: 'FUTURE', sourceKey: 'MASTER_TIMELINE', rowIndex: 7 }];
+  app.__askCtx(0);
+  assert.equal(s.activeFocusItem.title, 'Open Sukanya Samriddhi Yojana (SSY)');
+  app.__role('aunt_uncle', 'Babai');
+  assert.equal(s.appearance.familyRole, 'aunt_uncle');
+  assert.ok(app.__greet().includes('Babai'));
+  assert.equal(app.__prefs({ familyRole: 'invalid' }).familyRole, 'parent');
+  const predHtml = app.__preds({ proactivePredictions: preds });
+  assert.ok(predHtml.includes('Smart Brief') && predHtml.includes('Combine 10 Weeks') && predHtml.includes('Log Visit'));
+  assert.ok(app.__jarSvg(1, 3).includes('gt-jar-star-dot'), 'Thumbs-Up Jar renders animated star pebbles');
+  const split = app.__scannable('Open SSY (Thu, 10 Dec 2026 (6 days ago))');
+  assert.equal(split.main, 'Open SSY');
+  assert.equal(split.due, 'Thu, 10 Dec 2026 (6 days ago)');
+  const immCardHtml = app.__immCard(null, ov, '');
+  assert.ok(immCardHtml.includes('gt-imm-stepper') && immCardHtml.includes('Clinic Visit'), 'Immunisation card renders visual stepper & Clinic Visit bundle trigger');
+
+  // 3. Data-driven GTGalaxy celebrate hook
+  const galaxySandbox = {};
+  vm.createContext(galaxySandbox);
+  vm.runInContext(read('src/Galaxy.html').match(/<script[^>]*>([\s\S]*?)<\/script>/i)[1], galaxySandbox);
+  const noopCanvas = { width: 1, height: 1, getContext: () => null };
+  const ctrl = galaxySandbox.GTGalaxy.create(noopCanvas, () => ({ background: 'planetary', progressRatio: 0.6, urgentCount: 1 }), { document: {} });
+  assert.equal(typeof ctrl.celebrate, 'function', 'GTGalaxy exposes celebrate() burst trigger');
+  ctrl.celebrate();
+
+  console.log('[PASS] Hybrid vaccine sync, 1-tap undo, clinic visit bundle, visual stepper/jar, data-driven Galaxy & family roles');
+}
+testHybridSyncQuickCompleteAndFamilyRoles();
