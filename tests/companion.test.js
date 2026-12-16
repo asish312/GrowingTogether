@@ -736,3 +736,72 @@ function testConnectedUniverse(){
   console.log('[PASS] Connected Universe preferences, local search privacy, essential care and real-data graphics');
 }
 testConnectedUniverse();
+
+function testImmunisationAndLivingUpgrades(){
+  // 1. Backend visit grouping, chronological sorting, and privacy masking
+  const gsSandbox={console,Utilities:{formatDate:(d)=>d.toISOString().slice(0,10)}};
+  vm.createContext(gsSandbox);
+  vm.runInContext([read('src/Utilities.gs'),read('src/Security.gs'),read('src/DataService.gs')].join('\n'),gsSandbox);
+  const unsortedRows=[
+    {_rowIndex:19,'Vaccine Name':'DTwP 2','Age Stage':'10 Weeks','Offset (Days)':70,'🔒 Due Date':'2027-02-07','Done':false,'🔒 Status':'Upcoming','Type / Route':'Intramuscular (Injection)'},
+    {_rowIndex:15,'Vaccine Name':'DTwP 1','Age Stage':'6 Weeks','Offset (Days)':42,'🔒 Due Date':'2026-12-01','Done':false,'🔒 Status':'Overdue','Type / Route':'Intramuscular (Injection)','Notes / Reminders':'6-in-1 visit'},
+    {_rowIndex:16,'Vaccine Name':'Rotavirus - 1','Age Stage':'6 Weeks','Offset (Days)':42,'🔒 Due Date':'2026-12-01','Done':false,'🔒 Status':'Overdue','Type / Route':'Oral (Drops)'},
+    {_rowIndex:12,'Vaccine Name':'BCG','Age Stage':'Birth','Offset (Days)':0,'🔒 Due Date':'2025-12-16','Given Date':'2025-12-16','Done':true,'🔒 Status':'Completed','Type / Route':'Intradermal (Injection)','Place & Doctor':'City Clinic'}
+  ];
+  const ov=gsSandbox.DataService.summarizeImmunisationRows_(unsortedRows,'Asia/Kolkata',false);
+  assert.equal(ov.total,4);
+  assert.equal(ov.done,1);
+  assert.equal(ov.overdue,2);
+  assert.equal(ov.upcoming,1);
+  assert.ok(ov.nextVisit && ov.nextVisit.isOverdue,'Overdue visit surfaces first');
+  assert.equal(ov.nextVisit.vaccines.length,2,'Co-due vaccines at 6 Weeks grouped together');
+  assert.equal(ov.nextSummaryTitle,'DTwP 1 (+1 more)');
+  assert.ok(ov.nextUpcomingVisit && ov.nextUpcomingVisit.ageStage==='10 Weeks','Next upcoming visit after overdue is 10 Weeks');
+  const maskedOv=gsSandbox.DataService.summarizeImmunisationRows_(unsortedRows,'Asia/Kolkata',true);
+  assert.equal(maskedOv.items[0].ageStage,'••••••');
+  assert.equal(maskedOv.items[0].placeDoctor,'••••••');
+
+  // 2. Frontend schedule rendering (>30 doses, no raw Done/Offset clutter, filter + privacy)
+  const source=read('src/JavaScript.html').match(/<script[^>]*>([\s\S]*?)<\/script>/i)[1];
+  const exposed=source.replace('      init: init,','      init: init, __state:state,__immCard:renderImmunisationScheduleCard,__constellation:renderJourneyConstellation,__atmo:computeFamilyAtmosphereState,');
+  const sandbox={window:{},document:{addEventListener(){}}};vm.createContext(sandbox);vm.runInContext(exposed,sandbox);
+  const app=sandbox.App,s=app.__state;
+  const manyRows=Array.from({length:36},(_,i)=>({
+    _rowIndex:12+i,
+    'Vaccine Name':'Vaccine-'+(i+1),
+    'Age Stage':'Stage-'+Math.floor(i/3),
+    'Offset (Days)':i*14,
+    '🔒 Due Date':'2027-01-10',
+    'Done':i<3,
+    '🔒 Status':i<3?'Completed':(i<6?'Overdue':'Upcoming'),
+    'Type / Route':i%2?'Oral (Drops)':'Intramuscular (Injection)'
+  }));
+  const immSec={sourceKey:'IMMUNISATION_SCHEDULE',title:'Immunisation Schedule',writeMode:'UPDATE_ONLY',fields:[],rows:manyRows};
+  const cardHtml=app.__immCard(immSec,null,'');
+  assert.ok(cardHtml.includes('id="immunisation-schedule-card"'));
+  assert.ok(cardHtml.includes('Needs Attention First'));
+  assert.ok(cardHtml.includes('Vaccine-36'),'All >30 vaccines remain visible across stages');
+  assert.ok(!cardHtml.includes('Offset (Days)'),'No raw offset column clutter');
+  assert.ok(cardHtml.includes('💧 Oral (Drops)'));
+  s.privacyMode=true;
+  const maskedCard=app.__immCard(immSec,null,'');
+  assert.ok(!maskedCard.includes('Stage-0'),'Privacy mode masks Age Stage');
+
+  // 3. FINORA atmosphere + constellation path-isolation + YUTORI Natural Sky
+  assert.equal(app.__atmo({}),'unknown','Privacy mode forces unknown atmosphere');
+  s.privacyMode=false;s.hasInitialized=true;
+  assert.equal(app.__atmo({proactiveAlerts:[{severity:'urgent'}]}),'attention');
+  assert.equal(app.__atmo({proactiveAlerts:[{severity:'soon'}]}),'watch');
+  assert.equal(app.__atmo({analytics:{immunisationOverview:{done:3,overdue:0}}}),'healthy');
+  const constHtml=app.__constellation({
+    nodes:[{id:'CARE',screenKey:'CARE',label:'Care',metric:'3/50',detail:'Next',tone:'sage',x:18,y:26},{id:'FUTURE',screenKey:'FUTURE',label:'Future',metric:'1/5',detail:'Plan',tone:'gold',x:80,y:76}],
+    edges:[['PULSE','CARE'],['PULSE','FUTURE']]
+  });
+  assert.ok(constHtml.includes('data-node-id="CARE"')&&constHtml.includes('data-edge="PULSE|CARE"'));
+  assert.ok(constHtml.includes('is-path-active')&&constHtml.includes('is-path-dimmed'));
+  const gSandbox={window:{},document:{createElement:()=>({getContext:()=>null}),addEventListener(){},removeEventListener(){}}};
+  vm.createContext(gSandbox);vm.runInContext(read('src/Galaxy.html').match(/<script[^>]*>([\s\S]*?)<\/script>/i)[1],gSandbox);
+  assert.equal(gSandbox.GTGalaxy.normalizeBackground('natural'),'natural');
+  console.log('[PASS] Clear Immunisation Schedule, FINORA atmosphere/constellation & YUTORI Natural Sky');
+}
+testImmunisationAndLivingUpgrades();

@@ -51,3 +51,9 @@ Startup is a full-viewport Awakening without incomplete navigation or header con
 ### Quiet navigation and useful Lumi
 
 Desktop navigation is fully hideable and remembers its state; the header menu restores it, with a single gliding active indicator inspired by FINORA-Living-World main 138b0054. Mobile navigation remains available. Lumi can be dragged within the visible content area; position is browser-local and resettable in Intelligence & Lumi. Its motion obeys existing reduced-motion and assistant preferences. Local suggestions use the current experience and loaded action/reminder counts, not invented insights; only generic editable question drafts are sent on explicit submission. Search and assistant dialogs fit their content and viewport. CI uses the pinned Ubuntu runner's installed Chrome to avoid unnecessary external package repository failures.
+
+### Clear Immunisation Schedule, Living Horizon & Natural Sky
+
+- **Visit-Grouped Immunisation Schedule:** Care now highlights overdue visits and the next scheduled vaccination visit together (showing every vaccine due at the same Age Stage and date with route badges, countdown dates, and direct Log Dose controls), followed by filterable Age-Stage visit cards across all scheduled doses without the 30-row list truncation.
+- **Data-Driven Atmosphere, Horizon & Constellation Path-Isolation:** Inspired by FINORA-Living-World, a subtle ambient atmosphere (`unknown`, `attention`, `watch`, `healthy`, `calm`) and lower Living Horizon rim respond to local care/privacy state while pausing in silent/reduced-motion/overlay states. Selecting or focusing a Journey Constellation star highlights its connected paths.
+- **Natural Sky & Auto Day/Night Appearance:** Inspired by YUTORI, Living Universe adds a local-clock Natural Sky mode (twilight/solar gradient and lunar phase without location permissions or network calls), paired with an Auto day & night palette option in Appearance Studio.

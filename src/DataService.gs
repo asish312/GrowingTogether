@@ -383,14 +383,12 @@ var DataService = (function() {
     var careImmunSrc = findSource_(config, 'IMMUNISATION_SCHEDULE');
     if (careImmunSrc) {
       var imm = SpreadsheetRepository.fetchSheetRows_(careImmunSrc.sheetName, careImmunSrc.headerRow, careImmunSrc.firstDataRow);
-      immTotal = imm.rows.length;
-      immDone = imm.rows.filter(function(r) { return r.Done === true || String(r.Status || r['🔒 Status'] || '').toLowerCase() === 'completed'; }).length;
-      immOverdue = imm.rows.filter(function(r) { return String(r['🔒 Status'] || r.Status || '').toLowerCase() === 'overdue'; }).length;
-      var nextImmRow = imm.rows.filter(function(r) { return r.Done !== true && String(r['🔒 Status'] || r.Status || '').toLowerCase() !== 'completed'; })[0];
-      if (nextImmRow) {
-        nextVaccineName = String(nextImmRow['Vaccine Name'] || '').trim();
-        nextVaccineDate = nextImmRow['🔒 Due Date'] ? AppUtils.formatReadableDateWithDay_(nextImmRow['🔒 Due Date'], timeZone) : '';
-      }
+      var immSummary = summarizeImmunisationRows_(imm.rows, timeZone, hidePersonalData);
+      immTotal = immSummary.total;
+      immDone = immSummary.done;
+      immOverdue = immSummary.overdue;
+      nextVaccineName = immSummary.nextSummaryTitle;
+      nextVaccineDate = immSummary.nextVisit ? immSummary.nextVisit.dueDateReadable : '';
       kpis.push({
         emoji: '💉',
         label: 'Vaccines Done',
@@ -619,20 +617,22 @@ var DataService = (function() {
     var immSrc = findSource_(config, 'IMMUNISATION_SCHEDULE');
     if (immSrc) {
       var imm = SpreadsheetRepository.fetchSheetRows_(immSrc.sheetName, immSrc.headerRow, immSrc.firstDataRow);
-      var nextImm = imm.rows.filter(function(r) {
-        return r.Done !== true && String(r['🔒 Status'] || r.Status || '').toLowerCase() !== 'completed';
-      })[0];
-      if (nextImm) {
-        var immStatus = String(nextImm['🔒 Status'] || nextImm.Status || '').toLowerCase();
+      var immSummary = summarizeImmunisationRows_(imm.rows, timeZone, AppUtils.parseBoolean_(config && config.settings && config.settings.HIDE_PERSONAL_DATA, false));
+      var nextVisit = immSummary.nextVisit;
+      if (nextVisit && nextVisit.vaccines.length > 0) {
+        var firstDose = nextVisit.vaccines[0];
+        var visitTitle = nextVisit.vaccines.length > 1
+          ? (firstDose.vaccineName + ' (+' + (nextVisit.vaccines.length - 1) + ' more' + (nextVisit.ageStage ? ' · ' + nextVisit.ageStage : '') + ')')
+          : (firstDose.vaccineName + (nextVisit.ageStage ? ' · ' + nextVisit.ageStage : ''));
         items.push({
-          id: 'imm_' + (nextImm._rowIndex || 1),
-          title: String(nextImm['Vaccine Name'] || 'Next Vaccine'),
+          id: 'imm_' + (firstDose.rowIndex || 1),
+          title: visitTitle,
           category: 'Vaccine',
-          dueText: nextImm['🔒 Due Date'] ? AppUtils.formatReadableDateWithDay_(nextImm['🔒 Due Date'], timeZone) : 'Upcoming',
-          tone: immStatus === 'overdue' ? 'danger' : 'warning',
+          dueText: nextVisit.dueDateReadable || (nextVisit.isOverdue ? 'Overdue' : 'Upcoming'),
+          tone: nextVisit.isOverdue ? 'danger' : 'warning',
           screenKey: 'CARE',
           sourceKey: 'IMMUNISATION_SCHEDULE',
-          rowIndex: nextImm._rowIndex || null,
+          rowIndex: firstDose.rowIndex || null,
           formKey: hasForm('RECORD_VACCINE') ? 'RECORD_VACCINE' : ''
         });
       }
@@ -1092,8 +1092,7 @@ var DataService = (function() {
     var goalRows = loadAll('FINANCIAL_GOALS');
     var reality = buildFinancialReality_(config, []);
 
-    var immDone = immRows.filter(function(r) { return r.Done === true || String(r['🔒 Status'] || '').toLowerCase() === 'completed'; });
-    var immNext = immRows.filter(function(r) { return r.Done !== true && String(r['🔒 Status'] || '').toLowerCase() !== 'completed'; });
+    var immSummary = summarizeImmunisationRows_(immRows, timeZone, AppUtils.parseBoolean_(config && config.settings && config.settings.HIDE_PERSONAL_DATA, false));
     var measuredGr = grRows.filter(function(r) { return r['Actual Weight (kg)']; });
     var latestGr = measuredGr[measuredGr.length - 1];
     var birthGr = measuredGr[0];
@@ -1102,14 +1101,14 @@ var DataService = (function() {
     var pastFacts = [];
     if (birthGr) pastFacts.push('Birth Check: ' + birthGr['Actual Weight (kg)'] + ' kg' + (birthGr['Actual Length (cm)'] ? ', ' + birthGr['Actual Length (cm)'] + ' cm' : ''));
     if (memRows.length > 0) pastFacts.push('Earliest saved memory: "' + (memRows[0]['Milestone / Experience'] || 'Welcome') + '"');
-    pastFacts.push(immDone.length + ' early vaccine doses completed safely');
+    pastFacts.push(immSummary.done + ' early vaccine doses completed safely');
 
     var presentFacts = [];
     if (latestGr) presentFacts.push('Latest Growth (' + (latestGr['Visit / Age Stage'] || 'Latest') + '): ' + latestGr['Actual Weight (kg)'] + ' kg');
-    if (immNext[0]) presentFacts.push('Next Vaccine: ' + immNext[0]['Vaccine Name'] + (immNext[0]['🔒 Due Date'] ? ' (' + AppUtils.formatReadableDateWithDay_(immNext[0]['🔒 Due Date'], timeZone) + ')' : ''));
+    if (immSummary.nextVisit) presentFacts.push('Next Vaccine Visit: ' + immSummary.nextSummaryTitle + (immSummary.nextVisit.dueDateReadable ? ' (' + immSummary.nextVisit.dueDateReadable + ')' : ''));
     presentFacts.push(memRows.length + ' Memories & ' + capRows.length + ' Capability Wins preserved');
 
-    var infancyNext = immNext.slice(0, 3).map(function(v) { return String(v['Vaccine Name'] || ''); }).filter(Boolean);
+    var infancyNext = immSummary.pendingItems.slice(0, 3).map(function(v) { return v.vaccineName; }).filter(Boolean);
     var tlOpen = tlRows.filter(function(r) { return String(r['🔒 Status'] || r.Status || '').toLowerCase() !== 'done'; });
 
     var eras = [
@@ -1221,7 +1220,7 @@ var DataService = (function() {
     var roadmapBars = [{
       title: '🗺️ Journey Progress Across Life Pillars',
       points: [
-        { label: 'Vaccines Protected', value: immDone.length, total: immRows.length, formattedValue: immDone.length + ' / ' + immRows.length },
+        { label: 'Vaccines Protected', value: immSummary.done, total: immSummary.total, formattedValue: immSummary.done + ' / ' + immSummary.total },
         { label: 'Growth Visits Logged', value: measuredGr.length, total: grRows.length, formattedValue: measuredGr.length + ' / ' + grRows.length },
         { label: 'Memories Saved', value: memRows.length, countOnly: true, formattedValue: String(memRows.length) },
         { label: 'Timeline Milestones Done', value: tlRows.length - tlOpen.length, total: tlRows.length, formattedValue: (tlRows.length - tlOpen.length) + ' / ' + tlRows.length }
@@ -1244,7 +1243,7 @@ var DataService = (function() {
         kpis: [
           { emoji: '🕰️', label: 'Current Chapter', value: getChapterForAge_(mCount).chapterNum, sub: childPayload.hidden ? 'Active' : childPayload.togetherText, tone: 'gold' },
           { emoji: '📸', label: 'Moments Lived', value: String(memRows.length + capRows.length), sub: memRows.length + ' memories · ' + capRows.length + ' wins', tone: 'lavender' },
-          { emoji: '🩺', label: 'Care Protected', value: immDone.length + ' / ' + immRows.length, sub: measuredGr.length + ' growth visits logged', tone: 'sage' },
+          { emoji: '🩺', label: 'Care Protected', value: immSummary.done + ' / ' + immSummary.total, sub: measuredGr.length + ' growth visits logged', tone: 'sage' },
           { emoji: '🌱', label: 'Age 18 Horizon', value: formatCurrency_(reality.realisticCorpus18, config.settings), sub: reality.yearsTo18 + ' yrs · ' + reality.age18CoveragePct + '% covered', tone: 'coral' }
         ],
         bars: roadmapBars,
@@ -1343,21 +1342,27 @@ var DataService = (function() {
     var progress = [];
     var clinicalBaseline = null;
     var financialHighlights = null;
+    var immunisationOverview = null;
     var timeZone = (config && config.settings && config.settings.TIME_ZONE) || 'Asia/Kolkata';
 
     if (screenKey === 'CARE') {
       var immSec = findSection_(sections, 'IMMUNISATION_SCHEDULE');
       if (immSec && immSec.rows.length > 0) {
-        var total = immSec.rows.length;
-        var done = immSec.rows.filter(function(r) { return r.Done === true || String(r['🔒 Status'] || '').toLowerCase() === 'completed'; }).length;
-        var overdue = immSec.rows.filter(function(r) { return String(r['🔒 Status'] || '').toLowerCase() === 'overdue'; }).length;
-        var nextDue = immSec.rows.filter(function(r) { return r.Done !== true && String(r['🔒 Status'] || '').toLowerCase() !== 'completed'; })[0];
-        var nextDueFormatted = (nextDue && nextDue['🔒 Due Date'])
-          ? AppUtils.formatReadableDateWithDay_(nextDue['🔒 Due Date'], timeZone)
-          : '';
-        kpis.push({ emoji: '💉', label: 'Completed Doses', value: done + ' / ' + total, sub: Math.round((done / total) * 100) + '% done', tone: 'sage' });
-        kpis.push({ emoji: '🩺', label: 'Next Vaccine', value: nextDue ? String(nextDue['Vaccine Name'] || '-') : 'All Done', sub: nextDueFormatted, tone: 'coral' });
-        progress.push({ title: '🛡️ Immunisation Progress', completed: done, total: total, warn: overdue });
+        var immOverview = summarizeImmunisationRows_(immSec.rows, timeZone, AppUtils.parseBoolean_(config && config.settings && config.settings.HIDE_PERSONAL_DATA, false));
+        immunisationOverview = immOverview;
+        var nextVisit = immOverview.nextVisit;
+        var nextSub = nextVisit
+          ? ((nextVisit.ageStage ? nextVisit.ageStage + ' · ' : '') + (nextVisit.dueDateReadable || nextVisit.status))
+          : 'Schedule complete';
+        kpis.push({ emoji: '💉', label: 'Completed Doses', value: immOverview.done + ' / ' + immOverview.total, sub: immOverview.pct + '% done', tone: 'sage' });
+        kpis.push({
+          emoji: '🩺',
+          label: nextVisit && nextVisit.isOverdue ? 'Due First (Overdue)' : 'Next Vaccine Visit',
+          value: nextVisit ? immOverview.nextSummaryTitle : 'All Done',
+          sub: nextSub,
+          tone: nextVisit && nextVisit.isOverdue ? 'coral' : 'gold'
+        });
+        progress.push({ title: '🛡️ Immunisation Progress', completed: immOverview.done, total: immOverview.total, warn: immOverview.overdue });
       }
 
       if (typeof SpreadsheetRepository.readRangeGrid_ === 'function') {
@@ -1722,7 +1727,129 @@ var DataService = (function() {
       lineCharts: lineCharts,
       progress: progress,
       clinicalBaseline: clinicalBaseline,
+      immunisationOverview: immunisationOverview,
       financialHighlights: financialHighlights
+    };
+  }
+
+  /**
+   * Normalizes, sorts chronologically, and groups immunisation rows by Age Stage & Due Date
+   * so multiple vaccines due at the same clinic visit appear together clearly.
+   */
+  function isImmunisationDone_(r) {
+    if (!r) return false;
+    var doneVal = r.Done;
+    if (doneVal === true || doneVal === 1 || String(doneVal).trim().toLowerCase() === 'true' || String(doneVal).trim() === '1') return true;
+    var st = String(r['🔒 Status'] || r.Status || '').trim().toLowerCase();
+    return st === 'completed' || st === 'done';
+  }
+
+  function parseImmunisationSortKey_(r, idx) {
+    var rawOff = r['Offset (Days)'];
+    if (rawOff !== undefined && rawOff !== null && rawOff !== '' && !isNaN(Number(rawOff))) {
+      return Number(rawOff);
+    }
+    var due = r['🔒 Due Date'] || r['Due Date'];
+    if (due) {
+      var ts = Date.parse(String(due));
+      if (!isNaN(ts)) return Math.floor(ts / 86400000) + 100000;
+    }
+    return 1000000 + idx;
+  }
+
+  function summarizeImmunisationRows_(rows, timeZone, hidePersonalData) {
+    var list = Array.isArray(rows) ? rows : [];
+    var items = list.map(function(r, idx) {
+      var done = isImmunisationDone_(r);
+      var rawStatus = String(r['🔒 Status'] || r.Status || '').trim();
+      var stLower = rawStatus.toLowerCase();
+      var status = done ? 'Completed' : (rawStatus || 'Upcoming');
+      var isOverdue = !done && stLower === 'overdue';
+      var isDueSoon = !done && (stLower === 'due soon' || stLower === 'due');
+      var dueRaw = r['🔒 Due Date'] || r['Due Date'] || '';
+      var givenRaw = r['Given Date'] || '';
+      var ageStage = hidePersonalData ? '••••••' : String(r['Age Stage'] || r['Stage'] || '').trim();
+      var placeDoctor = hidePersonalData ? '••••••' : String(r['Place & Doctor'] || '').trim();
+      return {
+        vaccineName: String(r['Vaccine Name'] || r.Vaccine || 'Scheduled Vaccine').trim(),
+        ageStage: ageStage,
+        dueDateRaw: dueRaw ? String(dueRaw) : '',
+        dueDateReadable: dueRaw ? AppUtils.formatReadableDateWithDay_(dueRaw, timeZone) : '',
+        givenDateReadable: givenRaw ? AppUtils.formatReadableDateWithDay_(givenRaw, timeZone) : '',
+        done: done,
+        status: status,
+        isOverdue: isOverdue,
+        isDueSoon: isDueSoon,
+        route: String(r['Type / Route'] || r['Route'] || '').trim(),
+        notes: String(r['Notes / Reminders'] || r['Notes'] || '').trim(),
+        brand: String(r['Brand Name'] || '').trim(),
+        manufacturer: String(r['Manufacturer'] || '').trim(),
+        batchNo: String(r['Batch No.'] || '').trim(),
+        placeDoctor: placeDoctor,
+        rowIndex: r._rowIndex || null,
+        sortKey: parseImmunisationSortKey_(r, idx),
+        order: idx
+      };
+    });
+
+    items.sort(function(a, b) {
+      if (a.sortKey !== b.sortKey) return a.sortKey - b.sortKey;
+      return a.order - b.order;
+    });
+
+    var doneItems = items.filter(function(x) { return x.done; });
+    var pendingItems = items.filter(function(x) { return !x.done; });
+    var overdueCount = pendingItems.filter(function(x) { return x.isOverdue; }).length;
+    var upcomingCount = pendingItems.length - overdueCount;
+
+    var visitMap = Object.create(null);
+    var visits = [];
+    pendingItems.forEach(function(it) {
+      var vKey = (it.ageStage || 'Scheduled Visit') + '|' + (it.dueDateRaw || '');
+      if (!visitMap[vKey]) {
+        visitMap[vKey] = {
+          key: vKey,
+          ageStage: it.ageStage || 'Scheduled Visit',
+          dueDateRaw: it.dueDateRaw,
+          dueDateReadable: it.dueDateReadable,
+          isOverdue: false,
+          isDueSoon: false,
+          status: it.status,
+          vaccines: []
+        };
+        visits.push(visitMap[vKey]);
+      }
+      var vg = visitMap[vKey];
+      vg.vaccines.push(it);
+      if (it.isOverdue) { vg.isOverdue = true; vg.status = 'Overdue'; }
+      else if (it.isDueSoon && !vg.isOverdue) { vg.isDueSoon = true; vg.status = 'Due Soon'; }
+    });
+
+    var overdueVisits = visits.filter(function(v) { return v.isOverdue; });
+    var upcomingVisits = visits.filter(function(v) { return !v.isOverdue; });
+    var nextVisit = overdueVisits[0] || upcomingVisits[0] || null;
+    var nextUpcomingVisit = upcomingVisits[0] || null;
+
+    var nextSummaryTitle = '';
+    if (nextVisit && nextVisit.vaccines.length > 0) {
+      var firstV = nextVisit.vaccines[0].vaccineName;
+      nextSummaryTitle = nextVisit.vaccines.length > 1
+        ? (firstV + ' (+' + (nextVisit.vaccines.length - 1) + ' more)')
+        : firstV;
+    }
+
+    return {
+      total: items.length,
+      done: doneItems.length,
+      overdue: overdueCount,
+      upcoming: upcomingCount,
+      pct: items.length > 0 ? Math.round((doneItems.length / items.length) * 100) : 0,
+      nextVisit: nextVisit,
+      nextUpcomingVisit: nextUpcomingVisit,
+      overdueVisitCount: overdueVisits.length,
+      nextSummaryTitle: nextSummaryTitle,
+      pendingItems: pendingItems,
+      items: items
     };
   }
 
@@ -2314,7 +2441,8 @@ var DataService = (function() {
     buildCompanionContext_: buildCompanionContext_,
     buildSettingsPayload_: buildSettingsPayload_,
     saveDynamicSettings_: saveDynamicSettings_,
-    saveQuickEntry_: saveQuickEntry_
+    saveQuickEntry_: saveQuickEntry_,
+    summarizeImmunisationRows_: summarizeImmunisationRows_
   };
 
 })();
