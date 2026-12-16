@@ -377,6 +377,7 @@
             ? Math.min(100,(state.appearance || experienceDefaults()).speed*2.2) : (state.appearance || experienceDefaults()).speed,
           particles: (state.appearance || experienceDefaults()).particles,
           sparkle: (state.appearance || experienceDefaults()).starlight, palette: state.resolvedPalette,
+          startupBurst: state.loadingKind === 'startup',
           progressRatio: sig.progressRatio, urgentCount: sig.urgentCount, atmosphere: sig.atmosphere };
       });
     }
@@ -2590,7 +2591,8 @@
           '<button type="submit" class="inline-edit-btn" style="padding:0 14px;min-height:44px;">Save</button>' +
         '</form>' +
         '<div class="wins-meta" style="margin-top:7px;">✨ ' + todayWins.length + ' win' + (todayWins.length === 1 ? '' : 's') + ' today · ' +
-          ((payload.littleWins && payload.littleWins.momentsCaptured) || 0) + ' workbook moments · Consistency over perfection.</div>' +
+          ((Array.isArray(payload.completedToday) && payload.completedToday.length) ? (payload.completedToday.length + ' logged in sheet today · ') : '') +
+          ((payload.littleWins && payload.littleWins.momentsCaptured) || 0) + ' workbook moments.</div>' +
       '</div>';
 
       var cards=(homeWidget('priorities')?priHtml:'')+(homeWidget('wins')?jarHtml:'');return cards?'<div class="philosophy-strip">'+cards+'</div>':'';
@@ -2784,6 +2786,56 @@
         option('Experience page names','experienceNames')+option('Daily Oxygen','dailyOxygen')+option('One act of care','careInvitation')+
         DAILY_RITUALS.map(function(r){return '<label class="gt-setting-row"><span>'+r[2]+' · '+r[3]+'</span><input type="checkbox"'+(p.ritualKeys.indexOf(r[0])!==-1?' checked':'')+' onchange="App.toggleRitualPreference(\''+r[0]+'\',this.checked)"></label>';}).join('')+'</div>';
     }
+    function renderCompletedTodayCard(items) {
+      if (state.privacyMode || !Array.isArray(items) || items.length === 0) return '';
+      var chips = items.map(function(it) {
+        return '<button type="button" class="gt-done-chip" onclick="App.navigate(\'' + escapeHtml(it.screenKey || 'HOME') + '\'' + (it.screenKey === 'CARE' ? ', \'immunisation-schedule-card\'' : '') + ')">' +
+          '✓ ' + escapeHtml(it.title) + ' <small>' + escapeHtml(it.category || 'Done today') + '</small></button>';
+      }).join('');
+      return '<div class="card is-collapsed gt-done-today-card" data-gt-chapter-key="done-today">' +
+        '<div class="card-title is-collapsible" onclick="App.toggleSection(this, \'__DONE_TODAY__\')">' +
+          '<span class="gt-chapter-card-title">✅ Done Today · ' + items.length + ' Completed<small>' + escapeHtml(items.slice(0, 3).map(function(x) { return x.title; }).join(', ')) + '</small></span>' +
+          '<div class="card-title-right"><span class="badge badge-success">' + items.length + '</span><span class="collapse-chevron">▾</span></div>' +
+        '</div>' +
+        '<div class="card-body"><div class="card-body-inner"><div class="gt-done-today-list">' + chips + '</div></div></div>' +
+      '</div>';
+    }
+
+    function enableGeminiWithConsent(includeWorkbook) {
+      if (!state.hasInitialized) return;
+      var ai = state.aiStatus || {};
+      if (!ai.hasApiKey && !ai.configured) {
+        showToast('info', 'GEMINI_API_KEY needed', 'Add GEMINI_API_KEY in Apps Script Project Settings → Script Properties or paste it in Settings → Intelligence & Lumi.', 5500);
+        openSettings('domains');
+        return;
+      }
+      var nextSettings = Object.assign({}, state.settings || {}, {
+        AI_ENABLED: 'TRUE',
+        AI_EXTERNAL_PROCESSING_CONSENT: 'TRUE',
+        AI_INCLUDE_WORKBOOK_CONTEXT: includeWorkbook !== false ? 'TRUE' : (String((state.settings && state.settings.AI_INCLUDE_WORKBOOK_CONTEXT) || 'false').toUpperCase() === 'TRUE' ? 'TRUE' : 'FALSE')
+      });
+      showToast('info', 'Activating Gemini AI…', 'Saving explicit consent to APP CONFIG.', 2500);
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success && res.data && res.data.settingsPayload) {
+            state.settingsPayload = res.data.settingsPayload;
+            state.settings = res.data.settingsPayload.settings || nextSettings;
+            state.aiStatus = res.data.settingsPayload.aiStatus || Object.assign({}, state.aiStatus, { configured: true, enabled: true, aiEnabledSetting: true, consentSetting: true });
+            invalidateScreenCache();
+            celebrateSparkle('✦ Gemini AI Active', 'Lumi & Smart Brief now use live Gemini guidance.');
+            if (!document.getElementById('companion-backdrop').classList.contains('hidden')) renderCompanionTab('story');
+            if (!document.getElementById('settings-backdrop').classList.contains('hidden')) renderSettingsTab('domains');
+            requestInitialData(true);
+          } else {
+            showToast('warn', 'Could not activate Gemini', (res && res.error) || 'Open Settings → Privacy & Advanced.');
+          }
+        })
+        .withFailureHandler(function(err) {
+          showToast('warn', 'Activation error', (err && err.message) || 'Open Settings to save consent.');
+        })
+        .saveDynamicSettings({ settings: nextSettings }, SESSION_TICKET);
+    }
+
     function renderDashboard(payload) {
       var child = payload.child || {};
       var hidePersonal = state.privacyMode || Boolean(child.hidden);
@@ -2830,9 +2882,10 @@
       }
       var reminders=role.key==='child'?'':renderProactiveSpotlight(payload.proactiveAlerts,payload.actionQueue);
       var predictionsCard=role.key==='child'?'':renderProactivePredictionsCard(payload);
+      var doneTodayCard=role.key==='child'?'':renderCompletedTodayCard(payload.completedToday);
       var nextActions=role.key!=='child'&&payload.actionQueue&&payload.actionQueue.length?renderActionQueue(payload.actionQueue):'';
       var oxygen=renderIntentionalLiving();
-      if(reminders||predictionsCard||nextActions||oxygen)html+='<div class="gt-story-divider"><span>01</span><div><strong>Be here today</strong><small>Care for what matters now.</small></div></div>'+reminders+predictionsCard;
+      if(reminders||predictionsCard||doneTodayCard||nextActions||oxygen)html+='<div class="gt-story-divider"><span>01</span><div><strong>Be here today</strong><small>Care for what matters now.</small></div></div>'+doneTodayCard+reminders+predictionsCard;
       html += '<div class="gt-home-today">'+nextActions+'<div id="intentional-living-slot">'+oxygen+'</div></div>';
       if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() !== 'false') {
         var practices=renderHomePhilosophyStrip(payload);
@@ -3186,12 +3239,21 @@
       var list = sp.domainInsights || [];
       var selected = list.filter(function(d) { return d.domainKey === state.selectedDomainEdit; })[0] || list[0];
       var ai = sp.aiStatus || state.aiStatus || {};
-
       var domainOptions = list.map(function(d) {
         return '<option value="' + escapeHtml(d.domainKey) + '"' + (selected && d.domainKey === selected.domainKey ? ' selected' : '') + '>' + escapeHtml(d.label) + ' (' + escapeHtml(d.screenKey) + ')</option>';
       }).join('');
+      var aiDiagHtml = '';
+      if (!storyAIEnabled()) {
+        aiDiagHtml = '<div class="gt-ai-diag-box">' +
+          '<div style="font-size:0.8rem;font-weight:700;color:var(--text-primary);">' +
+            (ai.hasApiKey ? '🔑 GEMINI_API_KEY detected in Script Properties — Consent switch needed' : '🤖 Gemini AI is currently in Stage 1 Offline Mode') +
+          '</div>' +
+          '<div class="item-sub">API Key: <strong>' + (ai.hasApiKey ? '✓ Detected' : 'Not detected') + '</strong> · AI_ENABLED: <strong>' + (ai.aiEnabledSetting !== false && String((state.settings || {}).AI_ENABLED || 'false').toUpperCase() === 'TRUE' ? 'ON' : 'OFF') + '</strong> · External Consent: <strong>' + (String((state.settings || {}).AI_EXTERNAL_PROCESSING_CONSENT || 'false').toUpperCase() === 'TRUE' ? 'ON' : 'OFF') + '</strong></div>' +
+          (ai.hasApiKey ? '<div><button type="button" class="gt-quick-done-btn" onclick="App.enableGeminiWithConsent(true)">✦ Enable Gemini AI &amp; Consent Now</button></div>' : '') +
+        '</div>';
+      }
 
-      return '<form onsubmit="event.preventDefault(); App.submitDynamicSettings(\'domains\', this);">' +
+      return aiDiagHtml + '<form onsubmit="event.preventDefault(); App.submitDynamicSettings(\'domains\', this);">' +
         '<div class="card" style="margin-bottom:12px;">' +
           '<div class="card-title"><span>✦ Domain Priority &amp; Dynamic Gemini Prompt</span><span class="badge badge-info">APP CONFIG · G</span></div>' +
           '<div class="form-group"><label class="form-label">Select Life Domain</label>' +
@@ -3404,7 +3466,12 @@
         : '';
 
       var roleHint = currentFamilyRole();
-      return '<div class="gt-lumi-scroll"><div class="gt-lumi-context"><span>'+escapeHtml(currentExperienceName(state.activeScreen||'HOME'))+' · '+escapeHtml(roleHint.label)+'</span>'+aiBadge+'<button type="button" class="gt-settings-back" onclick="App.resetLumiConversation()"'+(state.advisorBusy?' disabled':'')+'>New conversation</button></div>'+focusPillHtml+chartCtxHtml+
+      var aiState = state.aiStatus || {};
+      var aiUnlockBanner = (!storyAIEnabled() && aiState.hasApiKey)
+        ? '<div class="gt-ai-diag-box"><div><strong>🔑 GEMINI_API_KEY is saved</strong> — turn on explicit AI consent once to activate Gemini answers &amp; predictions.</div>' +
+          '<button type="button" class="gt-quick-done-btn" onclick="App.enableGeminiWithConsent(true)">✦ Activate Gemini AI Now</button></div>'
+        : '';
+      return '<div class="gt-lumi-scroll"><div class="gt-lumi-context"><span>'+escapeHtml(currentExperienceName(state.activeScreen||'HOME'))+' · '+escapeHtml(roleHint.label)+'</span>'+aiBadge+'<button type="button" class="gt-settings-back" onclick="App.resetLumiConversation()"'+(state.advisorBusy?' disabled':'')+'>New conversation</button></div>'+aiUnlockBanner+focusPillHtml+chartCtxHtml+
         (!state.advisorHistory.length?'<div class="gt-lumi-welcome"><span class="gt-lumi-welcome-star" aria-hidden="true">✦</span><h3>'+(focusItem?escapeHtml(focusItem.title):'What is on your mind?')+'</h3><div id="lumi-intro" class="gt-lumi-intro">'+narrativeMarkup(focusItem?(focusItem.detail||'Ask anything about timing, preparation, or next steps for this item.'):'You belong here. What would help you live with more care today?')+'</div><div class="gt-lumi-suggestion-label">Ways Lumi can help · '+(focusItem?'tailored to this item':'based on this experience')+'</div><div class="gt-lumi-prompts">'+contextPrompts+'</div></div>':'')+
         '<details class="gt-lumi-reflections"><summary>Family reflections &amp; little wins</summary>'+renderWeeklyReflection()+
         (celebrationsHtml?'<div class="card"><div class="card-title">Little wins</div>'+celebrationsHtml+'</div>':'')+
@@ -4789,6 +4856,24 @@
         if (lockPrimaryToRow) return f.editable;
         return f.editable || (isUpdateMode && f.headerName === section.primaryHeader);
       });
+      if (isUpdateMode && formDef.sourceKey === 'IMMUNISATION_SCHEDULE' && Array.isArray(section.headers)) {
+        var extraImmCols = ['Place & Doctor', 'Hospital / Doctor / Place', 'Brand Name', 'Manufacturer', 'Batch No.', 'Expiry Date', 'Notes / Reminders', 'Notes'];
+        extraImmCols.forEach(function(col) {
+          if (section.headers.indexOf(col) !== -1 && !formFields.some(function(f) { return f.headerName === col; })) {
+            var isDateC = /date|expiry/i.test(col);
+            var isTextAreaC = /note|reminder/i.test(col);
+            formFields.push({
+              headerName: col,
+              fieldKey: col.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
+              displayLabel: col,
+              fieldType: isDateC ? 'DATE' : (isTextAreaC ? 'TEXTAREA' : 'TEXT'),
+              editable: true,
+              required: false,
+              options: []
+            });
+          }
+        });
+      }
 
       if (formFields.length === 0) {
         body.innerHTML = '<p class="item-sub">No editable fields configured for "' + escapeHtml(formDef.sourceKey) + '" in APP CONFIG.</p>' +
@@ -4796,7 +4881,7 @@
         return;
       }
 
-      var html = '<form id="quick-entry-form">';
+      var html = (isUpdateMode && activeRow ? '<p class="item-sub" style="margin-bottom:8px;">Update just the details you know right now — empty fields remain unchanged.</p>' : '') + '<form id="quick-entry-form">';
       formFields.forEach(function(f) {
         var isPrimarySelector = (!lockPrimaryToRow && isUpdateMode && !f.editable && f.headerName === section.primaryHeader);
         var currentVal = activeRow ? activeRow[f.headerName] : '';
@@ -4805,8 +4890,9 @@
           currentVal = getTodayIso();
         }
         var currentTrim = String(currentVal).trim();
+        var isFieldRequired = Boolean(f.required && !(isUpdateMode && activeRow));
 
-        html += '<div class="form-group"><label class="form-label">' + escapeHtml(f.displayLabel) + (f.required ? ' *' : '') + '</label>';
+        html += '<div class="form-group"><label class="form-label">' + escapeHtml(f.displayLabel) + (isFieldRequired ? ' *' : '') + '</label>';
 
         if (isPrimarySelector) {
           html += '<select class="form-control" name="' + escapeHtml(f.headerName) + '" data-primary-selector="1" required>';
@@ -4820,11 +4906,11 @@
           html += '</select>';
         } else if (f.fieldType === 'BOOLEAN') {
           var isTrue = currentVal === true || currentTrim.toUpperCase() === 'TRUE' || currentTrim.toLowerCase() === 'yes';
-          html += '<select class="form-control" name="' + escapeHtml(f.headerName) + '"' + (f.required ? ' required' : '') + '>' +
+          html += '<select class="form-control" name="' + escapeHtml(f.headerName) + '"' + (isFieldRequired ? ' required' : '') + '>' +
             '<option value="TRUE"' + (isTrue ? ' selected' : '') + '>Yes / Done</option>' +
             '<option value="FALSE"' + (!isTrue ? ' selected' : '') + '>No</option></select>';
         } else if (f.options && f.options.length > 0) {
-          html += '<select class="form-control" name="' + escapeHtml(f.headerName) + '"' + (f.required ? ' required' : '') + '>';
+          html += '<select class="form-control" name="' + escapeHtml(f.headerName) + '"' + (isFieldRequired ? ' required' : '') + '>';
           var matchedOpt = false;
           f.options.forEach(function(opt) {
             var isMatch = currentTrim.toLowerCase() === String(opt).trim().toLowerCase();
@@ -4836,13 +4922,13 @@
           }
           html += '</select>';
         } else if (f.fieldType === 'TEXTAREA' || (f.fieldType==='TEXT' && /\b(notes?|reflection|description|observations?|story)\b/i.test(f.headerName))) {
-          html += '<textarea class="form-control" rows="3" name="' + escapeHtml(f.headerName) + '"' + (f.required ? ' required' : '') + '>' + escapeHtml(String(currentVal)) + '</textarea>';
+          html += '<textarea class="form-control" rows="3" name="' + escapeHtml(f.headerName) + '"' + (isFieldRequired ? ' required' : '') + '>' + escapeHtml(String(currentVal)) + '</textarea>';
         } else {
           var isDateField = f.fieldType === 'DATE' || f.headerName.toLowerCase().indexOf('date') !== -1;
           var inputType = isDateField ? 'date' : (f.fieldType === 'NUMBER' || f.fieldType === 'CURRENCY' ? 'number' : 'text');
           var inputVal = isDateField ? normalizeDateForInput(currentVal) : String(currentVal);
           var stepAttr = (f.fieldType === 'NUMBER' || f.fieldType === 'CURRENCY') ? ' step="any"' : '';
-          html += '<input class="form-control" type="' + inputType + '"' + stepAttr + ' name="' + escapeHtml(f.headerName) + '" value="' + escapeHtml(inputVal) + '"' + (f.required ? ' required' : '') + '>';
+          html += '<input class="form-control" type="' + inputType + '"' + stepAttr + ' name="' + escapeHtml(f.headerName) + '" value="' + escapeHtml(inputVal) + '"' + (isFieldRequired ? ' required' : '') + '>';
         }
         html += '</div>';
       });
@@ -5158,8 +5244,8 @@
         hour: '2-digit',
         minute: '2-digit'
       });
-      el.textContent = 'Synced ' + timeStr;
-      el.title = d.toLocaleString('en-IN', { timeZone: getTimeZone() }) + ' · ' + getTimeZone();
+      el.textContent = timeStr;
+      el.title = 'Synced ' + d.toLocaleString('en-IN', { timeZone: getTimeZone() }) + ' · ' + getTimeZone();
     }
 
     function onError(err) {
@@ -5216,6 +5302,7 @@
       shareVisitBrief: shareVisitBrief,
       downloadVisitIcs: downloadVisitIcs,
       saveMemberPrefsToServer: saveMemberPrefsToServer,
+      enableGeminiWithConsent: enableGeminiWithConsent,
       askLumiActionItem: askLumiActionItem,
       askLumiPrediction: askLumiPrediction,
       clearFocusItemContext: clearFocusItemContext,

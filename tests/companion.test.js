@@ -893,9 +893,9 @@ function testHybridSyncQuickCompleteAndFamilyRoles(){
   assert.ok(preds.some(p => p.id === 'pred_fin_best_date'), 'Best SSY deposit timing before 5th predicted');
   assert.ok(preds.some(p => p.id === 'pred_doc_chain'), 'Birth Certificate -> Baal Aadhaar sequence predicted');
 
-  // 2. Context-aware Ask Lumi + Family Roles + Clinic Visit Modal + Visual Stepper + Jar SVG
+  // 2. Context-aware Ask Lumi + Family Roles + Clinic Visit Modal + Visual Stepper + Jar SVG + Done Today + Partial Vaccine Edit
   const source = read('src/JavaScript.html').match(/<script[^>]*>([\s\S]*?)<\/script>/i)[1];
-  const exposed = source.replace('      init: init,', '      init: init, __state:state,__askCtx:askLumiContextPrompt,__role:setFamilyRole,__greet:getPersonalGreeting,__prefs:normalizeExperience,__preds:renderProactivePredictionsCard,__jarSvg:renderVisualThumbsUpJar,__scannable:formatScannableTitle,__immCard:renderImmunisationScheduleCard,__skySignals:computeSkyDataSignals,');
+  const exposed = source.replace('      init: init,', '      init: init, __state:state,__askCtx:askLumiContextPrompt,__role:setFamilyRole,__greet:getPersonalGreeting,__prefs:normalizeExperience,__preds:renderProactivePredictionsCard,__jarSvg:renderVisualThumbsUpJar,__scannable:formatScannableTitle,__immCard:renderImmunisationScheduleCard,__skySignals:computeSkyDataSignals,__doneToday:renderCompletedTodayCard,__storyView:renderCompanionStoryView,');
   const mockEl = () => ({ innerHTML: '', textContent: '', value: '', dataset: {}, style: {}, setAttribute(){}, getAttribute(){ return ''; }, classList: { add(){}, remove(){}, toggle(){}, contains(){ return true; } }, querySelector: () => null, focus(){} });
   const feSandbox = { window: {}, document: { documentElement: mockEl(), body: mockEl(), addEventListener() {}, getElementById: mockEl, querySelector: () => null, querySelectorAll: () => [] } };
   vm.createContext(feSandbox);
@@ -917,6 +917,17 @@ function testHybridSyncQuickCompleteAndFamilyRoles(){
   assert.equal(split.due, 'Thu, 10 Dec 2026 (6 days ago)');
   const immCardHtml = app.__immCard(null, ov, '');
   assert.ok(immCardHtml.includes('gt-imm-stepper') && immCardHtml.includes('Clinic Visit'), 'Immunisation card renders visual stepper & Clinic Visit bundle trigger');
+  const doneHtml = app.__doneToday([{ title: 'Pentavalent-1', category: 'Vaccine · 6 Weeks', screenKey: 'CARE' }]);
+  assert.ok(doneHtml.includes('Done Today') && doneHtml.includes('Pentavalent-1'), 'Done Today card surfaces today workbook completions');
+  s.aiStatus = { configured: false, enabled: false, hasApiKey: true };
+  assert.ok(app.__storyView({}).includes('Activate Gemini AI Now'), 'Lumi surfaces 1-click consent activation when API key exists without consent');
+
+  // Verify partial vaccine update leaves optional unfilled fields unblocked while keeping APPEND required checks strict
+  const partialEditRes = gsSandbox.DataService.saveQuickEntry_('RECORD_VACCINE', { _rowIndex: 22, 'Opted Channel': 'Private (Paid)', 'Place & Doctor': 'City Clinic' }, Object.assign({}, cfg, {
+    forms: [{ formKey: 'RECORD_VACCINE', sourceKey: 'IMMUNISATION_SCHEDULE', mode: 'UPDATE', requiredFieldKeys: ['vaccine_name', 'vaccine_given_date'] }],
+    fieldsBySource: { IMMUNISATION_SCHEDULE: { 'Opted Channel': { editable: true, fieldKey: 'opted_channel' }, 'Given Date': { editable: true, fieldKey: 'vaccine_given_date', required: true } } }
+  }));
+  assert.equal(partialEditRes.sheetName, 'Immunisation Schedule', 'Partial UPDATE allows editing details even before Given Date is entered');
 
   // 3. Data-driven GTGalaxy celebrate hook
   const galaxySandbox = {};

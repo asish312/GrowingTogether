@@ -169,7 +169,14 @@ function getInitialAppData(sessionTicket) {
       childDisplayName: getChildDisplayName_(config.settings),
       userMemberPrefs: DataService.getUserMemberPreferences_(),
       dailyQuote: null,
-      aiStatus: { configured: aiStatus.configured, enabled: aiStatus.enabled }
+      aiStatus: {
+        configured: Boolean(aiStatus.configured),
+        enabled: Boolean(aiStatus.enabled),
+        hasApiKey: Boolean(aiStatus.hasApiKey),
+        aiEnabledSetting: Boolean(aiStatus.aiEnabledSetting),
+        consentSetting: Boolean(aiStatus.consentSetting),
+        model: aiStatus.model || 'gemini-2.5-flash'
+      }
     });
   } catch (err) {
     console.error('getInitialAppData failed: ' + err.message);

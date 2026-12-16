@@ -26,14 +26,22 @@ var AIAdvisor = (function() {
   ].join('\n');
 
   function getGeminiConfig_(settings) {
-    var aiEnabled = AppUtils.parseBoolean_(settings && settings.AI_ENABLED, false) &&
-      AppUtils.parseBoolean_(settings && settings.AI_EXTERNAL_PROCESSING_CONSENT, false) &&
-      !AppUtils.parseBoolean_(settings && settings.HIDE_PERSONAL_DATA, false);
-    if (!aiEnabled) {
-      return { configured: false, enabled: false, apiKey: '', model: DEFAULT_MODEL };
-    }
+    var aiEnabledSetting = AppUtils.parseBoolean_(settings && settings.AI_ENABLED, false);
+    var consentSetting = AppUtils.parseBoolean_(settings && settings.AI_EXTERNAL_PROCESSING_CONSENT, false);
+    var hidePersonalData = AppUtils.parseBoolean_(settings && settings.HIDE_PERSONAL_DATA, false);
+    var aiEnabled = aiEnabledSetting && consentSetting && !hidePersonalData;
+
     if (typeof PropertiesService === 'undefined') {
-      return { configured: false, enabled: true, apiKey: '', model: DEFAULT_MODEL };
+      return {
+        configured: false,
+        enabled: aiEnabled,
+        hasApiKey: false,
+        aiEnabledSetting: aiEnabledSetting,
+        consentSetting: consentSetting,
+        hidePersonalData: hidePersonalData,
+        apiKey: '',
+        model: DEFAULT_MODEL
+      };
     }
 
     var props = PropertiesService.getScriptProperties();
@@ -48,9 +56,13 @@ var AIAdvisor = (function() {
     }
     var model = String(props.getProperty('GEMINI_MODEL') || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
     return {
-      configured: Boolean(apiKey),
+      configured: aiEnabled && Boolean(apiKey),
       enabled: aiEnabled,
-      apiKey: apiKey,
+      hasApiKey: Boolean(apiKey),
+      aiEnabledSetting: aiEnabledSetting,
+      consentSetting: consentSetting,
+      hidePersonalData: hidePersonalData,
+      apiKey: aiEnabled ? apiKey : '',
       model: model
     };
   }

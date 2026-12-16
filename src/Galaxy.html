@@ -158,9 +158,10 @@ var GTGalaxy = (function () {
       for(var i=0;i<count;i++){
         var star=stars[i]; if(!star)star=stars[i]=randomStar(null,true);
         var before=project(star,w,h,pointer);
-        if(mode==='galaxy')star.z-=dt*.045*profile.speed*speed;
-        var p=mode==='galaxy'?project(star,w,h,pointer):{x:w*(.5+star.x*.6)+Math.sin(clock*.18+star.phase)*18+pointer.x*12,y:h*(.5+star.y*.6)+Math.cos(clock*.12+star.phase)*14+pointer.y*12};
-        if((mode==='galaxy'&&star.z<.24) || p.x<-24 || p.x>w+24 || p.y<-24 || p.y>h+24){randomStar(star,false);continue;}
+        var burstMul = settings.startupBurst ? 2.15 : 1;
+        if(mode==='galaxy' || settings.startupBurst) star.z-=dt*.045*profile.speed*speed*burstMul;
+        var p=(mode==='galaxy' || settings.startupBurst)?project(star,w,h,pointer):{x:w*(.5+star.x*.6)+Math.sin(clock*.18+star.phase)*18+pointer.x*12,y:h*(.5+star.y*.6)+Math.cos(clock*.12+star.phase)*14+pointer.y*12};
+        if(((mode==='galaxy' || settings.startupBurst)&&star.z<.24) || p.x<-24 || p.x>w+24 || p.y<-24 || p.y>h+24){randomStar(star,false);continue;}
         // A bounded local gravity ripple around the mouse, without moving the document.
         if(mouseInfluence>.01 && settings.pointer!==false){
           var mx=(pointer.x+1)*w*.5,my=(pointer.y+1)*h*.5,dx=p.x-mx,dy=p.y-my;

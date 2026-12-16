@@ -591,6 +591,7 @@ var DataService = (function() {
       memCount: memCount
     });
     var proactivePredictions = buildProactivePredictions_(config, timeZone, childPayload, finReality, hidePersonalData);
+    var completedToday = buildCompletedToday_(config, timeZone, hidePersonalData);
 
     return {
       screen: screenDef,
@@ -603,6 +604,7 @@ var DataService = (function() {
       livingStory: livingStory,
       proactiveAlerts: proactiveAlerts,
       proactivePredictions: proactivePredictions,
+      completedToday: completedToday,
       companion: companion,
       actionQueue: actionQueue,
       domainInsights: domainInsights,
@@ -2308,15 +2310,23 @@ var DataService = (function() {
     }
 
     var fieldConfigs = config.fieldsBySource[sourceDef.sourceKey] || {};
+    var isUpdateMode = String(formDef.mode || '').toUpperCase().indexOf('UPDATE') !== -1;
     var editableHeaders = [];
     for (var h in fieldConfigs) {
       if (Object.prototype.hasOwnProperty.call(fieldConfigs, h) && fieldConfigs[h].editable) {
         editableHeaders.push(h);
-        var isRequired = fieldConfigs[h].required || (formDef.requiredFieldKeys && formDef.requiredFieldKeys.indexOf(fieldConfigs[h].fieldKey) !== -1);
+        var isRequired = !isUpdateMode && (fieldConfigs[h].required || (formDef.requiredFieldKeys && formDef.requiredFieldKeys.indexOf(fieldConfigs[h].fieldKey) !== -1));
         if (isRequired && (formValues[h] === undefined || formValues[h] === null || String(formValues[h]).trim() === '')) {
           throw new Error('Required field "' + fieldConfigs[h].displayLabel + '" cannot be empty.');
         }
       }
+    }
+    if (isUpdateMode && sourceDef.sourceKey === 'IMMUNISATION_SCHEDULE') {
+      ['Place & Doctor', 'Hospital / Doctor / Place', 'Brand Name', 'Manufacturer', 'Batch No.', 'Expiry Date', 'Notes / Reminders', 'Notes'].forEach(function(optCol) {
+        if (Object.prototype.hasOwnProperty.call(formValues, optCol) && editableHeaders.indexOf(optCol) === -1) {
+          editableHeaders.push(optCol);
+        }
+      });
     }
 
     if (editableHeaders.length === 0) {
@@ -2849,6 +2859,53 @@ var DataService = (function() {
     }
   }
 
+  /**
+   * Collects completed vaccines, checkups, milestones, memories, and wins recorded today in the sheet.
+   */
+  function buildCompletedToday_(config, timeZone, hidePersonalData) {
+    if (hidePersonalData) return [];
+    var tz = timeZone || 'Asia/Kolkata';
+    var todayIso = AppUtils.formatIsoDate_(new Date(), tz);
+    var items = [];
+    var pushIfToday = function(dateVal, title, category, screenKey) {
+      if (!dateVal) return;
+      var iso = /^\d{4}-\d{2}-\d{2}/.test(String(dateVal).trim())
+        ? String(dateVal).trim().slice(0, 10)
+        : AppUtils.formatIsoDate_(dateVal, tz);
+      if (iso === todayIso && title) {
+        items.push({ title: String(title), category: category, screenKey: screenKey });
+      }
+    };
+    var loadAll = function(sKey) {
+      var src = findSource_(config, sKey);
+      if (!src) return [];
+      return SpreadsheetRepository.fetchSheetRows_(src.sheetName, src.headerRow, src.firstDataRow).rows || [];
+    };
+
+    loadAll('IMMUNISATION_SCHEDULE').forEach(function(r) {
+      if (r['Given Date']) pushIfToday(r['Given Date'], r['Vaccine Name'], 'Vaccine · ' + (r['Age Stage'] || 'Done'), 'CARE');
+    });
+    loadAll('GROWTH_CHECKUPS').forEach(function(r) {
+      if (r['Visit Date']) pushIfToday(r['Visit Date'], (r['Visit / Age Stage'] || 'Checkup') + (r['Actual Weight (kg)'] ? (' · ' + r['Actual Weight (kg)'] + ' kg') : ''), 'Growth Checkup', 'CARE');
+    });
+    loadAll('MASTER_TIMELINE').forEach(function(r) {
+      if (r['Completed Date']) pushIfToday(r['Completed Date'], r['Task / Milestone'], 'Milestone Completed', 'FUTURE');
+    });
+    loadAll('MEMORIES_MILESTONES').forEach(function(r) {
+      pushIfToday(r.Date, r['Milestone / Experience'], 'Memory', 'JOURNAL');
+    });
+    loadAll('CAPABILITY_PORTFOLIO').forEach(function(r) {
+      pushIfToday(r.Date, r['Small Win'] || r['Chosen Challenge'], 'Small Win', 'JOURNAL');
+    });
+    loadAll('HEALTH_HISTORY').forEach(function(r) {
+      pushIfToday(r.Date, r['Visit / Event'], 'Health Note', 'CARE');
+    });
+    loadAll('COMPANION_LOG').forEach(function(r) {
+      pushIfToday(r.Date, r.Entry, r.Type || 'Living Studio', 'HOME');
+    });
+    return items.slice(0, 20);
+  }
+
   function saveUserMemberPreferences_(prefs) {
     if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) throw new Error('Invalid member preferences.');
     var clean = {
@@ -2926,6 +2983,7 @@ var DataService = (function() {
     saveClinicVisitBundle_: saveClinicVisitBundle_,
     getUserMemberPreferences_: getUserMemberPreferences_,
     saveUserMemberPreferences_: saveUserMemberPreferences_,
+    buildCompletedToday_: buildCompletedToday_,
     buildProactivePredictions_: buildProactivePredictions_,
     buildWorkbookOperationalContext_: buildWorkbookOperationalContext_,
     summarizeImmunisationRows_: summarizeImmunisationRows_
