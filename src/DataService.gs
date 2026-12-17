@@ -2321,10 +2321,16 @@ var DataService = (function() {
         }
       }
     }
-    if (isUpdateMode && sourceDef.sourceKey === 'IMMUNISATION_SCHEDULE') {
-      ['Place & Doctor', 'Hospital / Doctor / Place', 'Brand Name', 'Manufacturer', 'Batch No.', 'Expiry Date', 'Notes / Reminders', 'Notes'].forEach(function(optCol) {
-        if (Object.prototype.hasOwnProperty.call(formValues, optCol) && editableHeaders.indexOf(optCol) === -1) {
-          editableHeaders.push(optCol);
+    var existingRowForUpdate = null;
+    if (isUpdateMode && sourceDef.writeMode === 'CONTROLLED_UPDATE') {
+      var peekRows = SpreadsheetRepository.fetchSheetRows_(sourceDef.sheetName, sourceDef.headerRow || 1, sourceDef.firstDataRow || 2);
+      var peekIdx = Number(formValues._rowIndex);
+      existingRowForUpdate = (peekRows.rows || []).filter(function(r) { return Number(r._rowIndex) === peekIdx; })[0] || null;
+      var peekFormulas = (existingRowForUpdate && Array.isArray(existingRowForUpdate._formulaColumns)) ? existingRowForUpdate._formulaColumns : [];
+      (peekRows.headers || []).forEach(function(hdr) {
+        if (!hdr || hdr === sourceDef.primaryHeader || /^🔒/.test(hdr) || peekFormulas.indexOf(hdr) !== -1) return;
+        if (Object.prototype.hasOwnProperty.call(formValues, hdr) && editableHeaders.indexOf(hdr) === -1) {
+          editableHeaders.push(hdr);
         }
       });
     }
@@ -2417,6 +2423,9 @@ var DataService = (function() {
       aiStatus: {
         configured: Boolean(aiInfo.configured),
         enabled: Boolean(aiInfo.enabled),
+        hasApiKey: Boolean(aiInfo.hasApiKey),
+        aiEnabledSetting: Boolean(aiInfo.aiEnabledSetting),
+        consentSetting: Boolean(aiInfo.consentSetting),
         model: aiInfo.model || 'gemini-2.5-flash'
       }
     };
@@ -2906,6 +2915,42 @@ var DataService = (function() {
     return items.slice(0, 20);
   }
 
+  /**
+   * Direct controlled-update writer for any editable non-formula column on any CONTROLLED_UPDATE source
+   * (supports modifying or reopening completed items without requiring an entry in E. QUICK ACTION REGISTRY).
+   */
+  function updateSourceRecord_(sourceKey, rowIndex, formValues, config) {
+    var key = String(sourceKey || '').toUpperCase();
+    var rIdx = Number(rowIndex);
+    if (!key || !Number.isInteger(rIdx) || rIdx < 2) throw new Error('Invalid record reference.');
+    var sourceDef = findSource_(config, key);
+    if (!sourceDef) throw new Error('Source "' + key + '" not found.');
+    if (sourceDef.writeMode === 'READ_ONLY' || sourceDef.writeMode === 'APPEND_ONLY') {
+      throw new Error('Source "' + sourceDef.sheetName + '" does not allow row updates.');
+    }
+    var fetched = SpreadsheetRepository.fetchSheetRows_(sourceDef.sheetName, sourceDef.headerRow || 1, sourceDef.firstDataRow || 2);
+    var targetRow = (fetched.rows || []).filter(function(r) { return Number(r._rowIndex) === rIdx; })[0];
+    if (!targetRow) throw new Error('Record #' + rIdx + ' not found. Please refresh.');
+    var formulas = Array.isArray(targetRow._formulaColumns) ? targetRow._formulaColumns : [];
+    var editableHeaders = (fetched.headers || []).filter(function(h) {
+      return h && h !== sourceDef.primaryHeader && !/^🔒/.test(h) && formulas.indexOf(h) === -1;
+    });
+    var cleanValues = {};
+    Object.keys(formValues || {}).forEach(function(k) {
+      if (k === '_rowIndex' || formulas.indexOf(k) !== -1) return;
+      if (editableHeaders.indexOf(k) !== -1) cleanValues[k] = formValues[k];
+    });
+    if (Object.keys(cleanValues).length === 0) throw new Error('No editable changes to save.');
+    return SpreadsheetRepository.updateRecord_(
+      sourceDef.sheetName,
+      sourceDef.headerRow || 1,
+      sourceDef.firstDataRow || 2,
+      rIdx,
+      cleanValues,
+      editableHeaders
+    );
+  }
+
   function saveUserMemberPreferences_(prefs) {
     if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) throw new Error('Invalid member preferences.');
     var clean = {
@@ -2983,6 +3028,7 @@ var DataService = (function() {
     saveClinicVisitBundle_: saveClinicVisitBundle_,
     getUserMemberPreferences_: getUserMemberPreferences_,
     saveUserMemberPreferences_: saveUserMemberPreferences_,
+    updateSourceRecord_: updateSourceRecord_,
     buildCompletedToday_: buildCompletedToday_,
     buildProactivePredictions_: buildProactivePredictions_,
     buildWorkbookOperationalContext_: buildWorkbookOperationalContext_,

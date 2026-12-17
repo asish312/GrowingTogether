@@ -2585,12 +2585,27 @@
   .gt-header-utility-pill .gt-header-add{min-height:32px;height:32px;padding:0 11px;border-radius:10px;border:none;background:var(--gold-soft);color:var(--gold-text);font-weight:700;}
   .app-header .gt-discover-launch{min-height:36px;height:36px;padding:0 11px;border-radius:12px;}
   .app-header .alert-beacon-btn{min-height:34px;padding:0 10px;font-size:.73rem;}
+  /* Top-Right FINORA Bell Counter & Corner Role Pill */
+  .gt-bell-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:34px;min-width:40px;padding:0 9px;border-radius:12px;border:1px solid var(--coral-border);background:var(--coral-soft);color:var(--coral-text);}
+  .gt-bell-count{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--coral);color:#fff;font-size:.66rem;font-weight:800;line-height:1;}
+  .gt-header-role-pill{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 10px;border-radius:var(--radius-pill);border:1px solid var(--border-color);background:var(--surface);color:var(--text-primary);font-size:.71rem;font-weight:700;cursor:pointer;white-space:nowrap;}
+  .gt-header-role-pill:hover{border-color:var(--gold-border);color:var(--gold-text);}
+  .gt-hero-meta-btn{background:none;border:1px solid transparent;border-radius:var(--radius-md);padding:4px 8px;margin:-4px -8px;text-align:right;cursor:pointer;color:inherit;transition:border-color .2s,background-color .2s;}
+  .gt-hero-meta-btn:hover{border-color:var(--gold-border);background:var(--surface-soft);}
+  /* Dazzling Animated Thumbs-Up Star Jar Showcase */
+  .gt-star-jar-showcase{position:relative;overflow:hidden;border-color:var(--gold-border);background:radial-gradient(circle at 18% 28%,rgba(245,181,68,.14),transparent 52%),radial-gradient(circle at 86% 80%,rgba(52,245,197,.10),transparent 55%),var(--surface);}
+  .gt-jar-hero-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:6px 0 10px;}
+  .gt-jar-hero-svg{width:84px;height:102px;flex-shrink:0;filter:drop-shadow(0 0 16px rgba(245,181,68,.25));cursor:pointer;}
+  @keyframes gtJarFloat{0%,100%{transform:translateY(0) scale(1);}50%{transform:translateY(-2.5px) scale(1.08);}}
+  .gt-jar-bob-star{transform-box:fill-box;transform-origin:center;animation:gtJarFloat 3.4s ease-in-out infinite,gtJarStarPop .5s var(--ease-out) both;}
+  @keyframes gtLiquidShimmer{0%,100%{opacity:.62;}50%{opacity:.88;}}
+  .gt-jar-liquid{animation:gtLiquidShimmer 4.2s ease-in-out infinite;transition:y .55s var(--ease-out),height .55s var(--ease-out);}
   .gt-done-today-card{margin-bottom:10px;border-color:var(--sage-border);background:linear-gradient(145deg,var(--sage-soft),var(--surface));}
   .gt-done-today-list{display:flex;flex-wrap:wrap;gap:6px;}
   .gt-done-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:var(--radius-pill);border:1px solid var(--sage-border);background:var(--surface);color:var(--text-primary);font-size:.75rem;font-weight:600;cursor:pointer;}
   .gt-done-chip small{color:var(--sage-text);font-size:.69rem;font-weight:700;}
   .gt-ai-diag-box{border:1px solid var(--gold-border);border-radius:var(--radius-sm);background:var(--gold-soft);padding:10px 12px;margin-bottom:10px;display:grid;gap:7px;}
-  [data-gt-motion="off"] .gt-jar-star-dot,[data-gt-motion="off"] #floating-lumi-dock .lumi-orb-dot,[data-gt-motion="off"] .aw-spark,[data-gt-motion="off"] .aw-sonar,[data-gt-motion="off"] .aw-orbit-track,[data-gt-motion="off"] .aw-planet,[data-gt-motion="off"] .awakening-scene::before,[data-gt-motion="off"] .modal-backdrop,[data-gt-motion="off"] .modal-sheet{animation:none!important;}
-  @media(prefers-reduced-motion:reduce){.gt-jar-star-dot,#floating-lumi-dock .lumi-orb-dot,.aw-spark,.aw-sonar,.aw-orbit-track,.aw-planet,.awakening-scene::before,.modal-backdrop,.modal-sheet{animation:none!important;}}
+  [data-gt-motion="off"] .gt-jar-star-dot,[data-gt-motion="off"] .gt-jar-bob-star,[data-gt-motion="off"] .gt-jar-liquid,[data-gt-motion="off"] #floating-lumi-dock .lumi-orb-dot,[data-gt-motion="off"] .aw-spark,[data-gt-motion="off"] .aw-sonar,[data-gt-motion="off"] .aw-orbit-track,[data-gt-motion="off"] .aw-planet,[data-gt-motion="off"] .awakening-scene::before,[data-gt-motion="off"] .modal-backdrop,[data-gt-motion="off"] .modal-sheet{animation:none!important;}
+  @media(prefers-reduced-motion:reduce){.gt-jar-star-dot,.gt-jar-bob-star,.gt-jar-liquid,#floating-lumi-dock .lumi-orb-dot,.aw-spark,.aw-sonar,.aw-orbit-track,.aw-planet,.awakening-scene::before,.modal-backdrop,.modal-sheet{animation:none!important;}}
   .hidden { display: none !important; }
 </style>

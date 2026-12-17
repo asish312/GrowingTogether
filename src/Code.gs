@@ -364,6 +364,24 @@ function saveClinicVisitBundle(bundle, requestToken, sessionTicket) {
 }
 
 /**
+ * Public API: Update editable non-formula fields on any CONTROLLED_UPDATE sheet row
+ * (including date/time edits and reopening completed items).
+ */
+function updateSourceRecord(sourceKey, rowIndex, formValues, requestToken, sessionTicket) {
+  try {
+    Security.verifyWebRequest_(null, sessionTicket, true);
+    var config = AppConfig.loadConfiguration_();
+    Security.checkAndRecordSubmissionToken_(requestToken);
+    var result = DataService.updateSourceRecord_(sourceKey, rowIndex, formValues, config);
+    SpreadsheetRepository.clearAllCaches_();
+    return AppUtils.buildSuccessPayload_(result);
+  } catch (err) {
+    console.error('updateSourceRecord(' + sourceKey + ') failed: ' + err.message);
+    return AppUtils.buildErrorPayload_(err.message || 'Failed to update record.');
+  }
+}
+
+/**
  * Public API: Saves per-signed-in-user role and UI perspective preferences in UserProperties.
  */
 function saveUserMemberPreferences(prefs, sessionTicket) {

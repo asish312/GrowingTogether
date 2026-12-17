@@ -58,9 +58,10 @@
           <button id="btn-discover" class="gt-discover-launch" type="button" disabled aria-haspopup="dialog" aria-controls="discover-backdrop" aria-expanded="false" aria-keyshortcuts="Control+K Meta+K" onclick="App.openDiscovery()"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span class="gt-discover-wide">Find</span><span class="gt-discover-short">Find</span><kbd>⌘K</kbd></button>
           <div class="header-actions">
             <span id="last-refresh" class="refresh-meta" role="status" title="Last workbook sync time">Syncing…</span>
-            <button id="header-alert-pill" class="alert-beacon-btn hidden" onclick="App.focusProactiveAlert()" aria-label="Proactive Attention Alerts" title="Needs gentle attention">
-              <span class="alert-beacon-dot" aria-hidden="true"></span>
-              <span id="header-alert-text">Attention</span>
+            <button id="header-role-pill" type="button" class="gt-header-role-pill hidden" onclick="App.openFamilyRoleModal()" title="Switch family member lens"></button>
+            <button id="header-alert-pill" class="alert-beacon-btn gt-bell-btn hidden" onclick="App.focusProactiveAlert()" aria-label="Due notifications" title="View due &amp; overdue reminders">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+              <span id="header-alert-text" class="gt-bell-count">0</span>
             </button>
             <div id="viewer-chip" class="gt-viewer-chip hidden" title="Display label derived from the active Google account, not a verified profile name">
               <span id="viewer-initial" class="gt-viewer-initial" aria-hidden="true"></span>

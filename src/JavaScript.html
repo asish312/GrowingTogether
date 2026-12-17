@@ -497,6 +497,7 @@
       updateSkyButton();
       state.hasInitialized = true;
       syncReadyControls();
+      syncRoleHeaderPill();
       syncCompanionDock();
       detectComebackDays();
 
@@ -859,6 +860,7 @@
       state.privacyMode = !state.privacyMode;state.domainAiComments={};
       state.inlineStoryRequest++;state.inlineStoryBusy=false;state.inlineStoryData=null;state.advisorBrief=null;state.advisorRequest++;state.advisorBusy=false;state.advisorHistory=[];state.activeChartContext='';syncLumiIdentity();
       updatePrivacyButton();
+      syncRoleHeaderPill();
       if (state.screenCache[state.activeScreen]) {
         renderActiveScreen(state.screenCache[state.activeScreen], false);
       }
@@ -1259,6 +1261,18 @@
           theme: state.theme || 'dark'
         }, SESSION_TICKET);
     }
+    function syncRoleHeaderPill() {
+      var el = document.getElementById('header-role-pill');
+      if (!el) return;
+      if (!state.hasInitialized || state.privacyMode) {
+        el.classList.add('hidden');
+        return;
+      }
+      var role = currentFamilyRole();
+      el.innerHTML = role.emoji + ' ' + escapeHtml(role.label) + ' ▾';
+      el.classList.remove('hidden');
+    }
+
     function setFamilyRole(roleKey, memberName) {
       var next = Object.assign({}, state.appearance || experienceDefaults());
       if (FAMILY_ROLES.some(function(r) { return r.key === roleKey; })) next.familyRole = roleKey;
@@ -1266,6 +1280,7 @@
       state.appearance = normalizeExperience(next);
       writeStorage(STORAGE_KEYS.EXPERIENCE, state.appearance);
       if (roleKey === 'child' && (!state.livingActivityTab || state.livingActivityTab === 'emptybox')) state.livingActivityTab = 'story';
+      syncRoleHeaderPill();
       updateGreeting();
       if (state.screenCache[state.activeScreen]) {
         renderActiveScreen(state.screenCache[state.activeScreen], false);
@@ -1445,13 +1460,8 @@
       var messages=getWelcomeMessages();
       state.welcomeIndex=state.welcomeIndex%messages.length;
       setNarrativeText('welcome-rotator-text',messages[state.welcomeIndex]);
-      var first=!state.greetingPlayed&&animateEntrance;
       state.greetingPlayed=true;
-      if(first){
-        writeNarrative('greeting','family-greeting',getPersonalGreeting(),scheduleWelcomeNext);
-      }else{
-        setNarrativeText('family-greeting',getPersonalGreeting());scheduleWelcomeNext();
-      }
+      setNarrativeText('family-greeting',getPersonalGreeting());
     }
     function cycleWelcomeMessage() {
       if(!document.getElementById('welcome-rotator-text'))return;
@@ -1519,7 +1529,8 @@
         return;
       }
       var urgentCount = alerts.filter(function(a) { return a.severity === 'urgent' || a.severity === 'soon'; }).length;
-      txt.textContent = urgentCount > 0 ? (urgentCount + ' Need Attention') : (alerts.length + ' Reminder');
+      txt.textContent = String(urgentCount > 0 ? urgentCount : alerts.length);
+      pill.title = alerts.length + ' item' + (alerts.length === 1 ? '' : 's') + ' to review';
       pill.classList.remove('hidden');
     }
 
@@ -1672,18 +1683,22 @@
         var doneBtn = (a.quickCompleteSupported && a.sourceKey && a.rowIndex)
           ? '<button type="button" class="gt-quick-done-btn" onclick="App.quickCompleteAlert('+i+', this)">✓ Done</button>'
           : '';
-        var actionBtn = '<button type="button" class="inline-edit-btn" onclick="App.triggerProactiveAction('+i+')">'+escapeHtml(a.ctaLabel||'Open')+'</button>';
+        var editOrOpenBtn = (a.sourceKey && a.rowIndex)
+          ? '<button type="button" class="inline-edit-btn" onclick="App.openInlineEdit(\''+escapeHtml(a.sourceKey)+'\', '+Number(a.rowIndex)+', \''+escapeHtml(a.screenKey||'')+'\')">✏️ Edit</button>'
+          : '<button type="button" class="inline-edit-btn" onclick="App.triggerProactiveAction('+i+')">'+escapeHtml(a.ctaLabel||'Open')+'</button>';
+        var navBtn = a.screenKey && (a.sourceKey && a.rowIndex)
+          ? '<button type="button" class="quote-refresh-btn" title="Go to pillar" onclick="App.navigate(\''+escapeHtml(a.screenKey)+'\''+(a.sourceKey==='IMMUNISATION_SCHEDULE'?', \'immunisation-schedule-card\'':'')+')">→</button>'
+          : '';
         var parsed = formatScannableTitle(a.title || 'Family reminder');
         var duePill = parsed.due ? '<span class="gt-due-pill '+(a.severity==='urgent'?'is-danger':'is-warning')+'">'+escapeHtml(parsed.due)+'</span>' : '';
         var row='<div class="gt-alert-row"><div><div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;"><strong>'+escapeHtml(parsed.main)+'</strong>'+duePill+'</div><p class="item-sub">'+escapeHtml(a.detail||'')+'</p></div>'+
-          '<div class="item-actions-right">'+doneBtn+actionBtn+
-          '<button type="button" class="quote-refresh-btn" onclick="App.askLumiContextPrompt('+i+')">Ask Lumi</button></div></div>';
+          '<div class="item-actions-right">'+doneBtn+editOrOpenBtn+navBtn+'</div></div>';
         if(a.severity==='urgent')visible.push(row);else duplicate.push(row);
       });
-      var title='✦ '+alerts.length+' family reminder'+(alerts.length===1?'':'s')+(urgent?' · '+urgent+' urgent':'');
+      var title='✦ '+alerts.length+' family notice'+(alerts.length===1?'':'s')+(urgent?' · '+urgent+' due now':'');
       return '<section class="proactive-spotlight gt-attention-summary" aria-label="Family reminders">'+
         (visible.length?'<div class="gt-attention-heading">'+title+'</div><div class="gt-alert-list gt-visible-alerts">'+visible.join('')+'</div>':'')+
-        (duplicate.length?'<details class="gt-duplicate-alerts"><summary><span>'+(visible.length?duplicate.length+' more reminders':title)+'</span><span class="gt-attention-review">Review details</span></summary><div class="gt-alert-list">'+duplicate.join('')+'</div></details>':'')+'</section>';
+        (duplicate.length?'<details class="gt-duplicate-alerts"><summary><span>'+(visible.length?duplicate.length+' upcoming':title)+'</span><span class="gt-attention-review">View</span></summary><div class="gt-alert-list">'+duplicate.join('')+'</div></details>':'')+'</section>';
     }
 
     function buildFocusPromptFromItem(item) {
@@ -1761,13 +1776,12 @@
         var briefBtn = (p.bestDate || p.sourceKey === 'IMMUNISATION_SCHEDULE')
           ? '<button type="button" class="quote-refresh-btn" title="Copy brief for WhatsApp / family" onclick="App.shareVisitBrief(\'' + escapeHtml(p.title).replace(/'/g, '\\\'') + '\', \'' + escapeHtml(p.bestDate || '').replace(/'/g, '\\\'') + '\', \'' + escapeHtml(p.detail || '').replace(/'/g, '\\\'') + '\')">📋</button>'
           : '';
-        var openBtn = '<button type="button" class="inline-edit-btn" onclick="App.navigate(\'' + escapeHtml(p.screenKey || 'HOME') + '\'' + (p.sourceKey === 'IMMUNISATION_SCHEDULE' ? ', \'immunisation-schedule-card\'' : '') + ')">Open</button>';
-        var lumiBtn = '<button type="button" class="quote-refresh-btn" onclick="App.askLumiPrediction(' + idx + ')">Ask Lumi</button>';
+        var openBtn = '<button type="button" class="inline-edit-btn" onclick="App.navigate(\'' + escapeHtml(p.screenKey || 'HOME') + '\'' + (p.sourceKey === 'IMMUNISATION_SCHEDULE' ? ', \'immunisation-schedule-card\'' : '') + ')">→</button>';
         return '<div class="item-row' + toneCls + '">' +
           '<div class="item-top">' +
             '<div style="min-width:0;"><div class="item-main">' + escapeHtml(p.emoji + ' ' + p.title) + '</div>' +
             '<div class="item-sub">' + escapeHtml(p.tag + ' · ' + p.detail) + '</div></div>' +
-            '<div class="item-actions-right">' + doneBtn + briefBtn + openBtn + lumiBtn + '</div>' +
+            '<div class="item-actions-right">' + doneBtn + briefBtn + openBtn + '</div>' +
           '</div></div>';
       }).join('');
 
@@ -2516,20 +2530,40 @@
     }
 
     function renderVisualThumbsUpJar(todayCount, totalCount) {
-      var starsCount = Math.max(0, Math.min(8, Number(totalCount || 0)));
-      var coords = [[22,38],[30,36],[17,33],[25,31],[33,31],[20,25],[28,24],[24,18]];
+      var totalNum = Math.max(0, Number(totalCount || 0));
+      var starsCount = Math.max(0, Math.min(12, totalNum));
+      var coords = [
+        [34,82,'#F5B544'],[50,80,'#34F5C5'],[24,74,'#A78BFA'],[42,71,'#60A5FA'],
+        [58,73,'#FB7185'],[30,62,'#F9DCA1'],[48,60,'#34F5C5'],[39,52,'#A78BFA'],
+        [55,51,'#F5B544'],[28,43,'#60A5FA'],[45,40,'#FB7185'],[39,30,'#F5B544']
+      ];
+      var fillPct = Math.max(10, Math.min(72, Math.round(12 + starsCount * 5)));
+      var liquidY = 92 - fillPct;
       var starsSvg = coords.slice(0, starsCount).map(function(pt, i) {
-        var fill = i % 2 === 0 ? '#F5B544' : '#34F5C5';
-        return '<circle class="gt-jar-star-dot" cx="' + pt[0] + '" cy="' + pt[1] + '" r="2.7" fill="' + fill + '" style="animation-delay:' + (i * 55) + 'ms"/>';
+        return '<g class="gt-jar-bob-star" style="animation-delay:' + ((i * 190) % 1400) + 'ms">' +
+          '<circle cx="' + pt[0] + '" cy="' + pt[1] + '" r="4.6" fill="' + pt[2] + '" opacity="0.28"/>' +
+          '<path d="M' + pt[0] + ' ' + (pt[1] - 3.6) + ' L' + (pt[0] + 1) + ' ' + (pt[1] - 1) + ' L' + (pt[0] + 3.6) + ' ' + pt[1] + ' L' + (pt[0] + 1) + ' ' + (pt[1] + 1) + ' L' + pt[0] + ' ' + (pt[1] + 3.6) + ' L' + (pt[0] - 1) + ' ' + (pt[1] + 1) + ' L' + (pt[0] - 3.6) + ' ' + pt[1] + ' L' + (pt[0] - 1) + ' ' + (pt[1] - 1) + ' Z" fill="' + pt[2] + '"/>' +
+        '</g>';
       }).join('');
-      return '<div class="gt-jar-visual-row">' +
-        '<svg class="gt-jar-svg" viewBox="0 0 48 54" aria-hidden="true">' +
-          '<rect x="14" y="5" width="20" height="5" rx="2" fill="rgba(245,181,68,0.28)" stroke="var(--gold-border)" stroke-width="1"/>' +
-          '<path d="M12 12 C12 10 36 10 36 12 L38 42 C38 46 34 49 24 49 C14 49 10 46 10 42 Z" fill="rgba(255,255,255,0.04)" stroke="var(--border-color)" stroke-width="1.2"/>' +
-          starsSvg +
+      return '<div class="gt-jar-hero-row">' +
+        '<svg class="gt-jar-hero-svg" viewBox="0 0 80 100" aria-hidden="true" onclick="App.celebrateSparkle(\'✨ Starlight Jar\', \'Every warm moment shines inside your family jar.\')">' +
+          '<defs>' +
+            '<clipPath id="gtJarClip"><path d="M18 22 C18 19 62 19 62 22 L66 80 C66 90 58 94 40 94 C22 94 14 90 14 80 Z"/></clipPath>' +
+            '<linearGradient id="gtJarAuraGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#F5B544" stop-opacity="0.45"/><stop offset="50%" stop-color="#34F5C5" stop-opacity="0.34"/><stop offset="100%" stop-color="#A78BFA" stop-opacity="0.45"/></linearGradient>' +
+          '</defs>' +
+          '<rect x="24" y="8" width="32" height="9" rx="3" fill="rgba(245,181,68,0.28)" stroke="var(--gold-border)" stroke-width="1.3"/>' +
+          '<rect x="28" y="4" width="24" height="4" rx="2" fill="rgba(255,255,255,0.16)"/>' +
+          '<g clip-path="url(#gtJarClip)">' +
+            '<rect class="gt-jar-liquid" x="12" y="' + liquidY + '" width="56" height="' + (fillPct + 6) + '" fill="url(#gtJarAuraGrad)"/>' +
+            starsSvg +
+          '</g>' +
+          '<path d="M18 22 C18 19 62 19 62 22 L66 80 C66 90 58 94 40 94 C22 94 14 90 14 80 Z" fill="rgba(255,255,255,0.03)" stroke="var(--gold-border)" stroke-width="1.5"/>' +
+          '<path d="M21 29 L21 76" stroke="rgba(255,255,255,0.22)" stroke-width="2" stroke-linecap="round"/>' +
         '</svg>' +
-        '<div style="min-width:0;flex:1;"><div style="font-size:0.81rem;font-weight:700;color:var(--text-primary);">👍 ' + totalCount + ' Star' + (totalCount === 1 ? '' : 's') + ' in Your Jar</div>' +
-        '<div class="item-sub">' + todayCount + ' captured today · every kind moment fills the jar without pressure.</div></div>' +
+        '<div style="min-width:0;flex:1;">' +
+          '<div style="font-size:0.94rem;font-weight:800;color:var(--text-primary);margin-bottom:2px;">✨ ' + totalNum + ' Star' + (totalNum === 1 ? '' : 's') + ' Glowing in Your Jar</div>' +
+          '<div class="item-sub" style="margin-bottom:4px;">Filled dynamically from your saved memories, wins &amp; workbook closures (' + todayCount + ' added today).</div>' +
+        '</div>' +
       '</div>';
     }
 
@@ -2537,15 +2571,18 @@
       var priorities = getPrioritiesForToday().items;
       var localWins = getLocalJarWins();
       var todayWins = localWins.filter(function(w) { return w.date === getTodayIso(); });
+      var sheetMoments = (payload.littleWins && payload.littleWins.momentsCaptured) || 0;
+      var sheetToday = Array.isArray(payload.completedToday) ? payload.completedToday.length : 0;
+      var dynamicJarTotal = localWins.length + sheetMoments + sheetToday;
       var comp = payload.companion || {};
 
-      var priHtml = '<div class="card">' +
-        '<div class="card-title"><span>🎯 Today\'s 2–3 Priorities</span>' +
+      var priHtml = '<div class="card is-collapsed">' +
+        '<div class="card-title"><span>🎯 Focus Notes · Optional (also in YUTORI)</span>' +
           '<button type="button" class="quote-refresh-btn" onclick="App.openCompanion(\'priorities\')">Manage</button></div>' +
         '';
 
       if (priorities.length === 0) {
-        priHtml += '<div class="item-sub" style="margin-bottom:4px;">Choose what truly matters.</div>';
+        priHtml += '<div class="item-sub" style="margin-bottom:4px;">Optional gentle priorities (personal daily tasks live in YUTORI).</div>';
       } else {
         priorities.forEach(function(item, idx) {
           priHtml += '<div class="priority-row' + (item.done ? ' is-done' : '') + '">' +
@@ -2578,24 +2615,21 @@
           '</div>'
         : '';
 
-      var jarVisual = activeAct.key === 'jar' ? renderVisualThumbsUpJar(todayWins.length, localWins.length) : '';
-      var jarHtml = '<div class="card">' +
-        '<div class="card-title"><span>✨ Family Living Studio · Jar, Empty Box &amp; Rituals</span>' +
-          '<button type="button" class="quote-refresh-btn" onclick="App.openCompanion(\'jar\')">Open Jar (' + localWins.length + ')</button></div>' +
+      var jarVisual = activeAct.key === 'jar' ? renderVisualThumbsUpJar(todayWins.length + sheetToday, dynamicJarTotal) : '';
+      var jarHtml = '<div class="card gt-star-jar-showcase" data-gt-start-open="true">' +
+        '<div class="card-title"><span>👍 Thumbs-Up Star Jar · Family Moments</span>' +
+          '<button type="button" class="quote-refresh-btn" onclick="App.openCompanion(\'jar\')">Open Jar (' + dynamicJarTotal + ')</button></div>' +
         '<div class="gt-living-tabs" role="group" aria-label="Family living activities">' + tabsHtml + '</div>' +
         jarVisual +
         '<div style="font-size:0.81rem;margin-bottom:8px;"><strong>' + escapeHtml(activeAct.label) + ':</strong> ' + escapeHtml(activeAct.key === 'emptybox' && comp.emptyBoxPrompt ? comp.emptyBoxPrompt : activeAct.prompt) + '</div>' +
         quickChips +
         '<form class="gt-priority-form" onsubmit="event.preventDefault(); var inp=this.querySelector(\'input\'); App.submitLivingActivityEntry(\'' + activeAct.key + '\', inp.value); inp.value=\'\';">' +
           '<input class="form-control" type="text" placeholder="' + escapeHtml(activeAct.placeholder) + '" maxlength="160">' +
-          '<button type="submit" class="inline-edit-btn" style="padding:0 14px;min-height:44px;">Save</button>' +
+          '<button type="submit" class="inline-edit-btn" style="padding:0 14px;min-height:44px;">Drop Star</button>' +
         '</form>' +
-        '<div class="wins-meta" style="margin-top:7px;">✨ ' + todayWins.length + ' win' + (todayWins.length === 1 ? '' : 's') + ' today · ' +
-          ((Array.isArray(payload.completedToday) && payload.completedToday.length) ? (payload.completedToday.length + ' logged in sheet today · ') : '') +
-          ((payload.littleWins && payload.littleWins.momentsCaptured) || 0) + ' workbook moments.</div>' +
       '</div>';
 
-      var cards=(homeWidget('priorities')?priHtml:'')+(homeWidget('wins')?jarHtml:'');return cards?'<div class="philosophy-strip">'+cards+'</div>':'';
+      var cards=(homeWidget('wins')?jarHtml:'')+(homeWidget('priorities')?priHtml:'');return cards?'<div class="philosophy-strip">'+cards+'</div>':'';
     }
 
     function setLivingActivityTab(tabKey) {
@@ -2633,10 +2667,10 @@
         var scheduleBtn = item.sourceKey === 'IMMUNISATION_SCHEDULE'
           ? '<button type="button" class="quote-refresh-btn" onclick="App.navigate(\'CARE\', \'immunisation-schedule-card\')">Schedule</button>'
           : '';
-        var lumiBtn = '<button type="button" class="quote-refresh-btn" onclick="App.askLumiActionItem(' + idx + ')">Ask Lumi</button>';
-        var btnHtml = item.formKey
-          ? doneBtn + scheduleBtn + '<button type="button" class="inline-edit-btn" onclick="App.openActionItem(\'' + escapeHtml(item.sourceKey) + '\', ' + Number(item.rowIndex || 0) + ', \'' + escapeHtml(item.formKey) + '\')">Edit</button>' + lumiBtn
-          : doneBtn + '<button type="button" class="inline-edit-btn" onclick="App.navigate(\'' + escapeHtml(item.screenKey) + '\'' + (item.sourceKey === 'IMMUNISATION_SCHEDULE' ? ', \'immunisation-schedule-card\'' : '') + ')">Open</button>' + lumiBtn;
+        var editBtn = (item.sourceKey && item.rowIndex)
+          ? '<button type="button" class="inline-edit-btn" onclick="App.openInlineEdit(\'' + escapeHtml(item.sourceKey) + '\', ' + Number(item.rowIndex || 0) + ', \'' + escapeHtml(item.screenKey || '') + '\')">✏️ Edit</button>'
+          : '<button type="button" class="inline-edit-btn" onclick="App.navigate(\'' + escapeHtml(item.screenKey) + '\'' + (item.sourceKey === 'IMMUNISATION_SCHEDULE' ? ', \'immunisation-schedule-card\'' : '') + ')">→</button>';
+        var btnHtml = doneBtn + scheduleBtn + editBtn;
         return '<div class="item-row' + toneCls + '">' +
           '<div class="item-top">' +
             '<div><div class="item-main">' + escapeHtml(item.title) + '</div>' +
@@ -2843,19 +2877,16 @@
       var stageLabel = hidePersonal ? '🔒 Privacy Mode' : getStageLabel(child.totalMonths);
       var greeting = getPersonalGreeting();
       var childName=visibleChildName(hidePersonal);
-
       var role = currentFamilyRole();
-      var rolePillHtml = '<button type="button" class="gt-role-pill" onclick="App.openFamilyRoleModal()" title="Switch family member or configure child profile">' +
-        role.emoji + ' Viewing as ' + escapeHtml(role.label) + ' ▾</button>';
 
       var heroCardHtml = '<div class="hero-card gt-home-welcome">' +
         '<div class="hero-top"><div class="gt-welcome-main">' +
           '<div class="gt-chapter-kicker">✦ Today, together</div>'+
           '<h2 id="family-greeting" class="hero-greeting">' + narrativeMarkup(greeting) + '</h2>' +
           '<div id="live-datetime" class="hero-datetime"></div>' +
-        '</div><div class="gt-journey-meta"><span class="gt-journey-label">'+escapeHtml(childName?'Growing with '+childName:'Our time together')+'</span>'+
+        '</div><button type="button" class="gt-journey-meta gt-hero-meta-btn" onclick="App.openSettings(\'profile\')" title="Edit child name, DOB &amp; plan"><span class="gt-journey-label">'+escapeHtml(childName?'Growing with '+childName:'Our time together')+'</span>'+
           '<strong class="gt-journey-age">' + escapeHtml(togetherText.replace(/ passed together$/i,'')) + '</strong>'+
-          '<span class="gt-journey-stage">' + escapeHtml(stageLabel) + '</span>' + rolePillHtml + '</div></div>' +
+          '<span class="gt-journey-stage">' + escapeHtml(stageLabel) + '</span></button></div>' +
         '<button type="button" id="welcome-rotator" class="hero-welcome-rotator" onclick="App.cycleWelcomeMessage()" title="Tap for next thought">' +
           '<span class="gt-thought-mark" aria-hidden="true">✧</span>'+
           '<span id="welcome-rotator-text" class="hero-welcome-text">' + narrativeMarkup('') + '</span>' +
@@ -2870,12 +2901,12 @@
       var html = heroCardHtml;
       if (role.key !== 'parent' && !hidePersonal) {
         var roleTips = {
-          mother: 'Maternal care rhythm, feeding & comfort notes, and gentle daily priorities are highlighted.',
-          father: 'Vaccine logistics, clinic dates, SSY/SIP timing, and family presence stay front-and-center.',
-          grandparent: 'Warmth, blessings, milestones, Thumbs-Up Jar wins & comfort routines — technical ledgers stay neatly tucked below.',
-          aunt_uncle: 'Fun bonding sparks, story moments, and playful gifts without administrative clutter.',
-          child: 'Keepsake view: memories, family stories, and your Thumbs-Up Star Jar shine here.',
-          caregiver: 'Daily care cadence, safety details, and upcoming clinic schedules at a glance.'
+          mother: 'Maternal care rhythm, feeding & comfort notes, and gentle daily priorities.',
+          father: 'Vaccine logistics, clinic dates, SSY/SIP timing, and family presence.',
+          grandparent: 'Warmth, blessings, milestones & Star Jar wins without ledger clutter.',
+          aunt_uncle: 'Playful bonding sparks, story moments & keepsake gifts.',
+          child: 'Keepsake view: stories, memories, and your glowing Thumbs-Up Star Jar.',
+          caregiver: 'Daily care cadence, safety details & clinic schedules.'
         };
         html += '<div class="gt-role-banner"><span><strong>' + role.emoji + ' ' + escapeHtml(role.label) + ' Lens:</strong> ' + escapeHtml(roleTips[role.key] || role.hint) + '</span>' +
           '<button type="button" class="quote-refresh-btn" onclick="App.openFamilyRoleModal()">Switch</button></div>';
@@ -2883,16 +2914,24 @@
       var reminders=role.key==='child'?'':renderProactiveSpotlight(payload.proactiveAlerts,payload.actionQueue);
       var predictionsCard=role.key==='child'?'':renderProactivePredictionsCard(payload);
       var doneTodayCard=role.key==='child'?'':renderCompletedTodayCard(payload.completedToday);
-      var nextActions=role.key!=='child'&&payload.actionQueue&&payload.actionQueue.length?renderActionQueue(payload.actionQueue):'';
+      var rawAq = payload.actionQueue || [];
+      var alertKeys = {};
+      (payload.proactiveAlerts || []).forEach(function(a) {
+        if (a.sourceKey && a.rowIndex) alertKeys[a.sourceKey + '|' + Number(a.rowIndex)] = true;
+      });
+      var dedupedAq = rawAq.filter(function(it) {
+        return !(it.sourceKey && it.rowIndex && alertKeys[it.sourceKey + '|' + Number(it.rowIndex)]);
+      });
+      var nextActions=role.key!=='child'&&dedupedAq.length?renderActionQueue(dedupedAq):(role.key!=='child'&&rawAq.length?renderActionQueue(rawAq):'');
       var oxygen=renderIntentionalLiving();
-      if(reminders||predictionsCard||doneTodayCard||nextActions||oxygen)html+='<div class="gt-story-divider"><span>01</span><div><strong>Be here today</strong><small>Care for what matters now.</small></div></div>'+doneTodayCard+reminders+predictionsCard;
+      if(reminders||predictionsCard||doneTodayCard||nextActions||oxygen)html+='<div class="gt-story-divider"><span>01</span><div><strong>Care &amp; Next</strong><small>Only what matters now · open details on click.</small></div></div>'+doneTodayCard+reminders+predictionsCard;
       html += '<div class="gt-home-today">'+nextActions+'<div id="intentional-living-slot">'+oxygen+'</div></div>';
       if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() !== 'false') {
         var practices=renderHomePhilosophyStrip(payload);
-        if(practices)html += '<div class="gt-story-divider"><span>02</span><div><strong>Make room for life</strong><small>Small choices, meaningful moments.</small></div></div>'+practices;
+        if(practices)html += '<div class="gt-story-divider"><span>02</span><div><strong>Thumbs-Up Star Jar</strong><small>Capture bright family moments; personal habits stay neatly in YUTORI.</small></div></div>'+practices;
       }
       var story = homeWidget('chapter')?renderLivingStoryCard(payload):'';
-      if(constellationHtml || story || homeWidget('wisdom') || homeWidget('constellation'))html+='<div class="gt-story-divider"><span>03</span><div><strong>Our growing world</strong><small>Remember, reflect and look ahead.</small></div></div>';
+      if(constellationHtml || story || homeWidget('wisdom') || homeWidget('constellation'))html+='<div class="gt-story-divider"><span>03</span><div><strong>Explore chapters &amp; records</strong><small>Tap any bar below to reveal story, constellation, blessings, or sheets.</small></div></div>';
       if(constellationHtml || story) html += '<div class="gt-home-story-grid">'+story+constellationHtml+'</div>';
       if(homeWidget('constellation')&&!constellationHtml && !hidePersonal) html += renderFourPillarSpectrum(payload);
       if(homeWidget('wisdom'))html += '<div id="daily-wisdom-slot">'+renderWisdomCard()+'</div>';
@@ -4219,10 +4258,21 @@
     }
 
     function findUpdateFormForSection(sec) {
-      if (!sec || !sec.sourceKey || sec.writeMode === 'READ_ONLY') return null;
-      return state.forms.filter(function(f) {
+      if (!sec || !sec.sourceKey || sec.writeMode === 'READ_ONLY' || sec.writeMode === 'APPEND_ONLY') return null;
+      var explicit = state.forms.filter(function(f) {
         return f.sourceKey === sec.sourceKey && String(f.mode || '').toUpperCase().indexOf('UPDATE') !== -1;
-      })[0] || null;
+      })[0];
+      if (explicit) return explicit;
+      if (sec.writeMode === 'CONTROLLED_UPDATE') {
+        return {
+          formKey: '__GENERIC_UPDATE__' + sec.sourceKey,
+          sourceKey: sec.sourceKey,
+          screenKey: state.activeScreen || '',
+          title: 'Update ' + (sec.title || sec.sourceKey),
+          mode: 'UPDATE'
+        };
+      }
+      return null;
     }
 
     function formatImmunisationDateClient(raw) {
@@ -4746,17 +4796,37 @@
         '</div>';
     }
 
-    function openInlineEdit(sourceKey, rowIndex) {
+    function openInlineEdit(sourceKey, rowIndex, screenKeyHint, loaded) {
       var section = null;
       var payload = state.screenCache[state.activeScreen];
       if (payload && payload.sections) {
         section = payload.sections.filter(function(s) { return s.sourceKey === sourceKey; })[0] || null;
       }
-      if (!section) return;
+      if (!section) {
+        Object.keys(state.screenCache).forEach(function(k) {
+          (state.screenCache[k].sections || []).forEach(function(s) {
+            if (!section && s.sourceKey === sourceKey) section = s;
+          });
+        });
+      }
+      if (!section && screenKeyHint && !loaded) {
+        var epoch = state.cacheEpoch;
+        google.script.run
+          .withSuccessHandler(function(res) {
+            if (epoch !== state.cacheEpoch) return;
+            if (res && res.success && res.data && res.data.screen) {
+              state.screenCache[res.data.screen.key] = res.data;
+              openInlineEdit(sourceKey, rowIndex, screenKeyHint, true);
+            }
+          })
+          .getScreenData(screenKeyHint, SESSION_TICKET);
+        return;
+      }
+      if (!section) { showToast('info', 'Open Pillar', 'Navigate to the pillar screen once to edit this record.'); return; }
       var updateForm = findUpdateFormForSection(section);
-      if (!updateForm) return;
+      if (!updateForm) { showToast('info', 'Read-only Section', 'This record is summary/read-only.'); return; }
       var targetRow = section.rows.filter(function(r) { return Number(r._rowIndex) === Number(rowIndex); })[0] || null;
-      if (!targetRow) return;
+      if (!targetRow) { showToast('warn', 'Record Unavailable', 'Refresh before editing.'); return; }
       openDialog('modal-backdrop');
       renderFormFields(updateForm, targetRow);
     }
@@ -4852,21 +4922,25 @@
       var isUpdateMode = String(formDef.mode || '').toUpperCase().indexOf('UPDATE') !== -1;
       var activeRow = prefillRow || (isUpdateMode && section.rows && section.rows[0]) || null;
       var lockPrimaryToRow = Boolean(prefillRow && !keepSelector);
-      var formFields = section.fields.filter(function(f) {
+      var formulaCols = (activeRow && Array.isArray(activeRow._formulaColumns)) ? activeRow._formulaColumns : [];
+      var formFields = (section.fields || []).filter(function(f) {
+        if (formulaCols.indexOf(f.headerName) !== -1 || /^🔒/.test(f.headerName)) return false;
         if (lockPrimaryToRow) return f.editable;
         return f.editable || (isUpdateMode && f.headerName === section.primaryHeader);
       });
-      if (isUpdateMode && formDef.sourceKey === 'IMMUNISATION_SCHEDULE' && Array.isArray(section.headers)) {
-        var extraImmCols = ['Place & Doctor', 'Hospital / Doctor / Place', 'Brand Name', 'Manufacturer', 'Batch No.', 'Expiry Date', 'Notes / Reminders', 'Notes'];
-        extraImmCols.forEach(function(col) {
-          if (section.headers.indexOf(col) !== -1 && !formFields.some(function(f) { return f.headerName === col; })) {
+      if (isUpdateMode && section.writeMode === 'CONTROLLED_UPDATE' && Array.isArray(section.headers)) {
+        section.headers.forEach(function(col) {
+          if (!col || col === section.primaryHeader || /^🔒/.test(col) || formulaCols.indexOf(col) !== -1) return;
+          if (!formFields.some(function(f) { return f.headerName === col; })) {
             var isDateC = /date|expiry/i.test(col);
-            var isTextAreaC = /note|reminder/i.test(col);
+            var isTextAreaC = /note|reminder|description|observation|remark|story/i.test(col);
+            var isNumC = /weight|length|height|head|cost|amount|balance|value|₹|cm|kg/i.test(col);
+            var isBoolC = /^done$/i.test(col);
             formFields.push({
               headerName: col,
               fieldKey: col.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
               displayLabel: col,
-              fieldType: isDateC ? 'DATE' : (isTextAreaC ? 'TEXTAREA' : 'TEXT'),
+              fieldType: isBoolC ? 'BOOLEAN' : (isDateC ? 'DATE' : (isTextAreaC ? 'TEXTAREA' : (isNumC ? 'NUMBER' : 'TEXT'))),
               editable: true,
               required: false,
               options: []
@@ -4881,7 +4955,15 @@
         return;
       }
 
-      var html = (isUpdateMode && activeRow ? '<p class="item-sub" style="margin-bottom:8px;">Update just the details you know right now — empty fields remain unchanged.</p>' : '') + '<form id="quick-entry-form">';
+      var hasCompletedDate = isUpdateMode && activeRow && ['Completed Date', 'Given Date', 'Visit Date', 'Last Practised'].some(function(dc) {
+        return activeRow[dc] && String(activeRow[dc]).trim() !== '' && formulaCols.indexOf(dc) === -1;
+      });
+      var clearDatesScript = "['Completed Date','Given Date','Visit Date','Last Practised'].forEach(function(n){var el=document.getElementById('quick-entry-form').elements.namedItem(n);if(el)el.value='';}); var st=document.getElementById('quick-entry-form').elements.namedItem('Status'); if(st)st.value='Pending'; App.showToast('info','Date Cleared','Click Save to Workbook to reopen this item.');";
+      var focusRecordTitle = (activeRow && section.primaryHeader && activeRow[section.primaryHeader]) ? String(activeRow[section.primaryHeader]) : formDef.title;
+
+      var html = (isUpdateMode && activeRow ? '<p class="item-sub" style="margin-bottom:8px;">Edit any field you have — dates, notes, place/doctor or status. Empty optional fields stay unchanged.</p>' : '') +
+        (hasCompletedDate ? '<div style="margin-bottom:10px;"><button type="button" class="quote-refresh-btn" onclick="' + escapeHtml(clearDatesScript) + '">↺ Clear Date / Reopen Item</button></div>' : '') +
+        '<form id="quick-entry-form">';
       formFields.forEach(function(f) {
         var isPrimarySelector = (!lockPrimaryToRow && isUpdateMode && !f.editable && f.headerName === section.primaryHeader);
         var currentVal = activeRow ? activeRow[f.headerName] : '';
@@ -4932,8 +5014,10 @@
         }
         html += '</div>';
       });
-      html += '<button type="submit" id="btn-submit-entry" class="btn-primary">Save to Workbook</button>' +
-        '<button type="button" class="btn-secondary" onclick="App.closeModal()">Cancel</button></form>';
+      html += '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">' +
+        '<button type="submit" id="btn-submit-entry" class="btn-primary">Save to Workbook</button>' +
+        (isUpdateMode && activeRow ? '<button type="button" class="quote-refresh-btn" onclick="App.closeModal(); App.askLumiContextPrompt(\'Help me prepare or review notes for ' + escapeHtml(focusRecordTitle).replace(/'/g, '\\\'') + '\', { title: \'' + escapeHtml(focusRecordTitle).replace(/'/g, '\\\'') + '\', sourceKey: \'' + escapeHtml(formDef.sourceKey) + '\' })">✦ Ask Lumi about this</button>' : '') +
+        '<button type="button" class="btn-secondary" onclick="App.closeModal()">Cancel</button></div></form>';
 
       body.innerHTML = html;
       var primarySelEl = body.querySelector('[data-primary-selector="1"]');
@@ -4966,7 +5050,7 @@
         });
 
         var token = Date.now() + '_' + Math.random().toString(36).slice(2);
-        google.script.run
+        var rpcRunner = google.script.run
           .withSuccessHandler(function(res) {
             saving=false;
             if (res && res.success) {
@@ -4984,8 +5068,12 @@
           .withFailureHandler(function(err) {
             saving=false;uncertain=true;btn.textContent='Check workbook before retrying';
             showToast('warn','Save outcome unknown','Check the workbook before reopening this entry. No automatic retry was made.',7000);
-          })
-          .submitQuickEntry(formDef.formKey, payload, token, SESSION_TICKET);
+          });
+        if (String(formDef.formKey || '').indexOf('__GENERIC_UPDATE__') === 0 && payload._rowIndex) {
+          rpcRunner.updateSourceRecord(formDef.sourceKey, Number(payload._rowIndex), payload, token, SESSION_TICKET);
+        } else {
+          rpcRunner.submitQuickEntry(formDef.formKey, payload, token, SESSION_TICKET);
+        }
       };
     }
 

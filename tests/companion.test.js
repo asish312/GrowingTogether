@@ -911,7 +911,7 @@ function testHybridSyncQuickCompleteAndFamilyRoles(){
   assert.equal(app.__prefs({ familyRole: 'invalid' }).familyRole, 'parent');
   const predHtml = app.__preds({ proactivePredictions: preds });
   assert.ok(predHtml.includes('Smart Brief') && predHtml.includes('Combine 10 Weeks') && predHtml.includes('Log Visit'));
-  assert.ok(app.__jarSvg(1, 3).includes('gt-jar-star-dot'), 'Thumbs-Up Jar renders animated star pebbles');
+  assert.ok(app.__jarSvg(1, 3).includes('gt-jar-bob-star'), 'Thumbs-Up Jar renders animated star gems');
   const split = app.__scannable('Open SSY (Thu, 10 Dec 2026 (6 days ago))');
   assert.equal(split.main, 'Open SSY');
   assert.equal(split.due, 'Thu, 10 Dec 2026 (6 days ago)');
@@ -928,6 +928,14 @@ function testHybridSyncQuickCompleteAndFamilyRoles(){
     fieldsBySource: { IMMUNISATION_SCHEDULE: { 'Opted Channel': { editable: true, fieldKey: 'opted_channel' }, 'Given Date': { editable: true, fieldKey: 'vaccine_given_date', required: true } } }
   }));
   assert.equal(partialEditRes.sheetName, 'Immunisation Schedule', 'Partial UPDATE allows editing details even before Given Date is entered');
+
+  // Verify universal CONTROLLED_UPDATE editor updates/reopens completed records while blocking formula & READ_ONLY sources
+  const genericEditRes = gsSandbox.DataService.updateSourceRecord_('IMMUNISATION_SCHEDULE', 22, { 'Given Date': '', 'Notes': 'Rescheduled by parent' }, Object.assign({}, cfg, {
+    sources: [{ sourceKey: 'IMMUNISATION_SCHEDULE', sheetName: 'Immunisation Schedule', headerRow: 11, firstDataRow: 12, primaryHeader: 'Vaccine Name', writeMode: 'CONTROLLED_UPDATE' }]
+  }));
+  assert.equal(genericEditRes.sheetName, 'Immunisation Schedule');
+  assert.equal(updatedArgs.updates['Given Date'], '', 'Reopen clears completion date safely');
+  assert.ok(app.__jarSvg(2, 6).includes('gtJarAuraGrad') && app.__jarSvg(2, 6).includes('gt-jar-bob-star'), 'Dazzling Star Jar renders liquid aura and animated stars');
 
   // 3. Data-driven GTGalaxy celebrate hook
   const galaxySandbox = {};
