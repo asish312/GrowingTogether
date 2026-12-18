@@ -451,6 +451,15 @@ var DataService = (function() {
     if (memSrc) {
       var mem = SpreadsheetRepository.fetchSheetRows_(memSrc.sheetName, memSrc.headerRow, memSrc.firstDataRow);
       memCount = mem.rows.length;
+      if (!hidePersonalData && typeof worldSync_ === 'function') {
+        worldSync_('memory', function() {
+          return mem.rows.filter(function(row) {
+            return String(row['Milestone / Experience'] || '').trim() && row.Date;
+          }).map(function(row) {
+            return row.Date instanceof Date ? Utilities.formatDate(row.Date, timeZone, 'yyyy-MM-dd') : String(row.Date).slice(0,10);
+          });
+        });
+      }
       recentMemories = mem.rows.slice(-5).reverse().map(function(r) {
         return {
           date: r.Date || '',

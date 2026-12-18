@@ -8,7 +8,7 @@ for (const partial of ['Styles','Galaxy','JavaScript']) {
   const text = await read(partial+'.html');
   html = html.replace("<?!= include_('"+partial+"'); ?>",()=>text);
 }
-html=html.replace('<?= sessionTicket ?>','mock-session').replace('<?!= bootConfigJson ?>','{"defaultTheme":"dark","ambientSkyEnabled":true}');
+html=html.replace('<?= worldLinks ?>','').replace('<?= sessionTicket ?>','mock-session').replace('<?!= bootConfigJson ?>','{"defaultTheme":"dark","ambientSkyEnabled":true}');
 const browser=await chromium.launch({headless:true,...(process.env.GT_BROWSER_CHANNEL?{channel:process.env.GT_BROWSER_CHANNEL}:{})});
 try {
   for (const width of [320,390,768,1024,1440]) {
@@ -32,6 +32,7 @@ try {
     assert.equal(glassShell[1][0],glassShell[2][0],'Sticky bars share an opaque background');
     assert.match(glassShell[1][0],/^rgb\(/,'Sticky header must occlude scrolling text');
     await page.evaluate(()=>App.setExperience('glass',false));
+    await page.waitForFunction(()=>new Set(['.desktop-sidebar','.app-header','.bottom-nav'].map(sel=>getComputedStyle(document.querySelector(sel)).backgroundColor)).size===1,null,{timeout:3000});
     const solidShell=await shellStyles();
     assert.ok(solidShell.every(s=>s[0]===solidShell[0][0]),'Solid comfort mode remains available');
     await page.evaluate(()=>App.setExperience('glass',true));
@@ -65,7 +66,7 @@ try {
     await page.evaluate(()=>App.setExperience('floatingLumi',false));
     await page.locator('#btn-settings').click();
     await page.locator('#settings-backdrop').waitFor({state:'visible'});
-    assert.equal(await page.locator('.gt-settings-destination').count(),7);
+    assert.equal(await page.locator('.gt-settings-destination').count(),8);
     assert.equal(await page.locator('.gt-theme-choice').count(),0,'No settings category open by default');
     await page.locator('[data-settings-key="app"]').click();
     await page.locator('[data-gt-kind="palette"][data-gt-choice="nebula"]').click();
@@ -103,7 +104,7 @@ try {
     await page.getByRole('button',{name:'All settings'}).click();
     await page.locator('[data-settings-key="universe"]').click();
     await page.locator('input[name="gt-universe-mode"][value="manual"]').check();
-    assert.equal(await page.locator('[data-gt-kind="background"]').count(),7);
+    assert.equal(await page.locator('[data-gt-kind="background"]').count(),8);
     await page.locator('[data-gt-kind="background"][data-gt-choice="silent"]').click();
     assert.equal(await page.locator('html').getAttribute('data-gt-background'),'silent');
     await page.getByRole('button',{name:'All settings'}).click();
@@ -125,7 +126,7 @@ try {
     assert.equal(await page.locator('.gt-journey-meta').count(),1);
     assert.equal(await page.locator('#viewer-label').textContent(),'Test Parent');
     assert.ok((await page.locator('.gt-journey-label').textContent()).includes('Test Child'));
-    assert.equal(await page.locator('#app-subtitle').textContent(),'Live Fully. Love Deeply. Grow Gently.');
+    assert.equal(await page.locator('#app-subtitle').textContent(),'Growing together through every stage of life.');
     await page.evaluate(()=>App.togglePrivacy());
     assert.equal(await page.locator('#viewer-chip').isVisible(),false);
     assert.ok(!(await page.locator('.gt-journey-label').textContent()).includes('Test Child'));

@@ -35,7 +35,7 @@ var GTGalaxy = (function () {
     function now() { return env.performance && env.performance.now ? env.performance.now() : Date.now(); }
     function canRun() {
       return !disposed && settings.enabled !== false && settings.intensity !== 0 && mode !== 'silent' &&
-        !(media && media.matches) && doc.visibilityState !== 'hidden';
+        !(media && media.matches) && doc.visibilityState !== 'hidden' && !(doc.documentElement && doc.documentElement.hasAttribute && doc.documentElement.hasAttribute('data-universe-open'));
     }
     function randomStar(star, initial) {
       star = star || {};
@@ -251,12 +251,14 @@ var GTGalaxy = (function () {
     doc.addEventListener('pointerleave',resetPointer);
     env.addEventListener('resize',onResize,{passive:true});
     doc.addEventListener('visibilitychange',sync);
+    doc.addEventListener('universechange',sync);
     if(media && media.addEventListener)media.addEventListener('change',sync);
     function destroy(){
       disposed=true;stop();
       env.removeEventListener('pointermove',onPointer);env.removeEventListener('blur',resetPointer);
       doc.removeEventListener('pointerleave',resetPointer);env.removeEventListener('resize',onResize);
       doc.removeEventListener('visibilitychange',sync);
+      doc.removeEventListener('universechange',sync);
       if(media&&media.removeEventListener)media.removeEventListener('change',sync);
       stars.length=meteors.length=0;texture.width=texture.height=1;
     }

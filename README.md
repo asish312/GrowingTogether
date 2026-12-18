@@ -1,6 +1,8 @@
 # ✦ Growing Together
 
-### Live Fully. Love Deeply. Grow Gently.
+### Growing together through every stage of life.
+
+This world belongs to YUTORI. Use the ringed planet in the top bar to switch worlds. Change destinations under **Settings → World links**. [Set up links and account restrictions](https://github.com/asish312/YUTORI/blob/main/docs/WORLDS.md).
 
 *Life is here. Live it.*
 
@@ -16,7 +18,7 @@ A quiet morning. A tiny hand holding ours. The first smile. And a realization: r
 
 We want our children to inherit more than opportunities. We want them to experience belonging, learn to listen with empathy, care for their bodies, understand their emotions and appreciate the life they already have.
 
-**Growing Together is a little universe for that journey.**
+**GrowingTogether is the family world within YUTORI.**
 
 Not a parenting scoreboard. Not another endless feed. A place to remember what matters, care for the people we love, and return to the real world with intention.
 

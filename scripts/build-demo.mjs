@@ -8,6 +8,7 @@ const out=path.join(root,'dist','growing-together-demo');
 let html=await read('Index.html');
 const replace=(a,b)=>{assert.equal(html.split(a).length,2,'Template changed: '+a);html=html.replace(a,()=>b);};
 for(const partial of ['Styles','Galaxy','JavaScript'])replace("<?!= include_('"+partial+"'); ?>",await read(partial+'.html'));
+replace('<?= worldLinks ?>','');
 replace('<?= sessionTicket ?>','public-demo-no-auth');
 replace('<?!= bootConfigJson ?>','{"defaultTheme":"dark","ambientSkyEnabled":true}');
 html=html.replace(/\bwindow\.localStorage\b/g,'window.GT_DEMO_STORAGE');

@@ -61,7 +61,7 @@ var AppConfig = (function() {
 
     parsed.settings = Object.assign({
       APP_NAME: 'Growing Together',
-      APP_SUBTITLE: 'Live Fully. Love Deeply. Grow Gently.',
+      APP_SUBTITLE: 'Growing together through every stage of life.',
       DOB_SHEET: 'SETUP & MASTER DATA',
       DOB_CELL: 'B6',
       TIME_ZONE: 'Asia/Kolkata',
@@ -422,7 +422,7 @@ var AppConfig = (function() {
 
     var recommendedSettings = [
       ['APP_NAME', 'Growing Together', 'Application title', ''],
-      ['APP_SUBTITLE', 'Live Fully. Love Deeply. Grow Gently.', 'App subtitle', ''],
+      ['APP_SUBTITLE', 'Growing together through every stage of life.', 'App subtitle', ''],
       ['APP_VERSION', '2.0.0', 'Configuration schema version', ''],
       ['DOB_SHEET', 'SETUP & MASTER DATA', 'Sheet containing central Date of Birth', ''],
       ['DOB_CELL', 'B6', 'Cell address for central Date of Birth', ''],
@@ -536,7 +536,7 @@ var AppConfig = (function() {
       ['A. APP SETTINGS'],
       ['Setting Key', 'Value', 'Description', 'Last Updated'],
       ['APP_NAME', 'Growing Together', 'Application title', ''],
-      ['APP_SUBTITLE', 'Live Fully. Love Deeply. Grow Gently.', 'App subtitle', ''],
+      ['APP_SUBTITLE', 'Growing together through every stage of life.', 'App subtitle', ''],
       ['APP_VERSION', '2.0.0', 'Configuration schema version', ''],
       ['TIME_ZONE', 'Asia/Kolkata', 'Primary family timezone', ''],
       ['DATE_FORMAT', 'DD-MMM-YYYY', 'Standard display date format', ''],

@@ -27,6 +27,7 @@ function doGet(e) {
     // include_ validates each raw partial when the parent template evaluates it.
     // Avoid reading every large HTML fragment twice on the same request.
     stage = 'session';
+    template.worldLinks = worldLinks_();
     template.sessionTicket = Security.issueSessionTicket_();
     template.bootConfigJson = JSON.stringify({
       defaultTheme: defaultTheme,

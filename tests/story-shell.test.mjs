@@ -5,7 +5,7 @@ const read=name=>readFile(new URL('../src/'+name,import.meta.url),'utf8');
 let html=await read('Index.html');
 for(const p of ['Styles','Galaxy','JavaScript']){const part=await read(p+'.html');html=html.replace("<?!= include_('"+p+"'); ?>",()=>part);}
 
-html=html.replace('<?= sessionTicket ?>','mock').replace('<?!= bootConfigJson ?>','{"defaultTheme":"dark","ambientSkyEnabled":true}');
+html=html.replace('<?= worldLinks ?>','').replace('<?= sessionTicket ?>','mock').replace('<?!= bootConfigJson ?>','{"defaultTheme":"dark","ambientSkyEnabled":true}');
 html=html.replace('<script>\n      window.__GT_SESSION_TICKET__',`<script>
 var screens=['HOME','CARE'].map(key=>({key,displayName:key,layoutType:'LIST'}));
 var active={screen:screens[0],sections:[],actionQueue:[{title:'Care appointment',category:'Care',dueText:'Tomorrow',screenKey:'CARE',tone:'warning'}],proactiveAlerts:[{title:'Urgent reminder',severity:'urgent',screenKey:'CARE'},{title:'Optional reminder',severity:'soon',screenKey:'CARE'}]};
@@ -49,7 +49,8 @@ try{
    await page.evaluate(()=>App.resetLumiDock());
   }
   await page.locator('.gt-oxygen .gt-fold-toggle').click();
-  assert.equal(await page.locator('[data-ritual="awaken"]').isVisible(),true);
+  // The expanded state changes before the CSS visibility transition completes.
+  await page.locator('[data-ritual="awaken"]').waitFor({state:'visible',timeout:3000});
   await page.evaluate(()=>App.navigate('HOME'));
   assert.equal(await page.locator('.gt-oxygen .gt-fold-toggle').getAttribute('aria-expanded'),'true');
   // Force real scrolling without relying on the sample workbook length.
@@ -62,6 +63,12 @@ try{
    assert.ok(Math.abs(styles.top)<2,'Header stays sticky');
    assert.ok(styles.overflow<=1,'No horizontal overflow at '+width);
   }
+  await page.locator('[data-worlds]').click();
+  const map=page.locator('#living-universe dialog');
+  assert.equal(await map.locator('#worlds [aria-current]').getAttribute('data-id'),'family');
+  assert.equal(await map.locator('nav a[data-id="finora"]').getAttribute('href'),'https://finora-living-world.hello-ishavipanda.workers.dev/');
+  await page.keyboard.press('Escape');
+  await map.waitFor({state:'hidden'});
   await page.close();
   console.log('[PASS] Story shell '+width+'px');
  }

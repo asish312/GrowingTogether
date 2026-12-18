@@ -101,7 +101,7 @@
       { key: 'capsule', label: '💬 Memory Spark', tag: 'Memory Spark', type: 'Thumbs-Up Win', prompt: 'Write one tiny sentence about today’s smile, sound, or moment to look back on years from now.', placeholder: 'e.g. Smiled wide when hearing morning singing...' }
     ];
 
-    var FAMILY_TAGLINE = 'Live Fully. Love Deeply. Grow Gently.';
+    var FAMILY_TAGLINE = 'Growing together through every stage of life.';
     var EXPERIENCE_NAMES = {HOME:['Home','Together'],CARE:['Care','Vitality'],EXPLORE:['Explore','Discovery'],FUTURE:['Future','Possibilities'],JOURNAL:['Journal','Memories'],ROADMAP:['Roadmap','Journey']};
     var DAILY_RITUALS = [
       ['awaken','☀','Morning','Awaken','Move and meditate'],
@@ -1221,7 +1221,7 @@
 
     function resolveFamilyTagline(value) {
       var s=String(value||'').trim();
-      return !s||s==='A Journey of Care, Discovery & Possibilities'?FAMILY_TAGLINE:s;
+      return !s||s==='Live Fully. Love Deeply. Grow Gently.'||s==='A Journey of Care, Discovery & Possibilities'?FAMILY_TAGLINE:s;
     }
     function normalizeChildDisplayName(value) {
       return typeof value==='string'?Array.from(value.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim()).slice(0,60).join(''):'';
@@ -3124,6 +3124,7 @@
         state.settingsTab='overview';
         tabEl.innerHTML='';
         body.innerHTML='<div class="gt-settings-intro"><h3>Make this space yours</h3><p class="item-sub">Choose what to change. Your family records stay as they are.</p></div><div class="gt-settings-menu">'+tabs.map(function(t){return '<button type="button" class="gt-settings-destination" data-settings-key="'+t.key+'" onclick="App.renderSettingsTab(this.dataset.settingsKey)"><span class="gt-discover-icon" aria-hidden="true">'+t.icon+'</span><span class="gt-discover-copy"><strong>'+t.label+'</strong><small>'+t.description+'</small></span><span aria-hidden="true">›</span></button>';}).join('')+'</div>';
+        body.querySelector('.gt-settings-menu').insertAdjacentHTML('afterbegin','<button type="button" class="gt-settings-destination" data-world-settings><span class="gt-discover-icon" aria-hidden="true">◎</span><span class="gt-discover-copy"><strong>World links</strong><small>YUTORI, GrowingTogether and FINORA</small></span><span aria-hidden="true">›</span></button>');
         body.scrollTop=0;
         return;
       }

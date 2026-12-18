@@ -44,7 +44,7 @@ function testSyntaxAndScriptlets() {
   const indexHtml = read('src/Index.html');
   const scriptletRe = /<\?(!?=)?([\s\S]*?)\?>/g;
   const matchedTags = [...indexHtml.matchAll(scriptletRe)];
-  assert.strictEqual(matchedTags.length, 5, 'Expected exactly 5 Apps Script template scriptlets in src/Index.html');
+  assert.strictEqual(matchedTags.length, 6, 'Expected exactly 6 Apps Script template scriptlets in src/Index.html');
   for (const m of matchedTags) {
     new vm.Script('(' + m[2].trim().replace(/;+$/, '') + ')', { filename: 'src/Index.html#scriptlet' });
   }
@@ -72,6 +72,7 @@ function testWebShellBoundary() {
   });
   const sandbox = {
     console: {error(){}},
+    worldLinks_:()=>encodeURIComponent(JSON.stringify({})),
     AppConfig: {loadConfiguration_:()=>({settings:{}})},
     SpreadsheetRepository: {getSpreadsheet_:()=>({})},
     DataService: {fetchScreenPayload_:()=>({})},
@@ -334,6 +335,15 @@ function testBackendContracts() {
   let identity = 'family@example.test';
   sandbox.PropertiesService.getScriptProperties=()=>({getProperty:key=>key==='ALLOWED_USERS'?property:null});
   sandbox.Session={getActiveUser:()=>({getEmail:()=>identity})};
+  const originalProperties=sandbox.PropertiesService.getScriptProperties;
+  let projectUsers='family@example.test, Other@example.test ';
+  sandbox.PropertiesService.getScriptProperties=()=>({getProperty:key=>key==='WORLD_ALLOWED_USERS'?projectUsers:null});
+  assert.doesNotThrow(()=>sandbox.Security.verifyWebRequest_({},ticket,true));
+  projectUsers='other@example.test';
+  assert.throws(()=>sandbox.Security.verifyWebRequest_({},ticket,true),/Access restricted/);
+  projectUsers='family@example.test, *';
+  assert.throws(()=>sandbox.Security.enforceAuthorization_(),/Access restricted/);
+  sandbox.PropertiesService.getScriptProperties=originalProperties;
   const staleSettings=Object.assign({},config.settings,{ALLOWED_USERS:'old@example.test'});
   const policy=sandbox.Security.getAuthorizationPolicy_(staleSettings);
   assert.deepStrictEqual(Array.from(policy.users),['family@example.test','other@example.test']);
