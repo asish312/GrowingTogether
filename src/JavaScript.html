@@ -148,15 +148,7 @@
       sparkles: '✦'
     };
 
-    var DEFAULT_WELCOME_MESSAGES = [
-      'Finish what you start today — closure creates quiet momentum.',
-      'Choose two or three meaningful priorities; let the rest wait calmly.',
-      'Collect small wins in the jar — a small recovery beats prolonged guilt.',
-      'Put something thoughtful into the Empty Box today for the people you love.',
-      'Measure progress, not perfection. Show up gently and steadily.',
-      'Be grateful for what is here, while making room for what may come.',
-      'Listen with empathy; people matter more than being right.'
-    ];
+    var DEFAULT_WELCOME_MESSAGES = ['Take a moment to follow your child’s lead.'];
 
     function getTimeZone() {
       return state.settings.TIME_ZONE || 'Asia/Kolkata';
@@ -475,6 +467,7 @@
         }
       }
       state.viewerLabel = typeof data.viewerLabel==='string' && /^[A-Za-z][A-Za-z ._-]{0,31}$/.test(data.viewerLabel) ? data.viewerLabel : '';
+      state.familyJournal = data.familyJournal === true;
       state.childDisplayName = normalizeChildDisplayName(data.childDisplayName);
       state.screens = data.screens || [];
       state.forms = data.forms || [];
@@ -2899,6 +2892,8 @@
         : '';
 
       var html = heroCardHtml;
+      if (state.familyJournal && !hidePersonal && role.key !== 'child')
+        html += '<family-journal></family-journal>';
       if (role.key !== 'parent' && !hidePersonal) {
         var roleTips = {
           mother: 'Maternal care rhythm, feeding & comfort notes, and gentle daily priorities.',
@@ -3688,7 +3683,7 @@
         notesHtml +
         '</div>' +
         '<div class="card" style="margin-bottom:0;">' +
-        '<div class="card-title"><span>📜 Personal Rules to Live By</span></div>' +
+        '<div class="card-title"><span>How we help our children</span></div>' +
         rulesHtml +
         '</div>';
     }

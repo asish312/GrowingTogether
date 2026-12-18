@@ -100,27 +100,16 @@ var DataService = (function() {
     }
   ];
 
-  var PERSONAL_RULES = [
-    'Finish what you start.',
-    'Focus on two or three important priorities each day.',
-    'Protect your attention from unnecessary distractions.',
-    'Never let one mistake ruin the rest of your day.',
-    'Recognize small wins instead of obsessing over failures.',
-    'Restart immediately when you lose momentum.',
-    'Value consistency over perfection.',
-    'Give more to relationships than you expect to receive.',
-    'Express appreciation rather than assuming people know how you feel.',
-    'Build the life and relationships you want through daily actions.'
-  ];
+  var FAMILY_RULES = familyPrinciples_().map(function(p){ return p.action; });
 
   var DAILY_REFLECTION_PROMPTS = [
-    'What were my three most important priorities today?',
-    'What did I actually finish?',
-    'What small wins should I acknowledge in the Thumbs-Up Jar?',
-    'Where did I lose my focus?',
-    'Did I recover and restart calmly?',
-    'What did I contribute to my relationships and the Empty Box today?',
-    'What is the one thing I should improve tomorrow?'
+    'What did my child choose?',
+    'What did I learn by watching quietly?',
+    'Which attempt did I notice?',
+    'When did we make time for play?',
+    'What felt hard and what helped?',
+    'Is there anything I want to repair?',
+    'What moment would we like to remember?'
   ];
 
   var EMPTY_BOX_PROMPTS = [
@@ -448,18 +437,23 @@ var DataService = (function() {
     var memCount = 0;
     var recentMemories = [];
     var memSrc = findSource_(config, 'MEMORIES_MILESTONES');
-    if (memSrc) {
-      var mem = SpreadsheetRepository.fetchSheetRows_(memSrc.sheetName, memSrc.headerRow, memSrc.firstDataRow);
-      memCount = mem.rows.length;
-      if (!hidePersonalData && typeof worldSync_ === 'function') {
-        worldSync_('memory', function() {
-          return mem.rows.filter(function(row) {
+    var mem = memSrc ? SpreadsheetRepository.fetchSheetRows_(memSrc.sheetName, memSrc.headerRow, memSrc.firstDataRow) : null;
+    if (!hidePersonalData && typeof worldSync_ === 'function') {
+      worldSync_('memory', function() {
+        var dates = [];
+        if (memSrc) {
+          dates = mem.rows.filter(function(row) {
             return String(row['Milestone / Experience'] || '').trim() && row.Date;
           }).map(function(row) {
             return row.Date instanceof Date ? Utilities.formatDate(row.Date, timeZone, 'yyyy-MM-dd') : String(row.Date).slice(0,10);
           });
-        });
-      }
+        }
+        var journal = sharedMemoryDates_(timeZone);
+        return memSrc || journal ? dates.concat(journal || []) : null;
+      });
+    }
+    if (memSrc) {
+      memCount = mem.rows.length;
       recentMemories = mem.rows.slice(-5).reverse().map(function(r) {
         return {
           date: r.Date || '',
@@ -796,8 +790,8 @@ var DataService = (function() {
       enabled: AppUtils.parseBoolean_(config && config.settings && config.settings.COMPANION_ENABLED, true),
       name: 'Lumi',
       subtitle: 'Living Family Companion · Stage 1',
-      dailyRule: PERSONAL_RULES[dayIndex % PERSONAL_RULES.length],
-      allRules: PERSONAL_RULES.slice(),
+      dailyRule: FAMILY_RULES[dayIndex % FAMILY_RULES.length],
+      allRules: FAMILY_RULES.slice(),
       reflectionPrompts: DAILY_REFLECTION_PROMPTS.slice(),
       emptyBoxPrompt: EMPTY_BOX_PROMPTS[dayIndex % EMPTY_BOX_PROMPTS.length],
       thumbsUpQuickWins: THUMBS_UP_QUICK_WINS.slice(),
@@ -809,28 +803,9 @@ var DataService = (function() {
     };
   }
 
-  var LIVING_MOMENT_INVITATIONS = [
-    {
-      principle: 'Uninterrupted Presence',
-      text: 'Take 2 quiet phone-free minutes today to watch a small reaction, smile, or sound closely—that presence becomes tomorrow\'s clearest memory.'
-    },
-    {
-      principle: 'The Empty Box Philosophy',
-      text: 'Put one unasked kindness or sincere sentence of appreciation into your family\'s Empty Box today before expecting anything back.'
-    },
-    {
-      principle: 'Finish What You Start',
-      text: 'Pick one tiny loose end and give it clean closure today—small finished loops create peaceful space for family joy.'
-    },
-    {
-      principle: 'Two or Three Priorities',
-      text: 'Choose just 2–3 meaningful priorities today and park the rest calmly. Peace at home matters more than an overflowing list.'
-    },
-    {
-      principle: 'Thumbs-Up-in-the-Jar',
-      text: 'Record one small imperfect victory or recovery today—consistency over weeks always beats isolated perfection.'
-    }
-  ];
+  var LIVING_MOMENT_INVITATIONS = familyPrinciples_().map(function(p){
+    return {principle:p.label, text:p.action};
+  });
 
   function getChapterForAge_(totalMonths) {
     var m = Number(totalMonths);
@@ -3017,7 +2992,7 @@ var DataService = (function() {
   }
 
   return {
-    PERSONAL_RULES: PERSONAL_RULES,
+    FAMILY_RULES: FAMILY_RULES,
     DAILY_REFLECTION_PROMPTS: DAILY_REFLECTION_PROMPTS,
     fetchDailyVedicQuote_: fetchDailyVedicQuote_,
     fetchAllScreensPayload_: fetchAllScreensPayload_,

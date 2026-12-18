@@ -8,13 +8,15 @@ Lumi is a quiet family guide. The local story uses existing workbook facts, dail
 | --- | --- |
 | Reflect with Lumi | A fixed general philosophy prompt |
 | Domain suggestion | A fixed, generic topic prompt |
-| Ask Lumi | The question explicitly submitted by the user (up to 600 characters) |
+| Ask Lumi | The submitted question, up to 600 characters, plus optional workbook context below |
+| Proactive schedule briefing | Optional workbook context and schedule signals |
+| Our moments | With separate daily consent, a stage band, trusted principle key, recent-entry flag and same-day personal routine flag |
 
-The current `AIAdvisor.gs` uses Gemini's generateContent endpoint. It does not automatically attach workbook rows, custom workbook prompts or chat history. Local fallback may read the workbook, but it does not call Gemini. No AI response is written to the workbook.
+Gemini receives the trusted family principles as system instructions. Keep sensitive details out of questions. Review the provider's terms for retention and billing.
 
-Avoid entering names, health details, financial information or other sensitive text in questions. A manually submitted question may contain private information, and the provider receives that text. Review the provider's privacy, retention and billing terms before enabling it.
+**Daily parenting guidance** is adult-only. In addition to the AI controls below, set the Script Property `DAILY_GUIDANCE_CONSENT=TRUE` to allow a suggestion when a parent opens [Our moments](FAMILY_JOURNAL.md). The app reserves one request per day in User Properties and caches only the most recent signal set and advice under `GT_DAILY_PRACTICE`. Changes to the signals restore local guidance. Removing consent stops further daily requests. No journal text, names, birthdays or raw activity rows go to this feature. AI suggestions cannot write to the workbook.
 
-Earlier design documents describe record-aware AI, source/field allowlists, and other providers. They are not implemented as active external-data features in this release. The current integration is Gemini only; legacy allowlist settings do not authorize sending records.
+**Broader workbook context** is a separate optional setting. Leave `AI_INCLUDE_WORKBOOK_CONTEXT` off for daily parenting guidance. Turning it on can send workbook structure, age stage, predicted events, vaccine names and dates, focused item details or domain priorities when requesting other advisor features.
 
 ## Enable only when ready
 

@@ -42,22 +42,39 @@ var Security = (function() {
   function publicSettings_(settings) {
     var safe = Object.assign({}, settings || {});
     Object.keys(safe).forEach(function(key) {
-      if (/ALLOWED_USERS|API[_-]?KEY|SECRET|PASSWORD|ACCESS[_-]?TOKEN/i.test(key)) delete safe[key];
+      if (/FAMILY_(PARENT|CHILD)_USERS|ALLOWED_USERS|API[_-]?KEY|SECRET|PASSWORD|ACCESS[_-]?TOKEN/i.test(key)) delete safe[key];
     });
     return safe;
   }
 
-  function enforceAuthorization_(settings) {
+  function enforceAuthorization_(settings, allowJournal) {
     var policy = getAuthorizationPolicy_(settings);
     if (!policy.valid) throw new Error('Access restricted. The configured account list is invalid or unavailable.');
     requireWorldAccess_();
-    if (!policy.restricted) return;
+    var props = PropertiesService.getScriptProperties();
+    var parents = props.getProperty('FAMILY_PARENT_USERS');
+    var children = props.getProperty('FAMILY_CHILD_USERS');
+    if (!policy.restricted) {
+      if (parents || children) throw Error('Access restricted. Configure ALLOWED_USERS for family accounts.');
+      return '';
+    }
     var activeEmail = '';
     try {
       if (typeof Session !== 'undefined') activeEmail = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
     } catch (err) {}
     if (!activeEmail) throw new Error('Access restricted. Your signed-in Google account could not be verified.');
     if (policy.users.indexOf(activeEmail) === -1) throw new Error('Access restricted. This Google account is not authorized.');
+    if (!parents && !children) return '';
+    // These lists only narrow the previously verified deployment and project policy.
+    var members = function(raw) {
+      return String(raw || '').toLowerCase().split(',').map(function(e){ return e.trim(); }).filter(Boolean);
+    };
+    var adults = members(parents), kids = members(children);
+    if (!adults.length || adults.some(function(e){return kids.indexOf(e) >= 0;}))
+      throw Error('Access restricted. Check family membership.');
+    if (adults.indexOf(activeEmail) >= 0) return 'parent';
+    if (allowJournal === true && kids.indexOf(activeEmail) >= 0) return 'child';
+    throw Error('Access restricted. Family account required.');
   }
 
   function issueSessionTicket_() {
@@ -84,13 +101,14 @@ var Security = (function() {
     }
   }
 
-  function verifyWebRequest_(settings, sessionTicket, requireTicket) {
-    enforceAuthorization_(settings);
+  function verifyWebRequest_(settings, sessionTicket, requireTicket, allowJournal) {
+    var role = enforceAuthorization_(settings, allowJournal);
     if (requireTicket) {
       if (!verifySessionTicket_(sessionTicket)) {
         throw new Error('Session expired. Please reload the page to continue.');
       }
     }
+    return role;
   }
 
   function isPersonalHeader_(lowerKey) {

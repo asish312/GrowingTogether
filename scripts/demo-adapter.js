@@ -21,8 +21,21 @@
   payloads.FUTURE.sections=[section('demo-future','Intentional future',[['Family emergency fund','Review the fictional goal together','In progress'],['Learning experiences','Make space for curiosity','Planned']])];
   payloads.JOURNAL.sections=[section('demo-journal','Moments to remember',[['A quiet morning','A fictional memory of reading together','Completed'],['Little kindness','An example of gratitude','Completed']])];
   payloads.ROADMAP.roadmap={currentIndex:1,eras:[{title:'First moments',eraTag:'Past',emoji:'✧',ageRange:'Early days',status:'past',facts:['Celebrate the small beginnings.'],screenKey:'JOURNAL',actionLabel:'Memories'},{title:'Together today',eraTag:'Present',emoji:'🌱',ageRange:'Now',status:'current',facts:['Make room for care, play and connection.'],screenKey:'HOME',actionLabel:'Together'},{title:'Growing gently',eraTag:'Future',emoji:'✦',ageRange:'Ahead',status:'future',facts:['Build habits that support curiosity and belonging.'],screenKey:'FUTURE',actionLabel:'Future'}]};
-  const initial=()=>({settings,viewerLabel:'Demo Parent',childDisplayName:'Demo Child',screens,forms:[],initialScreenKey:'HOME',initialScreen:payloads.HOME,allScreens:payloads,aiStatus:{configured:false,enabled:false}});
-  const readOnly={
+  const initial=()=>({familyJournal:true,settings,viewerLabel:'Demo Parent',childDisplayName:'Demo Child',screens,forms:[],initialScreenKey:'HOME',initialScreen:payloads.HOME,allScreens:payloads,aiStatus:{configured:false,enabled:false}});
+  const moments=[{key:'try',author:'child',date:'2026-01-08',note:'I tried balancing on a line.'},{key:'play',author:'parent',date:'2026-01-07',note:'We followed shadows in the park.'}];
+  let demoRole='parent';
+  const demoActions={
+    switchDemoJournal:()=>demoRole=demoRole==='parent'?'child':'parent',
+    readFamilyJournal:()=>{
+      const principles=root.demoPrinciples;
+      const pick=principles.find(p=>p.key===moments[0].key);
+      return {role:demoRole,choices:principles,entries:moments,before:0,guide:demoRole==='child'?null:{principles,why:'From “'+pick.label+'” · sample',action:pick.action}};
+    },
+    recordFamilyMoment:(key,note)=>{
+      if(!root.demoPrinciples.some(p=>p.key===key))throw Error('Unknown activity');
+      moments.unshift({key,note,author:demoRole,date:new Date().toISOString().slice(0,10)});
+      return {saved:true};
+    },
     getInitialAppData:initial,refreshAppData:initial,getScreenData:key=>payloads[key],
     getRemainingScreensData:()=>({screens:payloads}),
     getAppSettingsPayload:()=>({settings,profile:{},domainInsights:[],aiStatus:{enabled:false,configured:false}})
@@ -32,8 +45,9 @@
       if(key==='withSuccessHandler')return fn=>runner(fn,fail);
       if(key==='withFailureHandler')return fn=>runner(ok,fn);
       return (...args)=>Promise.resolve().then(()=>{
-        if(!Object.prototype.hasOwnProperty.call(readOnly,key))throw Error('Public preview: this feature requires your own private installation.');
-        const data=readOnly[key](...args);if(!data)throw Error('Unknown demo screen');
+        if(!Object.prototype.hasOwnProperty.call(demoActions,key))throw Error('Public preview: this feature requires your own private installation.');
+        const data=demoActions[key](...args);if(!data)throw Error('Unknown demo screen');
+        if(key==="switchDemoJournal"||key==="readFamilyJournal"||key==="recordFamilyMoment")return data;
         return {success:true,timestamp:new Date().toISOString(),data:JSON.parse(JSON.stringify(data))};
       }).then(ok,fail);
     }});

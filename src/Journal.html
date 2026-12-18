@@ -1,0 +1,166 @@
+<script>
+  (() => {
+    const demo = window.__GT_SESSION_TICKET__ === 'public-demo-no-auth';
+    const call = (name, ...args) =>
+      new Promise((ok, fail) => {
+        google.script.run
+          .withSuccessHandler(ok)
+          .withFailureHandler(fail)
+          [name](...args, window.__GT_SESSION_TICKET__);
+      });
+
+    class FamilyJournal extends HTMLElement {
+      connectedCallback() {
+        if (this.shadowRoot) return;
+        const root = this.attachShadow({ mode: 'open' });
+        root.innerHTML = `
+      <style>
+        :host{display:block;margin:14px 0;color:#f6f3ef;font:15px/1.5 system-ui}
+        *{box-sizing:border-box}
+        section{background:radial-gradient(ellipse at 98% 0,#183f4e,transparent 67%),#11192a;border:1px solid #7892b247;border-radius:22px;padding:clamp(16px,3vw,26px)}
+        h2{font:normal 24px Georgia;margin:0 0 8px}small,summary{color:#acddd8}p{margin:6px 0 12px;overflow-wrap:anywhere}
+        button,input,select{font:inherit;border-radius:12px;min-height:44px;padding:9px 14px;background:#131e32;color:#f6f3ef;border:1px solid #52627d;max-width:100%}
+        button,summary{cursor:pointer}button:first-child,form button{background:#bfe8db;color:#0a2227;border:0;font-weight:600}
+        summary{padding:10px 0}form{display:grid;gap:10px;margin-top:12px}input,select{width:100%}
+        nav{display:flex;gap:8px;flex-wrap:wrap}article{padding:12px 0;border-top:1px solid #8297ae44}
+        #sky{display:flex;gap:8px;align-items:center;height:23px}
+        i{display:block;background:#a6e6eb;width:6px;height:6px;border-radius:50%;box-shadow:0 0 10px #77dae8}
+        i.child{background:#ffdc96;box-shadow:0 0 10px #ffba5a}
+        @media(prefers-reduced-motion:no-preference){i:first-child{animation:rise .8s ease-out}@keyframes rise{from{opacity:.25;transform:translateY(5px) scale(.4)}}}
+      </style>
+      <section>
+        <h2>Our moments</h2>
+        <div id="sky" aria-hidden="true"></div>
+        <div id="guide"></div>
+        <nav><button id="add" hidden>Add a moment</button><button id="refresh">Refresh</button></nav>
+        <form hidden style="display:none">
+          <label>What happened?<select required></select></label>
+          <label>In your words · optional<input maxlength="240" autocomplete="off"></label>
+          <small id="notice"></small>
+          <button>Share with family</button>
+        </form>
+        <p role="status"></p>
+        <details id="history"><summary>Our story</summary><div id="list"></div><button id="more">Earlier moments</button></details>
+        <details id="rules" hidden><summary>How we help</summary></details>
+      </section>`;
+        const el = (q) => root.querySelector(q);
+        const put = (parent, tag, text, cls = '') => {
+          const item = document.createElement(tag);
+          item.textContent = text;
+          item.className = cls;
+          parent.append(item);
+          return item;
+        };
+        const form = el('form'),
+          status = el('[role=status]'),
+          list = el('#list'),
+          add = el('#add');
+        const toggle = (open) => {
+          form.hidden = !open;
+          form.style.display = open ? 'grid' : 'none';
+          add.textContent = open ? 'Cancel' : 'Add a moment';
+          if (open) el('select').focus();
+        };
+        let before = 0,
+          choices = [],
+          pending = false;
+        const run = async (fn) => {
+          if (pending) return;
+          pending = true;
+          status.textContent = '';
+          try {
+            await fn();
+          } catch (_) {
+            status.textContent =
+              'Could not confirm the journal. Refresh to check before trying again.';
+          } finally {
+            pending = false;
+          }
+        };
+        async function load(older = false) {
+          const data = await call('readFamilyJournal', older ? before : 0);
+          if (!older) {
+            choices = data.choices;
+            add.hidden = false;
+            el('select').replaceChildren(...choices.map((p) => new Option(p.label, p.key)));
+            el('#notice').textContent = demo
+              ? 'Fictional preview. Use made-up details. Refreshing the page clears entries.'
+              : data.role === 'child'
+                ? 'You and your parents can read this.'
+                : 'You and your child can read this.';
+            const guide = el('#guide');
+            if (demo)
+              el('nav button:last-child').textContent =
+                data.role === 'child' ? 'Try parent view' : 'Try child view';
+            guide.replaceChildren();
+            const rules = el('#rules');
+            rules.replaceChildren(rules.querySelector('summary'));
+            rules.hidden = !data.guide;
+            if (data.guide) {
+              put(guide, 'small', data.guide.why);
+              put(guide, 'p', data.guide.action);
+              if (data.guide.suggestion) put(guide, 'p', 'Gemini · ' + data.guide.suggestion);
+              data.guide.principles.forEach((p) => put(rules, 'p', p.action));
+            } else
+              put(
+                guide,
+                'p',
+                'What would you like to remember? You and your parents can read these moments.'
+              );
+            list.replaceChildren();
+            const sky = el('#sky');
+            sky.replaceChildren();
+            data.entries.slice(0, 12).forEach((e) => put(sky, 'i', '', e.author));
+            el('#history summary').textContent = data.entries.length
+              ? 'Our story · ' + data.entries[0].date
+              : 'Our story';
+            if (!data.entries.length) put(list, 'p', 'Your first moment will appear here.');
+          }
+          data.entries.forEach((e) => {
+            const row = put(list, 'article', '');
+            put(
+              row,
+              'small',
+              e.date + ' · ' + e.author + ' · ' + choices.find((p) => p.key === e.key).label
+            );
+            if (e.note) put(row, 'p', e.note);
+          });
+          before = data.before;
+          el('#more').hidden = !before;
+        }
+        if (demo) {
+          const switcher = put(el('nav'), 'button', 'Try child view');
+          switcher.onclick = () =>
+            run(async () => {
+              form.reset();
+              toggle(false);
+              await call('switchDemoJournal');
+              await load();
+            });
+        }
+        add.onclick = () => toggle(form.hidden);
+        el('#more').onclick = () => run(() => load(true));
+        el('#refresh').onclick = () => run(() => load());
+        form.onsubmit = (e) => {
+          e.preventDefault();
+          run(async () => {
+            const key = el('select').value,
+              note = el('input').value.trim();
+            if (/^[=+@-]/.test(note)) {
+              status.textContent = 'Start your note with a word.';
+              return;
+            }
+            await call('recordFamilyMoment', key, note, crypto.randomUUID());
+            form.reset();
+            toggle(false);
+            await load();
+            el('#history').open = true;
+            status.textContent = demo ? 'Added to this preview.' : 'Shared with family.';
+          });
+        };
+        run(() => load());
+      }
+    }
+    customElements.define('family-journal', FamilyJournal);
+  })();
+</script>

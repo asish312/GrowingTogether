@@ -1,5 +1,7 @@
 # ✦ Growing Together
 
+[Set up the child and parent journal](docs/FAMILY_JOURNAL.md)
+
 ### Growing together through every stage of life.
 
 This world belongs to YUTORI. Use the ringed planet in the top bar to switch worlds. Change destinations under **Settings → World links**. [Set up links and account restrictions](https://github.com/asish312/YUTORI/blob/main/docs/WORLDS.md).

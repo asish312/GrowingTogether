@@ -44,7 +44,7 @@ function testSyntaxAndScriptlets() {
   const indexHtml = read('src/Index.html');
   const scriptletRe = /<\?(!?=)?([\s\S]*?)\?>/g;
   const matchedTags = [...indexHtml.matchAll(scriptletRe)];
-  assert.strictEqual(matchedTags.length, 6, 'Expected exactly 6 Apps Script template scriptlets in src/Index.html');
+  assert.strictEqual(matchedTags.length, 7, 'Expected exactly 7 Apps Script template scriptlets in src/Index.html');
   for (const m of matchedTags) {
     new vm.Script('(' + m[2].trim().replace(/;+$/, '') + ')', { filename: 'src/Index.html#scriptlet' });
   }
@@ -64,7 +64,7 @@ function testSyntaxAndScriptlets() {
 }
 
 function testWebShellBoundary() {
-  const files = Object.fromEntries(['Index','Styles','Galaxy','JavaScript'].map(name => [name, read('src/'+name+'.html')]));
+  const files = Object.fromEntries(['Index','Styles','Galaxy','Journal','JavaScript'].map(name => [name, read('src/'+name+'.html')]));
   const securitySource = read('src/Security.gs');
   const output = content => ({
     content, getContent(){return this.content;}, setTitle(){return this;},
@@ -84,7 +84,7 @@ function testWebShellBoundary() {
       createHtmlOutput:output,
       createHtmlOutputFromFile:()=>{throw new Error('Do not read a normalized HtmlOutput fragment');},
       createTemplateFromFile:name=>({getRawContent:()=>files[name],evaluate:()=>{
-        ['Styles','Galaxy','JavaScript'].forEach(part=>sandbox.include_(part));
+        ['Styles','Galaxy','Journal','JavaScript'].forEach(part=>sandbox.include_(part));
         return output(files[name]);
       }})
     }
@@ -92,6 +92,11 @@ function testWebShellBoundary() {
   vm.createContext(sandbox);
   vm.runInContext(read('src/Code.gs'),sandbox);
   assert.ok(sandbox.doGet().content.includes('id="app-frame"'));
+  sandbox.Security.enforceAuthorization_=()=> 'child';
+  const childPage=sandbox.doGet().content;
+  assert.ok(childPage.includes('<family-journal>'));
+  assert.doesNotMatch(childPage,/app-frame|living-universe|getInitialAppData|askCompanionAdvisor/);
+  sandbox.Security.enforceAuthorization_=()=> 'parent';
   assert.equal(sandbox.getViewerLabel_({},'mock-ticket'),'Test Parent');
   assert.equal(sandbox.getViewerLabel_({HIDE_PERSONAL_DATA:true},'mock-ticket'),'');
   assert.equal(sandbox.getViewerLabel_({},'bad-ticket'),'');
@@ -110,7 +115,7 @@ function testWebShellBoundary() {
   assert.equal(sandbox.getChildDisplayName_({}),'');
   assert.strictEqual(typeof sandbox.include, 'undefined', 'No public arbitrary HTML loader');
   assert.throws(()=>sandbox.include_('Security'), /Unrecognized/);
-  for (const name of ['Index','Styles','Galaxy','JavaScript']) {
+  for (const name of ['Index','Styles','Galaxy','Journal','JavaScript']) {
     const original = files[name];
     files[name] = securitySource;
     const response = sandbox.doGet().content;
@@ -696,7 +701,7 @@ testDefaultPalette();
 function testConsentBoundary() {
   let calls=[], snapshotReads=0;
   const sandbox={console:{warn(){}},AppUtils:{parseBoolean_:(v,d)=>v==null?d:String(v).toLowerCase()==='true'},PropertiesService:{getScriptProperties:()=>({getProperty:k=>k==='GEMINI_API_KEY'?'fake-key':null})},DataService:{buildAdvisorSnapshot_:()=>{snapshotReads++;return {livingStory:{memoryEcho:'PRIVATE_MEMORY',livingMomentText:'Private invitation'},celebrations:['PRIVATE_HEALTH'],gentleReminders:[]};},buildDomainSnapshot_:()=>({domain:{domainKey:'HEALTH',label:'PRIVATE_DOMAIN',factSummary:'PRIVATE_FACT',dynamicPrompt:'PRIVATE_PROMPT'}})},UrlFetchApp:{fetch:(url,opts)=>{calls.push(JSON.parse(opts.payload));return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({candidates:[{content:{parts:[{text:'Listen with care.'}]}}]})};}}};
-  vm.createContext(sandbox);vm.runInContext(read('src/AIAdvisor.gs'),sandbox);
+  vm.createContext(sandbox);vm.runInContext(read('src/AppConfig.gs')+read('src/AIAdvisor.gs'),sandbox);
   const ai=sandbox.AIAdvisor;
   assert.equal(ai.generateStoryBrief_({settings:{AI_ENABLED:'true'}}).aiAvailable,false);
   assert.equal(calls.length,0);
@@ -751,7 +756,7 @@ function testImmunisationAndLivingUpgrades(){
   // 1. Backend visit grouping, chronological sorting, and privacy masking
   const gsSandbox={console,Utilities:{formatDate:(d)=>d.toISOString().slice(0,10)}};
   vm.createContext(gsSandbox);
-  vm.runInContext([read('src/Utilities.gs'),read('src/Security.gs'),read('src/DataService.gs')].join('\n'),gsSandbox);
+  vm.runInContext([read('src/Utilities.gs'),read('src/Security.gs'),read('src/AppConfig.gs'),read('src/DataService.gs')].join('\n'),gsSandbox);
   const unsortedRows=[
     {_rowIndex:19,'Vaccine Name':'DTwP 2','Age Stage':'10 Weeks','Offset (Days)':70,'🔒 Due Date':'2027-02-07','Done':false,'🔒 Status':'Upcoming','Type / Route':'Intramuscular (Injection)'},
     {_rowIndex:15,'Vaccine Name':'DTwP 1','Age Stage':'6 Weeks','Offset (Days)':42,'🔒 Due Date':'2026-12-01','Done':false,'🔒 Status':'Overdue','Type / Route':'Intramuscular (Injection)','Notes / Reminders':'6-in-1 visit'},
@@ -857,7 +862,7 @@ function testHybridSyncQuickCompleteAndFamilyRoles(){
     SpreadsheetRepository: mockRepo
   };
   vm.createContext(gsSandbox);
-  vm.runInContext([read('src/Utilities.gs'), read('src/Security.gs'), read('src/DataService.gs')].join('\n'), gsSandbox);
+  vm.runInContext([read('src/Utilities.gs'), read('src/Security.gs'), read('src/AppConfig.gs'), read('src/DataService.gs')].join('\n'), gsSandbox);
 
   const immRows = mockRepo.fetchSheetRows_('Immunisation Schedule').rows;
   const ov = gsSandbox.DataService.summarizeImmunisationRows_(immRows, 'Asia/Kolkata', false);

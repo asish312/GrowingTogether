@@ -1,0 +1,178 @@
+// One child per family workbook. Never register these tabs as dashboard sources.
+const JOURNAL_HEADERS_ = {
+  Child_Guide: ['stage', 'focus', 'principle', 'practice'],
+  Shared_Moments: ['recorded_at', 'author', 'activity', 'shared_note', 'request_id']
+};
+
+function journalSheet_(book, name, create) {
+  const headers = JOURNAL_HEADERS_[name];
+  let sheet = book.getSheetByName(name);
+  if (!sheet && create) {
+    sheet = book.insertSheet(name);
+    const rows = [headers];
+    if (name === 'Child_Guide')
+      familyPrinciples_().forEach((p, i) =>
+        rows.push([i ? '' : 'unspecified', i ? '' : 'connect', p.key, p.action])
+      );
+    sheet.getRange(1, 1, rows.length, headers.length).setValues(rows);
+    sheet.setFrozenRows(1);
+  }
+  if (
+    !sheet ||
+    sheet.getLastColumn() !== headers.length ||
+    sheet
+      .getRange(1, 1, 1, headers.length)
+      .getValues()[0]
+      .some((v, i) => v !== headers[i])
+  )
+    throw Error('Check the family journal setup.');
+  return sheet;
+}
+
+function journalLock_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Editor only. Existing sheets must match exactly and are never overwritten.
+function setupFamilyJournal_() {
+  if (Security.enforceAuthorization_() !== 'parent')
+    throw Error('Configure family accounts first.');
+  journalLock_(() => {
+    const book = SpreadsheetRepository.getSpreadsheet_();
+    for (const name of Object.keys(JOURNAL_HEADERS_))
+      if (book.getSheetByName(name)) journalSheet_(book, name, false);
+    for (const name of Object.keys(JOURNAL_HEADERS_)) journalSheet_(book, name, true);
+    SpreadsheetApp.flush();
+  });
+}
+
+function journalSession_(ticket) {
+  const role = Security.verifyWebRequest_(null, ticket, true, true);
+  if (!role) throw Error('Family account required.');
+  const settings = AppConfig.loadConfiguration_().settings;
+  if (AppUtils.parseBoolean_(settings.HIDE_PERSONAL_DATA, false)) throw Error('Journal hidden.');
+  const book = SpreadsheetRepository.getSpreadsheet_();
+  return { role, settings, book, sheet: journalSheet_(book, 'Shared_Moments') };
+}
+
+function recordFamilyMoment(activity, note, requestId, ticket) {
+  const { role, sheet } = journalSession_(ticket);
+  if (
+    !familyPrinciples_().some((p) => p.key === activity) ||
+    typeof note !== 'string' ||
+    note.length > 240 ||
+    /[\u0000-\u001f]/.test(note) ||
+    /^[=+@-]/.test(note.trim())
+  )
+    throw Error('Choose an activity and use a short plain text note.');
+  Security.checkAndRecordSubmissionToken_(requestId);
+  journalLock_(() => {
+    // A retry after cache expiry must not duplicate a keepsake.
+    const n = sheet.getLastRow();
+    if (
+      n > 1 &&
+      sheet
+        .getRange(2, 5, n - 1, 1)
+        .createTextFinder(requestId)
+        .matchEntireCell(true)
+        .findNext()
+    )
+      return;
+    sheet.appendRow([new Date(), role, activity, Security.sanitizeInput_(note), requestId]);
+    SpreadsheetApp.flush();
+  });
+  return { saved: true };
+}
+
+function readFamilyJournal(before, ticket) {
+  const { role, settings, book, sheet } = journalSession_(ticket);
+  if (!Number.isSafeInteger(before) || before < 0) throw Error('Invalid page.');
+  const end = Math.min(sheet.getLastRow(), before || Infinity);
+  const start = Math.max(2, end - 24);
+  const items = familyPrinciples_();
+  const zone = book.getSpreadsheetTimeZone();
+  const day = (d) => Utilities.formatDate(d, zone, 'yyyy-MM-dd');
+  const entries =
+    end < 2
+      ? []
+      : sheet
+          .getRange(start, 1, end - start + 1, 4)
+          .getValues()
+          .reverse()
+          .filter(
+            ([date, author, key]) =>
+              date instanceof Date &&
+              ['child', 'parent'].includes(author) &&
+              items.some((p) => p.key === key)
+          )
+          .map(([date, author, key, note]) => ({
+            date: day(date),
+            author,
+            key,
+            note: String(note).slice(0, 240)
+          }));
+  const page = {
+    role,
+    entries,
+    before: start > 2 ? start - 1 : 0,
+    choices: items.map(({ key, label }) => ({ key, label }))
+  };
+  if (role === 'child' || before) return page;
+
+  const [band, focus] = journalSheet_(book, 'Child_Guide').getRange(2, 1, 1, 2).getValues()[0];
+  const stage = ['baby', 'early', 'school', 'teen'].includes(band) ? band : 'unspecified';
+  const today = day(new Date());
+  const last = entries[0];
+  const recent =
+    last &&
+    Date.parse(today) - Date.parse(last.date) >= 0 &&
+    Date.parse(today) - Date.parse(last.date) < 7 * 86400000;
+  const rule =
+    items.find((p) => p.key === (recent ? last.key : focus)) ||
+    items.find((p) => p.key === 'connect');
+  const habits = worldSync_().habit;
+  const together = Array.isArray(habits) && habits.includes(today);
+  const prefix = together ? 'After your own routine, make space for a moment together. ' : '';
+  const action =
+    stage === 'baby'
+      ? 'Watch for a glance or sound. Respond softly, then pause. Let your baby turn away or rest.'
+      : stage === 'teen'
+        ? 'Ask permission first. ' + rule.action
+        : rule.action;
+  page.guide = {
+    why: recent ? 'From “' + rule.label + '” · ' + last.date : 'Family focus · ' + rule.label,
+    action: prefix + action,
+    principles: items
+  };
+  const ai = AIAdvisor.familyPractice_(
+    settings,
+    { stage, principle: rule.key, recent: Boolean(recent), personalRoutineToday: together },
+    today
+  );
+  if (ai) page.guide.suggestion = ai;
+  return page;
+}
+
+// Called only inside the existing owner-only UniverseSky publisher.
+// A separate switch covers the shared journal. Publish dates of memories only.
+function sharedMemoryDates_(zone) {
+  if (
+    PropertiesService.getScriptProperties().getProperty('SHARE_MOMENT_DATES') !== 'TRUE' ||
+    Security.enforceAuthorization_() !== 'parent'
+  )
+    return null;
+  const sheet = journalSheet_(SpreadsheetRepository.getSpreadsheet_(), 'Shared_Moments');
+  const count = sheet.getLastRow() - 1;
+  if (count < 1) return [];
+  return sheet
+    .getRange(2, 1, count, 3)
+    .getValues()
+    .filter(([date, , key]) => date instanceof Date && key === 'remember')
+    .map(([date]) => Utilities.formatDate(date, zone, 'yyyy-MM-dd'));
+}

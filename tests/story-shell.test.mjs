@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const read=name=>readFile(new URL('../src/'+name,import.meta.url),'utf8');
 let html=await read('Index.html');
-for(const p of ['Styles','Galaxy','JavaScript']){const part=await read(p+'.html');html=html.replace("<?!= include_('"+p+"'); ?>",()=>part);}
+for(const p of ['Styles','Galaxy','Journal','JavaScript']){const part=await read(p+'.html');html=html.replace("<?!= include_('"+p+"'); ?>",()=>part);}
 
 html=html.replace('<?= worldLinks ?>','').replace('<?= sessionTicket ?>','mock').replace('<?!= bootConfigJson ?>','{"defaultTheme":"dark","ambientSkyEnabled":true}');
 html=html.replace('<script>\n      window.__GT_SESSION_TICKET__',`<script>

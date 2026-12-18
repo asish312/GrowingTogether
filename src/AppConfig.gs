@@ -6,15 +6,9 @@
 
 var AppConfig = (function() {
 
-  var CACHE_KEY = 'app_config_v5';
+  var CACHE_KEY = 'app_config_v6';
 
-  var DEFAULT_WELCOME_MESSAGES = [
-    'Finish what you start today — closure creates quiet momentum.',
-    'Choose two or three meaningful priorities; let the rest wait calmly.',
-    'Collect small wins in the jar — a small recovery beats prolonged guilt.',
-    'Put something thoughtful into the Empty Box today for the people you love.',
-    'Measure progress, not perfection. Show up gently and steadily.'
-  ].join('|');
+  var DEFAULT_WELCOME_MESSAGES = familyPrinciples_().map(function(p) { return p.action; }).join('|');
 
   function containsLegacyOdia_(text) {
     return /[\u0B00-\u0B7F]/.test(String(text || ''));
@@ -118,6 +112,7 @@ var AppConfig = (function() {
       parsed.sources.sort(function(a, b) { return (a.displayOrder || 99) - (b.displayOrder || 99); });
     }
 
+    parsed.sources = parsed.sources.filter(function(src){return !isJournalSheet_(src.sheetName);});
     var sourceScreenMap = {};
     parsed.sources.forEach(function(src) {
       sourceScreenMap[src.sourceKey] = src.screenKey;
@@ -368,7 +363,7 @@ var AppConfig = (function() {
     var discovered = [];
     sheets.forEach(function(sheet) {
       var name = sheet.getName();
-      if (name === 'APP CONFIG' || name === 'GEMINI GUIDE') return;
+      if (isJournalSheet_(name) || name === 'APP CONFIG' || name === 'GEMINI GUIDE') return;
       var detected = SpreadsheetRepository.detectHeaderRow_(sheet, 20);
       discovered.push({
         sourceKey: name.toUpperCase().replace(/[^A-Z0-9]+/g, '_'),
@@ -596,7 +591,7 @@ var AppConfig = (function() {
     var orderIdx = 1;
     allSheets.forEach(function(s) {
       var sName = s.getName();
-      if (sName === 'APP CONFIG' || sName === 'GEMINI GUIDE' || sName === 'LIFE DASHBOARD') return;
+      if (isJournalSheet_(sName) || sName === 'APP CONFIG' || sName === 'GEMINI GUIDE' || sName === 'LIFE DASHBOARD') return;
       var det = SpreadsheetRepository.detectHeaderRow_(s, 20);
       var sKey = sName.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
       var screenGuess = guessScreenForSheet_(sName);
@@ -664,3 +659,24 @@ var AppConfig = (function() {
   };
 
 })();
+
+// Trusted guidance is shared by Home, the journal and the advisor.
+// Workbook entries may select a key. They never supply system instructions.
+function familyPrinciples_() {
+  return [
+    ['choice', 'I chose', 'Offer two safe choices. Give your child time to choose, then follow their lead.'],
+    ['play', 'I played', 'Make time for free play outside. Stay close, check for hazards and let your child set the pace.'],
+    ['learn', 'I learned', 'Ask what was interesting before asking about marks. Invite your child to teach you one thing.'],
+    ['try', 'I tried', 'Notice a specific attempt. Say “I believe in you. Would you like a hand or time to try again?”'],
+    ['worry', 'Something felt hard', 'Listen first. Ask “What feels hard? Would you like company, a smaller step or a break?” Respect the answer.'],
+    ['repair', 'We made up', 'Show how to repair a mistake. Name what you did, apologise and ask what would help.'],
+    ['rest', 'I rested', 'Leave a little time unplanned. Offer quiet company without asking for a result.'],
+    ['help', 'I helped', 'Invite a small part in a real household task. Leave room for a different way of doing it.'],
+    ['connect', 'Time together', 'Put the phone away for a few minutes. Follow a gesture, a sound or a story.'],
+    ['remember', 'A memory', 'Tell your child one ordinary detail you loved today. Ask if they want to keep it together.']
+  ].map(function(p) { return {key:p[0], label:p[1], action:p[2]}; });
+}
+
+function isJournalSheet_(name) {
+  return /^(Child_Guide|Shared_Moments)$/i.test(name);
+}

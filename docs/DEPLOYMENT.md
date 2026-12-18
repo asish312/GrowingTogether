@@ -6,7 +6,7 @@ Growing Together is an Apps Script web app backed by a private Google Sheets wor
 
 1. Import the repository's sample workbook into Google Sheets. Use a private copy; never commit live family data.
 2. Open Extensions → Apps Script. Copy the contents of `src/` into the project (or use `clasp push` after linking clasp to your own script project). Keep the manifest in `src/appsscript.json`.
-3. Create every `.gs` as a Script file and `Index`, `Styles`, `Galaxy`, `JavaScript` as HTML files. Use exactly those base names, with complete contents from one Git revision.
+3. Create every `.gs` as a Script file and `Index`, `Styles`, `Galaxy`, `Journal`, `JavaScript` as HTML files. Use exactly those base names, with complete contents from one Git revision.
 4. Set `DEFAULT_SPREADSHEET_ID` in Script Properties if needed for an unbound script. Run `setupAppConfig_()` for a new configuration or `syncMissingAppSettings_()` for an existing one from the editor.
 5. Configure the child display name at `SETUP & MASTER DATA!B5` and the existing date-of-birth field. APP CONFIG drives screens, sources, fields, forms, charts and shared settings. Device appearance and Daily Oxygen marks are browser-local.
 6. Use a web app test deployment, authorize required permissions, and test before editing the existing deployment to select **New version**. Open its `/exec` URL.
@@ -15,7 +15,9 @@ Growing Together is an Apps Script web app backed by a private Google Sheets wor
 
 The committed manifest is owner-only. Keep real records private. Optional `ALLOWED_USERS` in Apps Script Script Properties accepts comma-separated Google account emails. Missing/blank means no additional app-level email restriction; Google deployment permissions still apply. Invalid or unreadable nonempty lists, unverified identities and unlisted accounts are denied when restricted. Legacy workbook allowlist rows are ignored.
 
-For multi-user testing, use a synthetic workbook, deploy as the user accessing the app, require signed-in users, and grant appropriate workbook access. Never use anonymous or publicly accessible owner-executed deployments for real family records. Role-based layouts are not implemented; future roles must enforce server-side access and mutation permissions, not merely hide UI.
+For child accounts, follow the [shared journal setup](FAMILY_JOURNAL.md). Never share workbook access with a child.
+
+For adult multi-user testing, use a synthetic workbook, deploy as the user accessing the app, require signed-in users, and grant appropriate workbook access. Never use anonymous or publicly accessible owner-executed deployments for real family records. Role-based layouts are not implemented; future roles must enforce server-side access and mutation permissions, not merely hide UI.
 
 Web RPCs require session tickets. Tickets are cached and may expire; reload to recover. Privacy display controls are not a substitute for access control. Review [AI privacy](AI_INTEGRATION.md) before enabling Gemini.
 

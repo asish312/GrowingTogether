@@ -385,7 +385,7 @@ var SpreadsheetRepository = (function() {
   function clearAllCaches_() {
     _executionSheetCache = {};
     if (typeof CacheService !== 'undefined') {
-      try { CacheService.getScriptCache().removeAll(['app_config_v5', 'app_config_v4', 'app_config_v3', 'dob_val', 'vedic_daily_quote_v1']); }
+      try { CacheService.getScriptCache().removeAll(['app_config_v6', 'app_config_v5', 'app_config_v4', 'app_config_v3', 'dob_val', 'vedic_daily_quote_v1']); }
       catch (err) { console.warn('Cache invalidation unavailable; cached data may persist until expiry.'); }
     }
   }

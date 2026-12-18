@@ -11,7 +11,14 @@ function doGet(e) {
     missing = missingStartupModules_();
     if (missing.length) throw new Error('Missing or invalid backend modules: ' + missing.join(', '));
     stage = 'authorization';
-    Security.enforceAuthorization_();
+    var familyRole = Security.enforceAuthorization_(null, true);
+    if (familyRole === 'child') {
+      // No parent template, application configuration, universe links or AI tools.
+      return HtmlService.createHtmlOutput('<!doctype html><html lang="en"><body style="background:#080c17;margin:6vh auto;max-width:620px;padding:16px">' +
+        '<script>window.__GT_SESSION_TICKET__=' + JSON.stringify(Security.issueSessionTicket_()) + ';</script>' +
+        include_('Journal') + '<family-journal></family-journal></body></html>')
+        .setTitle('Our moments').addMetaTag('viewport','width=device-width, initial-scale=1');
+    }
     stage = 'configuration';
     var config = AppConfig.loadConfiguration_();
     stage = 'appearance';
@@ -65,7 +72,7 @@ function startupErrorPage_(stage, missing, err) {
     configuration: ['GT-START-02', 'The family workbook could not be opened or its configuration could not be loaded.', 'Ask the owner to verify the workbook connection and existing Script Properties. Do not change access permissions to bypass this check.'],
     authorization: ['GT-START-03', 'This account could not be authorized.', 'Sign in with the authorized Google account or contact the owner.'],
     appearance: ['GT-START-04', 'Application settings could not be initialized.', 'Ask the owner to check the current deployment and configuration.'],
-    html: ['GT-START-05', 'The application HTML files are incomplete or mismatched.', 'Ask the owner to restore Index, Styles, Galaxy and JavaScript from the same GitHub revision.'],
+    html: ['GT-START-05', 'The application HTML files are incomplete or mismatched.', 'Ask the owner to restore Index, Styles, Galaxy, Journal and JavaScript from the same GitHub revision.'],
     session: ['GT-START-06', 'A secure session could not be started.', 'Reload the web app or sign in again. If this continues, contact the owner.'],
     render: ['GT-START-07', 'The application interface could not be rendered.', 'Ask the owner to check the deployed HTML files and Apps Script Executions.']
   };
@@ -78,7 +85,7 @@ function startupErrorPage_(stage, missing, err) {
   if (stage === 'configuration' && err && err.name === 'ReferenceError' && /^SpreadsheetRepository is not defined$/.test(String(err.message))) {
     issue = issues.modules; files = ['SpreadsheetRepository.gs'];
   }
-  var partialError = /(?:Invalid|Missing) client HTML partial: (Styles|Galaxy|JavaScript)\b/.exec(String(err && err.message || ''));
+  var partialError = /(?:Invalid|Missing) client HTML partial: (Styles|Galaxy|Journal|JavaScript)\b/.exec(String(err && err.message || ''));
   if ((stage === 'html' || stage === 'render') && partialError) {
     issue = issues.html;
     files = [partialError[1] + '.html'];
@@ -99,7 +106,7 @@ function startupErrorPage_(stage, missing, err) {
 // Keep the template loader private: Apps Script excludes underscore-suffixed
 // functions from google.script.run. Only known client fragments may be included.
 function include_(filename) {
-  var expected = { Styles: ['style', '--surface'], Galaxy: ['script', 'GTGalaxy'], JavaScript: ['script', 'App'] };
+  var expected = { Styles: ['style', '--surface'], Galaxy: ['script', 'GTGalaxy'], JavaScript: ['script', 'App'], Journal: ['script','family-journal'] };
   if (!Object.prototype.hasOwnProperty.call(expected, filename)) {
     throw new Error('Unrecognized client HTML partial.');
   }
@@ -144,7 +151,7 @@ function validateWebShell_(raw) {
 function getInitialAppData(sessionTicket) {
   var startedAt = Date.now();
   try {
-    Security.verifyWebRequest_(null, sessionTicket, true);
+    var familyRole = Security.verifyWebRequest_(null, sessionTicket, true);
     var config = AppConfig.loadConfiguration_();
     var validation = AppConfig.validateConfiguration_(config);
     var configMs = Date.now() - startedAt;
@@ -164,6 +171,7 @@ function getInitialAppData(sessionTicket) {
       forms: config.forms,
       charts: config.charts,
       validation: validation,
+      familyJournal: familyRole === 'parent',
       initialScreenKey: firstScreenKey,
       initialScreen: initialScreen,
       viewerLabel: getViewerLabel_(config.settings, sessionTicket),

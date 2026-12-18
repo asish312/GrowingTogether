@@ -1,0 +1,21 @@
+# Our moments
+
+One family workbook covers one child. Children and parents can add an activity and an optional note, see who recorded it and revisit earlier moments. A child can always choose to skip a note. This is a shared journal. Keep confidential notes elsewhere.
+
+Try **Our moments → Try child view** in the [fictional preview](https://asish312.github.io/GrowingTogether/). Share an imaginary moment, then return to the parent view. Refreshing the browser clears the sample changes. This preview switch demonstrates the journal only.
+
+## Private setup
+
+1. Use a private test copy and a dedicated Apps Script project for this child. Install the matching `src` files including `FamilyJournal.gs` and `Journal.html`. Keep the existing workbook connection. Retire older deployments before adding a child account, as older versions lack these checks.
+2. While access is owner-only, set Script Properties. Put the parent's verified account in `ALLOWED_USERS` and `FAMILY_PARENT_USERS`. Put the child's account in `FAMILY_CHILD_USERS` **before** including it in `ALLOWED_USERS`. Use comma-separated addresses. Each parent receives the full family dashboard. Keep parent and child lists disjoint. Only add accounts permitted to use this app to any existing `WORLD_ALLOWED_USERS` list. Remove an account from the allowlist first when revoking access. Never put child accounts on the YUTORI owner list.
+3. As a parent, run `setupFamilyJournal_` in the editor. It checks headers, creates missing tabs and leaves other data alone. In **Child_Guide**, set A2 to `baby`, `early`, `school`, `teen` or `unspecified`. Pick a principle key from column C for B2. Column D shows examples. The trusted rules live in `familyPrinciples_`. Free text cannot replace them.
+4. Test with fictional records. The checked-in manifest permits only the owner. For separate accounts you need a signed-in deployment where Apps Script can verify the active email while the child has **no direct access to the workbook or script**. A managed Workspace domain may support this with execution as the deployer. Verify with each account. Personal Google accounts may return a blank email and will be denied. In that case keep the deployment private and record moments together from the parent account. Never enable anonymous access or grant the child spreadsheet access to work around identity checks.
+5. Verify the child sees only Our moments, can add one entry, and cannot request the dashboard or advisor. Open the parent dashboard and tap Refresh in Our moments. The new entry should appear under Our story. The family lens on a parent's device is a display preference. Use separate signed-in accounts for privacy.
+
+## What informs a suggestion
+
+The newest shared activity within seven days selects a practice. Otherwise the family focus applies. An attempt invites encouragement, a worry invites listening, and a discovery invites the child to teach. Baby guidance follows the child's cues. No streak, comparison or score is calculated. The stars represent up to twelve recent entries, gold for the child and blue for adults.
+
+**Shared_Moments** is append-only through the app. It stores a timestamp, verified role, category, shared note and deduplication token. Both sides can see the first four fields. Protect the underlying workbook and set an appropriate retention policy. Shared privacy mode disables this journal.
+
+The guide works locally. See [AI settings](AI_INTEGRATION.md) for optional Gemini. Only an authorized adult using the existing [UniverseSky bridge](https://github.com/asish312/YUTORI/blob/main/docs/WORLDS.md) can use a same-day personal routine signal. To include dates of moments explicitly marked **A memory** in that bridge, also set `SHARE_MOMENT_DATES=TRUE`. Dates update on the next parent dashboard sync. Other categories and notes stay out of the bridge. Turning off sync stops future publication. Clear existing dates in the bridge separately if necessary.

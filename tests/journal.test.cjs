@@ -1,0 +1,144 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const child = 'child@example.test',
+  parent = 'adult@example.test';
+let email = parent;
+const props = {
+  ALLOWED_USERS: child + ',' + parent,
+  FAMILY_PARENT_USERS: parent,
+  FAMILY_CHILD_USERS: child,
+  GEMINI_API_KEY: 'fictional',
+  WORLD_SYNC_EMAIL: parent
+};
+const settings = {
+  AI_ENABLED: true,
+  AI_EXTERNAL_PROCESSING_CONSENT: true,
+  AI_INCLUDE_WORKBOOK_CONTEXT: false
+};
+const userProps = {},
+  cache = new Map(),
+  calls = [];
+const store = { get: (k) => cache.get(k), put: (k, v) => cache.set(k, v) };
+const sheets = {};
+const book = {
+  getSheetByName: (name) => sheets[name],
+  getSpreadsheetTimeZone: () => 'UTC',
+  insertSheet(name) {
+    const rows = [];
+    return (sheets[name] = {
+      rows,
+      getLastColumn: () => rows[0].length,
+      getLastRow: () => rows.length,
+      setFrozenRows() {},
+      appendRow: (r) => rows.push(r),
+      getRange(i, j, n, m) {
+        const values = () => rows.slice(i - 1, i - 1 + n).map((row) => row.slice(j - 1, j - 1 + m));
+        return {
+          getValues: values,
+          setValues: (v) => rows.push(...v),
+          createTextFinder: (q) => ({
+            matchEntireCell: () => ({ findNext: () => values().some((r) => r[0] === q) })
+          })
+        };
+      }
+    });
+  }
+};
+const context = vm.createContext({
+  Date,
+  console,
+  Session: { getActiveUser: () => ({ getEmail: () => email }) },
+  SpreadsheetApp: { flush() {} },
+  SpreadsheetRepository: { getSpreadsheet_: () => book },
+  Utilities: { getUuid: () => email, formatDate: (d) => d.toISOString().slice(0, 10) },
+  PropertiesService: {
+    getScriptProperties: () => ({ getProperty: (k) => props[k] }),
+    getUserProperties: () => ({
+      getProperty: (k) => userProps[k],
+      setProperty: (k, v) => (userProps[k] = v)
+    })
+  },
+  CacheService: { getUserCache: () => store, getScriptCache: () => store },
+  UniverseSky: { snapshot: () => ({ habit: [new Date().toISOString().slice(0, 10)] }) },
+  LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+  UrlFetchApp: {
+    fetch: (_, o) => {
+      calls.push(o.payload);
+      return {
+        getResponseCode: () => 200,
+        getContentText: () =>
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Listen first.' }] } }] })
+      };
+    }
+  }
+});
+for (const file of ['Utilities', 'AppConfig', 'Security', 'AIAdvisor', 'FamilyJournal', 'Code'])
+  vm.runInContext(fs.readFileSync('src/' + file + '.gs', 'utf8'), context);
+context.AppConfig.loadConfiguration_ = () => ({ settings });
+const api = context.Security;
+const adult = api.issueSessionTicket_();
+context.setupFamilyJournal_();
+context.setupFamilyJournal_();
+assert.equal(sheets.Child_Guide.rows.length, 11);
+assert.throws(() => context.readFamilyJournal(0, 'no-ticket'));
+email = child;
+const kid = api.issueSessionTicket_();
+assert.throws(() => api.verifyWebRequest_(null, kid, true), /restricted/);
+assert.throws(() => context.setupFamilyJournal_());
+assert.throws(() => context.recordFamilyMoment('try', ' =IMPORTDATA()', 'bad-note-1', kid));
+assert.throws(() => context.recordFamilyMoment('parent', 'hi', 'bad-role-1', kid));
+context.recordFamilyMoment('try', 'SECRET_NOTE', 'unique-one', kid);
+assert.throws(
+  () => context.recordFamilyMoment('try', 'SECRET_NOTE', 'unique-one', kid),
+  /Duplicate/
+);
+cache.delete('submit_tok_unique-one');
+context.recordFamilyMoment('try', 'SECRET_NOTE', 'unique-one', kid);
+const shared = context.readFamilyJournal(0, kid);
+assert.equal(shared.entries.length, 1);
+assert.equal(shared.entries[0].author, 'child');
+assert.equal(shared.guide, undefined);
+assert.ok(!JSON.stringify(shared).includes(parent));
+email = parent;
+const read = () => context.readFamilyJournal(0, adult);
+assert.match(read().guide.action, /routine.*believe/);
+assert.equal(calls.length, 0);
+context.recordFamilyMoment('learn', 'SECRET_PARENT', 'unique-two', adult);
+assert.equal(read().entries[0].author, 'parent');
+props.DAILY_GUIDANCE_CONSENT = 'TRUE';
+assert.equal(read().guide.suggestion, 'Listen first.');
+assert.equal(read().guide.suggestion, 'Listen first.');
+assert.equal(calls.length, 1);
+assert.match(calls[0], /teach you/);
+assert.match(calls[0], /personalRoutineToday/);
+assert.doesNotMatch(calls[0], /SECRET_|example.test/);
+sheets.Child_Guide.rows[1][0] = 'baby';
+assert.match(read().guide.action, /baby/);
+assert.equal(read().guide.suggestion, undefined);
+settings.HIDE_PERSONAL_DATA = true;
+assert.throws(read, /hidden/);
+settings.HIDE_PERSONAL_DATA = false;
+props.FAMILY_CHILD_USERS = parent;
+assert.throws(read, /restricted/);
+props.FAMILY_CHILD_USERS = child;
+email = '';
+assert.throws(read, /verified/);
+email = 'other@example.test';
+assert.throws(read, /authorized/);
+props.ALLOWED_USERS = '';
+assert.throws(read, /restricted/);
+console.log('Family access, shared timeline, AI minimization, privacy and replay checks passed.');
+
+email = parent;
+props.ALLOWED_USERS = parent + ',' + child;
+assert.equal(context.sharedMemoryDates_('UTC'), null);
+props.SHARE_MOMENT_DATES = 'TRUE';
+assert.equal(context.sharedMemoryDates_('UTC').length, 0);
+context.recordFamilyMoment('remember', 'PRIVATE', 'unique-three', adult);
+assert.equal(context.sharedMemoryDates_('UTC').length, 1);
+for (let i = 0; i < 26; i++) context.recordFamilyMoment('rest', 'quiet', 'test-entry-' + i, adult);
+const first = read();
+assert.equal(first.entries.length, 25);
+assert.equal(context.readFamilyJournal(first.before, adult).entries.length, 4);
+assert.throws(() => context.readFamilyJournal(-1, adult));

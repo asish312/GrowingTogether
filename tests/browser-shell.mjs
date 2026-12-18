@@ -4,7 +4,7 @@ import {chromium} from 'playwright';
 
 const read = name => readFile(new URL('../src/'+name, import.meta.url),'utf8');
 let html = await read('Index.html');
-for (const partial of ['Styles','Galaxy','JavaScript']) {
+for (const partial of ['Styles','Galaxy','Journal','JavaScript']) {
   const text = await read(partial+'.html');
   html = html.replace("<?!= include_('"+partial+"'); ?>",()=>text);
 }
