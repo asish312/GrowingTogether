@@ -1,8 +1,8 @@
 # GrowingTogether — Living TODO & Ecosystem Roadmap
 
 > **START HERE (Fresh Session Handoff — no chat history needed)**
-> - **Current work on `main`** · [Phase 1.5 progress and verification](#living-human-threads). This is the single progress log for Living Human Threads across GrowingTogether and YUTORI.
-> - **Next** · Use separate parent and child accounts on a private staging copy. The public demo uses fictional records. A push does not deploy the private Apps Script app.
+> - **Current work on `main`** · [Phase 1.6 — Living Relationships](#living-relationships) · [Phase 1.5 — Living Human Threads](#living-human-threads). This is the shared progress log for GrowingTogether and YUTORI.
+> - **Release checks** · Use separate parent and child accounts on a private staging copy. The public demo uses fictional records. A push does not deploy the private Apps Script app.
 > - **Verify locally (no `node_modules` needed):** `node scripts/build-demo.mjs && node scripts/validate.mjs && node tests/journal.test.cjs && node tests/companion.test.js && node tests/public-demo.test.mjs`
 > - **Do NOT:** touch `FINORA-Living-World` (frozen `v1.0.0` behind Gate 0), add cartoons/scores/rankings/death dates, break `child` isolation (`Journal.html` must never reference `app-frame`, `living-universe`, `getInitialAppData`, or `askCompanionAdvisor`), or hardcode URLs/workbook IDs.
 
@@ -61,6 +61,25 @@ Inspired by parallel rising light-threads in cosmic time — **rebuilt procedura
   - Calmed ambient `Life Threads` sky behind cards (`opacity: 0.22`, `alphaScale: 0.42`, radial edge mask), kept full vivid brightness + instant opaque `#02040a` backdrop in **Full screen**, solidified dark card surfaces (`rgba(10, 16, 30, 0.88)` / `starlight: 0.90`), suppressed overlapping 2D aurora ribbons when WebGL2 is active, fixed preview `Source` link contrast, and stopped `"Possibilities"` from wrapping in the mobile bottom bar. Verified live at `430×900` (`0` console errors).
 - [ ] **Remaining Multi-Family Milestones:**
   - Verify live parent/child Google accounts on private staging workbook and confirm `FAMILY_MEMBERS` tab creation & sync.
+
+<a id="living-relationships"></a>
+## Phase 1.6 — Living Relationships
+
+**2026-12-20 · 2 of 6 features implemented** · [Fictional demo](https://asish312.github.io/GrowingTogether/)
+
+- [x] **Thread Perspective** · Tap a head or select a person in Explore. Other threads fade. A dated list leads to the actual entries on the selected thread.
+- [x] **Memory Constellation** · Choose a second person under “With” or tap their head after View sky. Only events linked to both people draw a bridge. Tap the gold midpoint to revisit a year. All threads clears the selection. Only loaded journal pages are included.
+- [ ] **Life chapters** · Group moments into named periods.
+- [ ] **A day like today** · Recall recorded moments from previous years.
+- [ ] **Gratitude lights** · Share a thank-you with someone.
+- [ ] **Living seasons** · Subtle date and time changes in the procedural sky.
+
+### Verification
+
+- [ ] Check Chrome, both account views, empty pairs, year filtering and return to the full sky.
+- [ ] Check private staging and physical phones before production rollout.
+
+---
 
 <a id="living-human-threads"></a>
 ## Phase 1.5 — Living Human Threads

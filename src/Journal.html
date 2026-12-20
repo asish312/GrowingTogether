@@ -81,6 +81,28 @@
       let arrival = null;
       let pulse = null;
       let byYear = new Map();
+      let perspective = [];
+      let visibleMoments = [];
+
+      // A role is not an identity. Only an explicit pair can link two people.
+      function matchesPerspective(entry) {
+        if (!perspective.length) return true;
+        const year = yearOf(entry);
+        return perspective.every(p =>
+          year >= p.startYear && (role === 'child' || !p.memoryYear || year <= p.memoryYear) &&
+          (entry.pair?.includes(p.id) || (perspective.length === 1 && p.self && !entry.pair?.length))
+        );
+      }
+
+      function setPerspective(next = []) {
+        perspective = next;
+        visibleMoments = moments.filter(matchesPerspective);
+        indexMoments(visibleMoments);
+        pulse = arrival = null;
+        hitStars = [];
+        hitThreads = [];
+        dismiss();
+      }
       let labels = new Map();
       let headerHeight = 96;
       let footerHeight = 130;
@@ -159,6 +181,7 @@
         const pad = fullscreen ? Math.max(64, w * 0.12) : w * 0.08;
         const spacing = Math.max(1, w - 2 * pad) / Math.max(1, people.length - 1);
         const tracks = new Map();
+        const active = p => !perspective.length || perspective.some(person => person.id === p.id);
         const scale = fullscreen ? 1 : 0.55;
         const still = stillSky();
         hitStars = [];
@@ -206,7 +229,7 @@
           ctx.save();
           ctx.lineWidth = (hover ? 2.5 : p.self ? 2 : 1.35);
           ctx.strokeStyle = color;
-          ctx.globalAlpha = (hover ? 0.93 : ended ? 0.4 : p.self ? 0.65 : 0.45) * (fullscreen ? 1 : 0.42);
+          ctx.globalAlpha = !active(p) && !hover ? 0.12 : (hover ? 0.93 : ended ? 0.4 : p.self ? 0.65 : 0.45) * (fullscreen ? 1 : 0.42);
           ctx.beginPath();
           ctx.moveTo(xAt(y0), y0);
           for (let k = 1; k <= 40; k++) {
@@ -269,10 +292,22 @@
             ctx.beginPath();
             ctx.moveTo(x, y);
             ctx.quadraticCurveTo((x + z) / 2, y - Math.min(46, Math.abs(z - x) * 0.36), z, y);
+            if (perspective.length) {
+              ctx.lineWidth = 1.7;
+              ctx.shadowBlur = 12;
+              ctx.shadowColor = '#81ebff';
+              ctx.strokeStyle = 'rgba(147,242,247,.55)';
+              ctx.stroke();
+              const mid = (x + z) / 2;
+              const crest = y - Math.min(46, Math.abs(z - x) * 0.36) / 2;
+              dot(mid, crest, 3, '#fff1bc', 9);
+              hitStars.push({ x: mid, y: crest, year });
+            } else {
             ctx.strokeStyle = fullscreen ? 'rgba(140,232,244,.6)' : 'rgba(140,232,244,.24)';
             ctx.shadowColor = '#70eaff';
             ctx.shadowBlur = fullscreen ? 6 : 0;
             ctx.stroke();
+            }
             ctx.restore();
             nodes.add(left);
             nodes.add(right);
@@ -319,6 +354,10 @@
           }
         }
         for (const t of tracks.values()) {
+          if (!active(t.p) && hoverThread?.id !== t.id) {
+            dot(t.x, t.y1, 2, 'rgba(177,205,238,.32)');
+            continue;
+          }
           drawHead(t, scale);
           if (!fullscreen) continue;
           const narrow = spacing < 110 && people.length > 1;
@@ -509,6 +548,14 @@
             .row{flex-wrap:wrap;overflow-wrap:anywhere}.row span{flex:1;min-width:86px}
             select{font:inherit;font-size:12px;background:#0d1930;color:#d3ecff;border:1px solid #465574;border-radius:12px;min-height:36px;padding:4px;max-width:100%}
             #explore{max-width:135px}
+            #focus-bar:not([hidden]){display:flex;align-items:center;justify-content:center;gap:6px}
+            #journey{color:#abedf0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%}
+            #all-threads{flex:none}
+            #together{width:100%;margin:4px 0 12px}
+            .year-link{display:block;width:100%;text-align:left;border-radius:12px;margin-top:6px;overflow-wrap:anywhere}
+            .year-link strong{color:#ffe1a2;margin-right:8px}
+            .mem-pop h4{gap:10px}.mem-pop h4 button{flex:none}
+            .mem-pop small{line-height:1.6}
             #cfg{position:absolute;inset:auto 5% 4%;max-height:75%;background:#081226;z-index:2}
             .mem-pop{z-index:3;overflow-wrap:anywhere}
             .bottom{flex:none}
@@ -538,6 +585,9 @@
             <button id="close" aria-label="Close full-screen Life Threads">Close · Esc</button>
           </div>
           <div class="bottom">
+            <div id="focus-bar" hidden>
+              <button id="journey"></button><button id="all-threads">All threads</button>
+            </div>
             <p class="note" id="note"></p>
             <div class="bar">
               <button id="play" class="primary">Replay</button>
@@ -604,6 +654,9 @@
           $('#yr').textContent = String(cursorYear);
           $('#play').hidden = stillSky();
           $('#play').textContent = playing ? 'Pause' : 'Replay';
+          $('#note').hidden = perspective.length > 0;
+          $('#focus-bar').hidden = !perspective.length;
+          $('#journey').textContent = perspective.map(p => p.label).join(' + ');
           $('#note').textContent = (byYear.has(cursorYear) ? '' : 'Quiet year · ') +
             (role === 'child' ? 'Growing side by side — every shared moment shines along our threads.'
               : 'Pluck a thread, tap a light or explore a year.');
@@ -636,6 +689,7 @@
               playing = false;
               if (!stillSky()) arrival = { index: people.findIndex(p => p.id === member.id), time: elapsed };
             }
+            setPerspective();
             document.dispatchEvent(new Event('gt-circle-change'));
           } catch (_) {
             $('#error').textContent = 'Could not confirm this change. Refresh Our moments to check.';
@@ -737,6 +791,7 @@
         };
         $('#reset').onclick = () => {
           if (sheetSynced || role === 'child') return;
+          setPerspective();
           people = samplePeople();
           safeSave(people);
           sync();
@@ -744,13 +799,6 @@
           wake();
         };
         document.body.append(overlay);
-        const trace = p => {
-          const end = role === 'child' ? cursorYear : Math.min(cursorYear, p.memoryYear || cursorYear);
-          const entry = moments.find(e => yearOf(e) <= end && yearOf(e) >= p.startYear &&
-            (e.pair?.includes(p.id) || (p.self && !e.pair?.length)));
-          return entry ? 'Last shared moment · ' + entry.date + ' · ' + (entry.note || labels.get(entry.key))
-            : 'No linked moment in this view';
-        };
         const showTip = (x, y, content) => {
           tip.textContent = content;
           tip.hidden = false;
@@ -768,13 +816,13 @@
           if (attempt && !stillSky()) pulse = { time: elapsed, ids: attempt.pair || [] };
           memPop.replaceChildren();
           const h = document.createElement('h4');
-          h.textContent = 'Shared moments · ' + yr;
+          h.textContent = (perspective.length ? $('#journey').textContent : 'Shared moments') + ' · ' + yr;
           const x = document.createElement('button');
           x.type = 'button';
           x.textContent = '×';
           x.setAttribute('aria-label', 'Close moments');
           x.style.cssText = 'min-height:28px;padding:2px 9px';
-          x.onclick = () => { selectedYear = null; memPop.hidden = true; wake(); };
+          x.onclick = () => { dismiss(); (perspective.length ? $('#journey') : explore).focus(); };
           h.append(x);
           memPop.append(h);
           if (!hits.length) {
@@ -813,22 +861,70 @@
           x.focus();
           wake();
         };
-        const selectPerson = p => {
+        const showJourney = () => {
           playing = false;
-          cursorYear = Math.max(p.startYear, cursorYear);
-          syncYear();
           dismiss();
+          syncYear();
+          const [person, partner] = perspective;
+          if (!person) return;
           const heading = document.createElement('h4');
-          heading.textContent = p.label;
+          heading.textContent = $('#journey').textContent;
           const close = document.createElement('button');
-          close.textContent = 'Close';
-          close.onclick = dismiss;
+          close.textContent = 'View sky';
+          close.onclick = () => { dismiss(); $('#journey').focus(); };
           heading.append(close);
-          const line = document.createElement('article');
-          line.textContent = trace(p);
-          memPop.append(heading, line);
+          memPop.append(heading);
+          const together = document.createElement('select');
+          together.id = 'together';
+          together.setAttribute('aria-label', 'Shared moments with');
+          together.add(new Option('All moments on this thread', ''));
+          for (const other of people) {
+            if (other.id !== person.id) together.add(new Option('With ' + other.label, other.id));
+          }
+          together.value = partner?.id || '';
+          together.onchange = () => {
+            const other = people.find(p => p.id === together.value);
+            selectPerson(person, other);
+            $('#together')?.focus();
+          };
+          if (people.length > 1) memPop.append(together);
+          const line = document.createElement('small');
+          const years = [...byYear.keys()].sort((a, b) => b - a);
+          const latest = byYear.get(years[0])?.entries[0];
+          line.textContent = latest ? 'Last shared moment · ' + latest.date
+            : 'No linked moments in the loaded pages.';
+          memPop.append(line);
+          for (const year of years) {
+            const entry = byYear.get(year).entries[0];
+            const jump = document.createElement('button');
+            jump.className = 'year-link';
+            const stamp = document.createElement('strong');
+            stamp.textContent = String(year);
+            jump.append(stamp, entry.note || labels.get(entry.key));
+            jump.onclick = () => {
+              cursorYear = year;
+              showMemoriesForYear(year);
+            };
+            memPop.append(jump);
+          }
           memPop.hidden = false;
           close.focus();
+          memPop.scrollTop = 0;
+        };
+        const selectPerson = (p, other) => {
+          setPerspective(other ? [p, other] : [p]);
+          cursorYear = nowYear;
+          cfg.hidden = true;
+          sync();
+          showJourney();
+        };
+        $('#journey').onclick = showJourney;
+        $('#all-threads').onclick = () => {
+          playing = false;
+          cursorYear = nowYear;
+          setPerspective();
+          sync();
+          explore.focus();
         };
         explore.onchange = () => {
           const value = explore.value;
@@ -926,7 +1022,11 @@
           drag = null;
           if (moved) return;
           if (hit.star) showMemoriesForYear(hit.star.year);
-          else if (hit.head) selectPerson(hit.thread.p);
+          else if (hit.head) {
+            const p = hit.thread.p;
+            if (perspective.length === 1 && perspective[0].id !== p.id) selectPerson(perspective[0], p);
+            else selectPerson(p);
+          }
         });
         sync();
         return overlay;
@@ -953,7 +1053,7 @@
         skyCanvas.style.webkitMaskImage = fullscreen ? 'none' : ambientMask;
         skyCanvas.style.maskImage = fullscreen ? 'none' : ambientMask;
         if (!fullscreen) {
-          dismiss();
+          setPerspective();
           springs.clear();
           playing = false;
           cursorYear = nowYear;
@@ -991,7 +1091,7 @@
           moments = [];
         }
         moments.push(...data.entries);
-        indexMoments(moments);
+        setPerspective(older ? perspective : []);
         if (!demo && !sheetSynced && role === 'child' && people.length)
           people[0].startYear = Math.min(nowYear, ...byYear.keys());
         if (saved && recovery(saved) && !stillSky()) {
