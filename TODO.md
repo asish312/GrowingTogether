@@ -28,10 +28,12 @@ Inspired by parallel rising light-threads in cosmic time — **rebuilt procedura
 - [x] **Ethical & child-safety guardrails (verified live):**
   - **Zero** predicted/estimated death dates or fake remaining lifespans.
   - `Try child view` hides `Configure threads`, hides `memoryYear` input, suppresses concluded/mortality framing, and switches to warm child-safe caption (`"Growing side by side — every shared moment shines along our threads."`).
+- [x] **Interactive memory stars & thread hover tooltips (verified live `0` console errors):**
+  - Hovering any thread displays its tooltip (`Name · Role (startYear – memoryYear/present)`).
+  - Clicking a glowing cyan `Shared_Moments` star opens the `Shared moments · YEAR` popover with that year's real entries (live memory array only — never duplicated into storage/URLs).
+  - Solid `#02040a` fullscreen backdrop (`z-index: 9998/9999`) verified zero ghost text behind threads.
 - [ ] **Remaining interactive polish for Life Threads:**
-  - Click a glowing `Shared_Moments` star node on the thread to scroll directly to / highlight that exact journal entry (dates currently render as cyan stars on `You` thread).
-  - Add hover/focus tooltip per thread showing exact joined year & linked memory count.
-  - Optional sheet-backed persistence once an explicit workbook schema change is approved.
+  - Optional sheet-backed persistence for the thread circle once an explicit workbook schema change is approved.
   - Shared WebGL2 renderer unification once `YUTORI/universe/continuum-core.js` replaces `src/Galaxy.html`.
 
 ## Phase 2 — Ecosystem Connection & Visual Upgrade
