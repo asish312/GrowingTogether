@@ -19,11 +19,13 @@
       <aside class="desktop-sidebar" aria-label="Primary Navigation">
         <div>
           <div class="sidebar-brand">
-            <div class="brand-badge" aria-hidden="true">✦</div>
-            <div class="sidebar-brand-text">
-              <div id="sidebar-title" class="sidebar-brand-title">Growing Together</div>
-              <div id="sidebar-subtitle" class="sidebar-brand-sub">Growing together through every stage of life.</div>
-            </div>
+            <button type="button" class="sidebar-home-link" onclick="App.navigate('HOME')" aria-label="Go to Together home" title="Go to Together home" style="display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;color:inherit;text-align:left;cursor:pointer;min-width:0;flex:1;">
+              <div class="brand-badge" aria-hidden="true">✦</div>
+              <div class="sidebar-brand-text">
+                <div id="sidebar-title" class="sidebar-brand-title">Growing Together</div>
+                <div id="sidebar-subtitle" class="sidebar-brand-sub">Growing together through every stage of life.</div>
+              </div>
+            </button>
             <button id="btn-sidebar-collapse" type="button" class="sidebar-collapse-btn" onclick="App.toggleSidebarCollapse()" aria-label="Expand navigation" aria-expanded="false" aria-controls="desktop-nav" title="Collapse / Expand Sidebar">⇄</button>
           </div>
           <nav id="desktop-nav" class="sidebar-nav"></nav>

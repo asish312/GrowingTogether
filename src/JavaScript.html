@@ -1108,6 +1108,7 @@
       var html = '';
       var screen = payload.screen || {};
       var screenKeyUpper = String(screen.key || '').toUpperCase();
+      document.documentElement.setAttribute('data-gt-chapter', screenKeyUpper || 'HOME');
       var defaultCollapsed = screen.layoutType !== 'DASHBOARD' && screenKeyUpper !== 'HOME';
       if (defaultCollapsed) html += renderChapterIntro(screenKeyUpper);
 
@@ -1120,7 +1121,10 @@
         dockLabel.textContent = 'Ask Lumi · ' + (experienceName(screen.key,screen.displayName) || 'Guide');
       }
       var hdrTitle = document.getElementById('app-title');
-      if (hdrTitle) hdrTitle.textContent = state.settings.APP_NAME || 'Growing Together';
+      if (hdrTitle) {
+        var pageLabel = experienceName(screen.key, screen.displayName);
+        hdrTitle.textContent = pageLabel || (state.settings.APP_NAME || 'Growing Together');
+      }
 
       if (screen.layoutType === 'DASHBOARD' || screenKeyUpper === 'HOME') {
         html += renderDashboard(payload);
@@ -1217,14 +1221,14 @@
     }
     function renderChapterIntro(key) {
       var chapters={
-        CARE:['01 · Vitality','A safe place to grow'],
-        EXPLORE:['02 · Discovery','A world worth discovering'],
-        FUTURE:['03 · Possibilities','Give tomorrow room to grow'],
-        JOURNAL:['04 · Memories','The moments that make a childhood'],
-        ROADMAP:['05 · Journey','Every chapter has its own time']
+        CARE:['01 · Vitality','A safe place to grow','Protect health gently, one milestone at a time.'],
+        EXPLORE:['02 · Discovery','A world worth discovering','Notice curiosity before expectations.'],
+        FUTURE:['03 · Possibilities','Give tomorrow room to grow','Steady steps matter more than big predictions.'],
+        JOURNAL:['04 · Memories','The moments that make a childhood','Keep the ordinary days worth returning to.'],
+        ROADMAP:['05 · Journey','Every chapter has its own time','Seasons unfold — never a race or checklist.']
       };
       var c=chapters[key];if(!c)return '';
-      return '<section class="gt-chapter-intro"><div class="gt-chapter-symbol" aria-hidden="true">✦</div><div><div class="gt-chapter-kicker">'+escapeHtml(c[0].split(' · ')[0]+' · '+currentExperienceName(key))+'</div><h2>'+escapeHtml(c[1])+'</h2></div></section>';
+      return '<section class="gt-chapter-intro"><div class="gt-chapter-symbol" aria-hidden="true">✦</div><div class="gt-chapter-copy"><div class="gt-chapter-kicker">'+escapeHtml(c[0].split(' · ')[0]+' · '+currentExperienceName(key))+'</div><h2>'+escapeHtml(c[1])+'</h2><p class="gt-chapter-goal">'+escapeHtml(c[2])+'</p></div></section>';
     }
 
     function getIstHour() {
@@ -2941,8 +2945,9 @@
             '<button type="button" class="quote-refresh-btn" onclick="try{window.localStorage.setItem(\'gt.memberChosen.v1\',\'1\');}catch(e){} this.closest(\'.gt-role-banner\').remove();">Dismiss</button>' +
           '</div></div>';
       }
+      var journalHtml = '';
       if (state.familyJournal && !hidePersonal && role.key !== 'child') {
-        html += state.openThreads ? '<family-journal data-open-threads></family-journal>' : '<family-journal></family-journal>';
+        journalHtml = state.openThreads ? '<family-journal data-open-threads></family-journal>' : '<family-journal></family-journal>';
         state.openThreads = false;
       }
       if (role.key !== 'parent' && !hidePersonal) {
@@ -2970,7 +2975,8 @@
       });
       var nextActions=role.key!=='child'&&dedupedAq.length?renderActionQueue(dedupedAq):(role.key!=='child'&&rawAq.length?renderActionQueue(rawAq):'');
       var oxygen=renderIntentionalLiving();
-      if(reminders||predictionsCard||doneTodayCard||nextActions||oxygen)html+='<div class="gt-story-divider"><span>01</span><div><strong>Care &amp; Next</strong><small>Only what matters now · open details on click.</small></div></div>'+doneTodayCard+reminders+predictionsCard;
+      if(reminders||predictionsCard||doneTodayCard||nextActions||oxygen)html+='<div class="gt-story-divider"><span>01</span><div><strong>Smart Brief &amp; Next Steps</strong><small>Skim what matters first · open details on click.</small></div></div>'+predictionsCard+doneTodayCard+reminders;
+      if(journalHtml) html += journalHtml;
       html += '<div class="gt-home-today">'+nextActions+'<div id="intentional-living-slot">'+oxygen+'</div></div>';
       if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() !== 'false') {
         var practices=renderHomePhilosophyStrip(payload);
@@ -4704,6 +4710,33 @@
       '</div>';
     }
 
+    function sectionStatusStats(sec) {
+      var stKey = sec.statusHeader || '';
+      if (!stKey && sec.rows && sec.rows[0]) {
+        ['🔒 Status', 'Status', 'Status / Decision'].forEach(function(c) {
+          if (!stKey && Object.prototype.hasOwnProperty.call(sec.rows[0], c)) stKey = c;
+        });
+      }
+      if (!stKey) return null;
+      var done = 0, overdue = 0, soon = 0, open = 0;
+      (sec.rows || []).forEach(function(r) {
+        var s = String(r[stKey] || '').trim().toLowerCase();
+        if (!s) return;
+        if (s === 'done' || s === 'completed' || s === 'verified' || s === 'closed' || s === 'given' || s === 'not applicable') done++;
+        else if (s === 'overdue' || s === 'urgent' || s === 'missed') overdue++;
+        else if (s === 'due soon' || s === 'due' || s === 'pending') soon++;
+        else open++;
+      });
+      return { key: stKey, done: done, overdue: overdue, soon: soon, open: open, total: done + overdue + soon + open };
+    }
+
+    function setSectionStatusFilter(sourceKey, filterVal) {
+      state.sectionStatusFilters = state.sectionStatusFilters || {};
+      state.sectionStatusFilters[sourceKey] = filterVal || 'all';
+      var payload = state.screenCache[state.activeScreen];
+      if (payload) renderActiveScreen(payload, false);
+    }
+
     function renderSections(sections, defaultCollapsed) {
       if (sections.length === 0) {
         return '<div class="card"><div class="item-sub">No data sources mapped to this screen in APP CONFIG.</div></div>';
@@ -4711,15 +4744,30 @@
 
       var query = state.searchQuery.toLowerCase();
       var isCare = String(state.activeScreen || '').toUpperCase() === 'CARE';
-      return sections.filter(function(sec) {
+      var visible = sections.filter(function(sec) {
         if (sec.hideGenericCard) return false;
         if (isCare && sec.sourceKey === 'IMMUNISATION_SCHEDULE' && !sec.missing && sec.rows && sec.rows.length > 0) return false;
         return true;
-      }).map(function(sec) {
+      });
+      var titleCounts = {};
+      visible.forEach(function(sec) {
+        var t = String(sec.title || '').trim().toUpperCase();
+        titleCounts[t] = (titleCounts[t] || 0) + 1;
+      });
+      var activeCards = [];
+      var archiveCards = [];
+      visible.forEach(function(sec) {
         var secEmoji = getEmojiForIcon('', sec.title);
+        var tKey = String(sec.title || '').trim().toUpperCase();
+        var displayTitle = sec.title;
+        if (titleCounts[tKey] > 1 && sec.sourceKey) {
+          var suffix = String(sec.sourceKey).replace(/_/g, ' ').replace(/\b\w/g, function(m) { return m.toUpperCase(); });
+          displayTitle = sec.title + ' · ' + suffix;
+        }
         if (sec.missing) {
-          return '<div class="card"><div class="card-title">' + secEmoji + ' ' + escapeHtml(sec.title) + '</div>' +
-            '<div class="item-sub">Sheet "' + escapeHtml(sec.title) + '" not found in workbook.</div></div>';
+          archiveCards.push('<div class="card"><div class="card-title">' + secEmoji + ' ' + escapeHtml(displayTitle) + '</div>' +
+            '<div class="item-sub">Sheet "' + escapeHtml(sec.title) + '" not found in workbook.</div></div>');
+          return;
         }
 
         if (state.collapsedSections[sec.sourceKey] === undefined) {
@@ -4729,44 +4777,82 @@
         var collapsedClass = isCollapsed ? ' is-collapsed' : '';
 
         var updateForm = findUpdateFormForSection(sec);
+        var stats = sectionStatusStats(sec);
+        var activeFilter = (state.sectionStatusFilters && state.sectionStatusFilters[sec.sourceKey]) || 'all';
         var filtered = sec.rows.filter(function(r) {
-          if (!query) return true;
-          return JSON.stringify(r).toLowerCase().indexOf(query) !== -1;
+          if (query && JSON.stringify(r).toLowerCase().indexOf(query) === -1) return false;
+          if (!query && stats && activeFilter !== 'all') {
+            var sVal = String(r[stats.key] || '').trim().toLowerCase();
+            var isDone = sVal === 'done' || sVal === 'completed' || sVal === 'verified' || sVal === 'closed' || sVal === 'given';
+            var isNext = sVal === 'overdue' || sVal === 'urgent' || sVal === 'missed' || sVal === 'due soon' || sVal === 'due' || sVal === 'pending' || sVal === 'upcoming' || sVal === 'in progress';
+            if (activeFilter === 'done' && !isDone) return false;
+            if (activeFilter === 'next' && !isNext) return false;
+          }
+          return true;
         });
 
-        var html = '<div class="card' + collapsedClass + '">' +
+        var summaryHtml = '';
+        var accentClass = '';
+        if (stats && stats.total > 0) {
+          var bits = [];
+          if (stats.overdue > 0) bits.push('<span class="bad">' + stats.overdue + ' due now</span>');
+          if (stats.soon > 0) bits.push('<span class="due">' + stats.soon + ' soon</span>');
+          if (stats.done > 0) bits.push('<span class="ok">' + stats.done + ' done</span>');
+          if (!bits.length) bits.push('<span>' + stats.open + ' open</span>');
+          summaryHtml = '<span class="gt-sec-summary">' + bits.join(' · ') + '</span>';
+          if (stats.overdue > 0 || stats.soon > 0) accentClass = ' gt-sec-card-action';
+          else if (stats.done > 0 && stats.done === stats.total) accentClass = ' gt-sec-card-done';
+        }
+
+        var filterBarHtml = '';
+        if (stats && stats.total > 0 && !query) {
+          var nextCount = stats.overdue + stats.soon + stats.open;
+          filterBarHtml = '<div class="gt-sec-filters">' +
+            '<button type="button" class="gt-sec-filter-btn" aria-pressed="' + String(activeFilter === 'all') + '" onclick="App.setSectionStatusFilter(\'' + escapeHtml(sec.sourceKey) + '\', \'all\')">All (' + sec.rows.length + ')</button>' +
+            '<button type="button" class="gt-sec-filter-btn" aria-pressed="' + String(activeFilter === 'next') + '" onclick="App.setSectionStatusFilter(\'' + escapeHtml(sec.sourceKey) + '\', \'next\')">Next / Open (' + nextCount + ')</button>' +
+            '<button type="button" class="gt-sec-filter-btn" aria-pressed="' + String(activeFilter === 'done') + '" onclick="App.setSectionStatusFilter(\'' + escapeHtml(sec.sourceKey) + '\', \'done\')">Completed (' + stats.done + ')</button>' +
+          '</div>';
+        }
+
+        var html = '<div class="card' + accentClass + collapsedClass + '">' +
           '<div class="card-title is-collapsible" onclick="App.toggleSection(this, \'' + escapeHtml(sec.sourceKey) + '\')">' +
-          '<span>' + secEmoji + ' ' + escapeHtml(sec.title) + '</span>' +
-          '<div class="card-title-right"><span class="badge">' + filtered.length + '</span><span class="collapse-chevron">▾</span></div></div>' +
-          '<div class="card-body"><div class="card-body-inner">';
+          '<span>' + secEmoji + ' ' + escapeHtml(displayTitle) + '</span>' +
+          '<div class="card-title-right">' + summaryHtml + '<span class="badge">' + sec.rows.length + '</span><span class="collapse-chevron">▾</span></div></div>' +
+          '<div class="card-body"><div class="card-body-inner">' + filterBarHtml;
 
         if (filtered.length === 0) {
-          html += '<div class="item-sub">No matching records.</div></div></div></div>';
-          return html;
-        }
-
-        if (state.groupBy) {
-          var groups = {};
-          filtered.forEach(function(r) {
-            var key = String(r[state.groupBy] || 'Other');
-            if (!groups[key]) groups[key] = [];
-            groups[key].push(r);
-          });
-          Object.keys(groups).forEach(function(gKey) {
-            html += '<div style="margin:8px 0 6px 0;"><span class="badge badge-green">' + escapeHtml(gKey) + '</span></div>';
-            groups[gKey].slice(0, 20).forEach(function(r) {
+          html += '<div class="item-sub">No matching records for this filter.</div></div></div></div>';
+        } else {
+          if (state.groupBy) {
+            var groups = {};
+            filtered.forEach(function(r) {
+              var key = String(r[state.groupBy] || 'Other');
+              if (!groups[key]) groups[key] = [];
+              groups[key].push(r);
+            });
+            Object.keys(groups).forEach(function(gKey) {
+              html += '<div style="margin:8px 0 6px 0;"><span class="badge badge-green">' + escapeHtml(gKey) + '</span></div>';
+              groups[gKey].slice(0, 20).forEach(function(r) {
+                html += renderRowItem(r, sec, secEmoji, updateForm);
+              });
+            });
+          } else {
+            filtered.slice(0, 30).forEach(function(r) {
               html += renderRowItem(r, sec, secEmoji, updateForm);
             });
-          });
-        } else {
-          filtered.slice(0, 30).forEach(function(r) {
-            html += renderRowItem(r, sec, secEmoji, updateForm);
-          });
+          }
+          html += '</div></div></div>';
         }
-
-        html += '</div></div></div>';
-        return html;
-      }).join('');
+        var isAction = Boolean(stats && (stats.overdue > 0 || stats.soon > 0));
+        var isArchive = Boolean(sec.isReferenceGuide || (!isAction && (sec.writeMode === 'READ_ONLY' || /SETUP|MASTER DATA|REFERENCE|ARCHIVE|PROJECTION/i.test(sec.sourceKey + ' ' + sec.title))));
+        if (isArchive && !query) archiveCards.push(html);
+        else activeCards.push(html);
+      });
+      var out = activeCards.length > 0 ? activeCards.join('') : archiveCards.join('');
+      if (activeCards.length > 0 && archiveCards.length > 0) {
+        out += '<details class="gt-archive-group"><summary><span>📚 Full Workbook Tables &amp; Reference (' + archiveCards.length + ')</span><span class="collapse-chevron">▾</span></summary>' + archiveCards.join('') + '</details>';
+      }
+      return out;
     }
 
     function isPersonalField(headerName, fieldCfg) {
@@ -5094,13 +5180,16 @@
         if (lockPrimaryToRow) return f.editable;
         return f.editable || (isUpdateMode && f.headerName === section.primaryHeader);
       });
-      if (isUpdateMode && section.writeMode === 'CONTROLLED_UPDATE' && Array.isArray(section.headers)) {
-        section.headers.forEach(function(col) {
+      var extraHeaders = (Array.isArray(section.headers) && section.headers.length)
+        ? section.headers
+        : (activeRow ? Object.keys(activeRow).filter(function(k) { return k && k.charAt(0) !== '_'; }) : []);
+      if (isUpdateMode && section.writeMode === 'CONTROLLED_UPDATE' && extraHeaders.length) {
+        extraHeaders.forEach(function(col) {
           if (!col || col === section.primaryHeader || /^🔒/.test(col) || formulaCols.indexOf(col) !== -1) return;
           if (!formFields.some(function(f) { return f.headerName === col; })) {
-            var isDateC = /date|expiry/i.test(col);
+            var isDateC = /date|expiry|due|target/i.test(col);
             var isTextAreaC = /note|reminder|description|observation|remark|story/i.test(col);
-            var isNumC = /weight|length|height|head|cost|amount|balance|value|₹|cm|kg/i.test(col);
+            var isNumC = /weight|length|height|head|cost|amount|balance|value|offset|days|₹|cm|kg/i.test(col);
             var isBoolC = /^done$/i.test(col);
             formFields.push({
               headerName: col,
@@ -5127,7 +5216,31 @@
       var clearDatesScript = "['Completed Date','Given Date','Visit Date','Last Practised'].forEach(function(n){var el=document.getElementById('quick-entry-form').elements.namedItem(n);if(el)el.value='';}); var st=document.getElementById('quick-entry-form').elements.namedItem('Status'); if(st)st.value='Pending'; App.showToast('info','Date Cleared','Click Save to Workbook to reopen this item.');";
       var focusRecordTitle = (activeRow && section.primaryHeader && activeRow[section.primaryHeader]) ? String(activeRow[section.primaryHeader]) : formDef.title;
 
-      var html = (isUpdateMode && activeRow ? '<p class="item-sub" style="margin-bottom:8px;">Edit any field you have — dates, notes, place/doctor or status. Empty optional fields stay unchanged.</p>' : '') +
+      var lockedContextHtml = '';
+      if (isUpdateMode && activeRow) {
+        var lockedRows = [];
+        var seenLocked = {};
+        Object.keys(activeRow).forEach(function(h) {
+          if (!h || h.charAt(0) === '_' || seenLocked[h]) return;
+          if (/^🔒/.test(h) || formulaCols.indexOf(h) !== -1) {
+            var lv = activeRow[h];
+            if (lv !== null && lv !== undefined && String(lv).trim() !== '') {
+              seenLocked[h] = true;
+              lockedRows.push('<div class="gt-edit-context-row"><span>' + escapeHtml(h.replace(/^🔒\s*/, '')) + '</span><strong>' + escapeHtml(String(lv)) + '</strong></div>');
+            }
+          }
+        });
+        if (lockedRows.length > 0) {
+          var sheetEditLink = state.spreadsheetUrl
+            ? ' <a href="' + escapeHtml(state.spreadsheetUrl) + '" target="_blank" rel="noopener noreferrer" style="color:var(--gold-text);text-decoration:underline;">Open Sheet ↗</a>'
+            : '';
+          lockedContextHtml = '<div class="gt-edit-context">' + lockedRows.join('') +
+            '<small>Auto-calculated by formulas in Google Sheets. To reschedule or complete, edit the date/offset/notes fields below — the Sheet updates these automatically.' + sheetEditLink + '</small></div>';
+        }
+      }
+
+      var html = lockedContextHtml +
+        (isUpdateMode && activeRow ? '<p class="item-sub" style="margin-bottom:8px;">Edit any field you have — dates, notes, place/doctor or status. Empty optional fields stay unchanged.</p>' : '') +
         (hasCompletedDate ? '<div style="margin-bottom:10px;"><button type="button" class="quote-refresh-btn" onclick="' + escapeHtml(clearDatesScript) + '">↺ Clear Date / Reopen Item</button></div>' : '') +
         '<form id="quick-entry-form">';
       formFields.forEach(function(f) {
@@ -5603,6 +5716,7 @@
       openActionItem: openActionItem,
       openInlineEdit: openInlineEdit,
       openQuickAdd: openQuickAdd,
+      setSectionStatusFilter: setSectionStatusFilter,
       openLifeThreadsFromMenu: openLifeThreadsFromMenu,
       selectForm: selectForm,
       closeModal: closeModal,

@@ -1263,34 +1263,41 @@
         const root = this.attachShadow({ mode: 'open' });
         root.innerHTML = `
       <style>
-        :host{display:block;margin:14px 0;color:#f6f3ef;font:15px/1.5 system-ui}
+        :host{display:block;margin:10px 0 14px;color:#f6f3ef;font:14px/1.45 system-ui}
         *{box-sizing:border-box}
-        section{background:radial-gradient(ellipse at 98% 0,#183f4e,transparent 67%),#11192a;border:1px solid #7892b247;border-radius:22px;padding:clamp(16px,3vw,26px)}
-        h2{font:normal 24px Georgia;margin:0 0 8px}small,summary{color:#acddd8}p{margin:6px 0 12px;overflow-wrap:anywhere}
-        button,input,select{font:inherit;border-radius:12px;min-height:44px;padding:9px 14px;background:#131e32;color:#f6f3ef;border:1px solid #52627d;max-width:100%}
-        button,summary{cursor:pointer}button:first-child,form button{background:#bfe8db;color:#0a2227;border:0;font-weight:600}
-        summary{padding:10px 0}form{display:grid;gap:10px;margin-top:12px}input,select{width:100%}
-        nav{display:flex;gap:8px;flex-wrap:wrap}article{padding:12px 0;border-top:1px solid #8297ae44}
+        section{background:radial-gradient(ellipse at 92% 0%,rgba(62,186,196,.16),transparent 58%),radial-gradient(ellipse at 6% 100%,rgba(242,203,130,.10),transparent 55%),rgba(10,16,30,.72);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(200,224,255,.14);border-top-color:rgba(255,255,255,.22);border-radius:20px;padding:14px 18px;box-shadow:0 12px 36px rgba(0,0,0,.28)}
+        .head-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+        .head-title{display:flex;align-items:center;gap:10px;min-width:0}
+        h2{font:normal clamp(18px,2.2vw,21px) Georgia,serif;margin:0;color:#fff8ea;letter-spacing:.01em}
+        small,summary{color:#a8d9d4}p{margin:4px 0 8px;overflow-wrap:anywhere;font-size:13.5px;color:rgba(232,240,255,.88)}
+        button,input,select{font:inherit;border-radius:999px;min-height:36px;padding:6px 14px;background:rgba(255,255,255,.06);color:#f6f3ef;border:1px solid rgba(200,220,248,.22);max-width:100%;font-size:12.5px;transition:border-color .2s,background-color .2s}
+        button:hover{border-color:rgba(242,203,130,.58);background:rgba(255,255,255,.10)}
+        button,summary{cursor:pointer}button:first-child,form button{background:linear-gradient(135deg,#c6efe2,#9adbc8);color:#092126;border:0;font-weight:700}
+        input,select{border-radius:12px}
+        summary{padding:7px 0;font-size:12.5px}form{display:grid;gap:10px;margin-top:10px}input,select{width:100%}
+        nav{display:flex;gap:7px;flex-wrap:wrap;align-items:center}article{padding:10px 0;border-top:1px solid rgba(130,151,174,.22)}
         #revisit [hidden]{display:none}
         #revisit small{display:block;margin-top:6px}
         .actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-        .actions button{font-size:13px;padding:6px 12px}
+        .actions button{font-size:12px;padding:5px 11px;min-height:32px}
         #period-list{max-height:42vh;overflow:auto}
         #period-editor{padding:12px;background:#0b172b;border-radius:14px}
-        #sky{display:flex;gap:8px;align-items:center;height:23px}
+        #sky{display:flex;gap:7px;align-items:center;height:18px}
         i{display:block;background:#a6e6eb;width:6px;height:6px;border-radius:50%;box-shadow:0 0 10px #77dae8}
         i.child{background:#ffdc96;box-shadow:0 0 10px #ffba5a}
-        .threads-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:12px 16px;border-radius:16px;border:1px solid rgba(242,203,130,.28);background:rgba(5,10,24,.56)}
-        .threads-strip small{color:#b6cce6;display:block;font-size:12px}
-        .threads-strip strong{color:#ffe6b0;font:normal 15px Georgia,serif}
-        .threads-strip button{background:rgba(242,203,130,.18);color:#fff8ea;border:1px solid rgba(242,203,130,.52);min-height:38px;padding:7px 14px;border-radius:999px;font-size:12.5px}
+        .threads-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding:9px 14px;border-radius:14px;border:1px solid rgba(242,203,130,.28);background:linear-gradient(90deg,rgba(242,203,130,.08),rgba(80,190,220,.06),rgba(5,10,24,.42))}
+        .threads-strip small{color:#b6cce6;display:block;font-size:11.5px}
+        .threads-strip strong{color:#ffe6b0;font:normal 14px Georgia,serif}
+        .threads-strip button{background:rgba(242,203,130,.18);color:#fff8ea;border:1px solid rgba(242,203,130,.52);min-height:34px;padding:5px 14px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+        .journal-folds{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:6px;border-top:1px solid rgba(255,255,255,.07);padding-top:4px}
         @media(prefers-reduced-motion:no-preference){i:first-child{animation:rise .8s ease-out}@keyframes rise{from{opacity:.25;transform:translateY(5px) scale(.4)}}}
       </style>
       <section>
-        <h2>Our moments</h2>
-        <div id="sky" aria-hidden="true"></div>
+        <div class="head-row">
+          <div class="head-title"><h2>Our moments</h2><div id="sky" aria-hidden="true"></div></div>
+          <nav><button id="add" hidden>Add a moment</button><button id="thank" hidden>Thank someone</button><button id="refresh">Refresh</button></nav>
+        </div>
         <div id="guide"></div>
-        <nav><button id="add" hidden>Add a moment</button><button id="thank" hidden>Thank someone</button><button id="refresh">Refresh</button></nav>
         <div class="threads-strip">
           <div>
             <strong>Life Threads sky</strong>
