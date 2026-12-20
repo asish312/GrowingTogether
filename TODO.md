@@ -49,8 +49,10 @@ Inspired by parallel rising light-threads in cosmic time — **rebuilt procedura
 - [x] **Owner-Only Family Life Pulse Publisher (Step C):**
   - Added `worldPulse_(world, collect)` in `src/Security.gs` (gated strictly by `WORLD_SYNC_EMAIL`) and wired `worldPulse_('family', () => ({ careDueSoon }))` in `src/DataService.gs` using verified `immOverdue` / `immSummary` (zero child names, notes, or medical details).
   - Verified with automated unit tests in `tests/companion.test.js` (`testOneFamilyHomeLogDrawerAndPulse`) alongside `journal.test.cjs`, `public-demo.test.mjs`, `validate.mjs`, and `build-demo.mjs` (`EXIT=0`).
+- [x] **Per-member `Life Threads` color picker (`src/Journal.html`):**
+  - Added `<input id="in-color" type="color">` inside `Configure → Add` so every person can choose a distinct hex thread color stored in `FAMILY_MEMBERS` (or `localStorage` fallback). Verified live (`"Aunt Mira"` `#f59e0b`, `0` console errors).
 - [ ] **Remaining Multi-Family Milestones:**
-  - Shared WebGL2 renderer unification once `YUTORI/universe/continuum-core.js` replaces `src/Galaxy.html`.
+  - Verify live parent/child Google accounts on private staging workbook and confirm `FAMILY_MEMBERS` tab creation & sync.
 
 ## Phase 2 — Ecosystem Connection & Visual Upgrade
 - [x] Upgraded `src/Galaxy.html` with pure-procedural WebGL2 volumetric FBM nebula (`MODE_COLS` per background, 0.42× offscreen pass throttled inside single `draw()` loop, context-loss safe, cleaned up on `destroy()`, seamless 2D fallback for older browsers/tests).
