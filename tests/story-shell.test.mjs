@@ -99,6 +99,13 @@ try{
  await launch.goto('https://launch.test/?intent=unknown');
  await launch.locator('family-journal #open-threads:enabled').waitFor({state:'attached'});
  assert.equal(await launch.locator('#gt-life-threads-overlay').isVisible(),false);
+ await launch.evaluate(()=>document.dispatchEvent(new Event('universeopen')));
+ const galaxy = launch.locator('#living-universe dialog');
+ await galaxy.locator('#rewind').click();
+ await galaxy.locator('#threads').click();
+ await galaxy.waitFor({state:'hidden'});
+ await launch.locator('#gt-life-threads-overlay').waitFor();
+ await launch.keyboard.press('Escape');
  assert.deepEqual(launchErrors, []);
  await launch.close();
  console.log('[PASS] Life Threads launch from a public URL and a framed boot config');

@@ -972,7 +972,8 @@ function testOneFamilyHomeLogDrawerAndPulse() {
   assert.ok(js.includes('function openLifeThreadsFromMenu()'), 'Life Threads menu shortcut must exist');
   assert.ok(js.includes('openLifeThreadsFromMenu: openLifeThreadsFromMenu'), 'App must export openLifeThreadsFromMenu');
   assert.ok(js.includes("if (currentFamilyRole().key === 'child') return {};"), 'Child view must never read external world links');
-  assert.ok(js.includes('/^https:\\/\\//i.test(v)'), 'World links must allow only HTTPS URLs');
+  assert.ok(js.includes("host.worldDestination('yutori', 'today')"), 'Use the shared HTTPS destination validator for Today');
+  assert.ok(js.includes("host.worldDestination('finora', 'review')"), 'Only send the review intent to FINORA');
   assert.ok(js.includes('All family logs ('), 'Unified + Log drawer must group all configured forms across tabs');
   assert.ok(js.includes('One Family Home'), 'Adult + Log drawer must show One Family Home section');
   assert.ok(js.includes('if (!isChild) {'), 'External links & sheet shortcut must be gated to non-child view');

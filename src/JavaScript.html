@@ -560,7 +560,7 @@
         var raw = String(bootCfg.intent || params.get('intent') || '').trim().toLowerCase();
         if (!raw) return '';
         var role = currentFamilyRole();
-        if (raw === 'threads' && role.key !== 'child' && !state.privacyMode && state.familyJournal) {
+        if (raw === 'threads' && canOpenThreads()) {
           state.openThreads = true;
           raw = 'home';
         }
@@ -849,7 +849,15 @@
       }
     }
 
+    function canOpenThreads() {
+      return state.familyJournal && !state.privacyMode && currentFamilyRole().key !== 'child' &&
+        state.screens.some(function(screen) { return screen.key === 'HOME'; });
+    }
+
     function updatePrivacyButton() {
+      var universe = document.getElementById('living-universe');
+      if (universe) universe.toggleAttribute('data-threads', !!canOpenThreads());
+      if (!canOpenThreads()) state.openThreads = false;
       syncViewerIdentity();
       var toggle = document.getElementById('gt-device-privacy');
       if(toggle){toggle.checked=state.privacyMode;toggle.disabled=String(state.settings.HIDE_PERSONAL_DATA||'').toLowerCase()==='true';}
@@ -4910,33 +4918,28 @@
 
     function readConfiguredWorldLinks() {
       if (currentFamilyRole().key === 'child') return {};
-      try {
-        var el = document.getElementById('living-universe');
-        var raw = el && el.getAttribute('data-links');
-        if (!raw) return {};
-        var parsed = JSON.parse(decodeURIComponent(raw));
-        var safe = {};
-        ['yutori', 'finora'].forEach(function(k) {
-          var v = String((parsed && parsed[k]) || '').trim();
-          if (/^https:\/\//i.test(v)) safe[k] = v;
-        });
-        return safe;
-      } catch (e) {
-        return {};
-      }
+      var host = document.getElementById('living-universe');
+      if (!host || typeof host.worldDestination !== 'function') return {};
+      return {
+        yutori: host.worldDestination('yutori', 'today'),
+        finora: host.worldDestination('finora', 'review')
+      };
     }
 
+    document.addEventListener('openthreads', openLifeThreadsFromMenu);
     function openLifeThreadsFromMenu() {
+      if (!canOpenThreads()) return;
       closeModal();
       var host = document.querySelector('family-journal');
-      var btn = host && host.shadowRoot && host.shadowRoot.getElementById('open-threads');
-      if (btn) { btn.click(); return; }
-      if (state.activeScreen !== 'HOME') navigate('HOME');
-      setTimeout(function() {
-        var h = document.querySelector('family-journal');
-        var b = h && h.shadowRoot && h.shadowRoot.getElementById('open-threads');
-        if (b) b.click();
-      }, 180);
+      if (state.activeScreen === 'HOME' && host) {
+        var btn = host.shadowRoot && host.shadowRoot.getElementById('open-threads');
+        if (btn && !btn.disabled) btn.click();
+        else host.setAttribute('data-open-threads', '');
+        return;
+      }
+      // Let the journal consume the request once its role-checked data arrives.
+      state.openThreads = true;
+      navigate('HOME');
     }
 
     function isChildSafeForm(f) {
@@ -4996,7 +4999,7 @@
       if (!isChild) {
         var links = readConfiguredWorldLinks();
         var actions = [];
-        actions.push('<button type="button" class="btn-secondary" onclick="App.openLifeThreadsFromMenu()">✦ Life Threads</button>');
+        if (canOpenThreads()) actions.push('<button type="button" class="btn-secondary" onclick="App.openLifeThreadsFromMenu()">✦ Life Threads</button>');
         actions.push('<button type="button" class="btn-secondary" onclick="App.openFamilyRoleModal()">Switch view (' + escapeHtml(role.label) + ')</button>');
         if (state.spreadsheetUrl) {
           actions.push('<a class="btn-secondary" href="' + escapeHtml(state.spreadsheetUrl) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-flex;align-items:center;">Open Sheet ↗</a>');
