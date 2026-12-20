@@ -56,6 +56,31 @@ Inspired by parallel rising light-threads in cosmic time — **rebuilt procedura
 - [ ] **Remaining Multi-Family Milestones:**
   - Verify live parent/child Google accounts on private staging workbook and confirm `FAMILY_MEMBERS` tab creation & sync.
 
+## Phase 1.5 — "Living Human Threads" (Queued Design Ideas · Do Next)
+
+Goal: make each Life Thread feel like a real, imperfect, warm, playful human — **without** cartoons, fake scores, or guilt-inducing streaks. All motion stays pure procedural, lightweight, and child-safe.
+
+- [ ] **Fix minor top-left clipping** in fullscreen `Life Threads` (`"Life Threads"` title & `"Fictional sample"` subtitle clipped slightly at left/top edge on zoomed/mobile viewports — tighten safe-area padding in `src/Journal.html`).
+- [ ] **Build #1 — Living Personality Motion + Pluckable Strings + Distinct Thread Heads:**
+  - Role-based/configurable optional `temperament` (`Calm`, `Playful`, `Curious`, `Steady`, `Adventurer`) in `FAMILY_MEMBERS` / `localStorage`:
+    - `Child`: lighter, bouncier rhythm + 1–2 playful orbiting mini-sparks around head.
+    - `Parent` / `Grandparent`: slower, steadier warm lantern sway.
+    - `Friend`: gentle organic sway, drifts slightly apart in quiet years, curves closer on shared memories.
+    - Honored/concluded (`memoryYear`, adult-only): calm steady lantern resting at its memory year, shedding occasional upward dust motes on hover.
+  - Interactive **harp-string pluck physics**: tap/drag across any thread → gentle damped vibration + 2–3 tiny starlight sparks (optional subtle harmonic chime only if sound is opted in).
+- [ ] **Build #2 — Real `Shared_Moments` Light Bridges & Comeback Ripples:**
+  - Delicate glowing arcs connecting threads on years with real shared moments (settling as tiny dual-star nodes); never invented for empty years.
+  - **Recovery ("Bounce Light") ripple:** a warm upward light pulse along the thread whenever a real `"try"` / `"comeback"` / `"restart"` / `"win"` entry is recorded — celebrates returning, never punishes gaps.
+  - **Arrival ripples:** when a new person joins (`Partner`, `Child`), thread emerges as a spark with a gentle welcoming wave across nearby threads.
+- [ ] **Build #3 — Optional Chapter Marks (`Joy` · `Setback / Lesson` · `Comeback`):**
+  - Graceful **kintsugi knot / subtle golden loop** on years where a user logs a setback or lesson learned (hover reveals real note & takeaway; never red/broken/shameful).
+  - Floating warm **lantern sparks** (restrained, not confetti) on joyful milestone stars.
+  - Quiet unrecorded gaps simply render softer/translucent (*"Quiet year"*), never dead or failed.
+  - Tap thread head for a 1-line real trace from logs (*"Last shared moment · ..."* or *"Favorite lesson"*).
+- [ ] **Guardrails:** zero fabricated emotions/failures, zero member rankings/scores; `child` view keeps playful motion, bridges, pluckable strings, and comeback ripples while hiding `memoryYear`, hard adult reflections, and mortality framing.
+
+---
+
 ## Phase 2 — Ecosystem Connection & Visual Upgrade
 - [x] Upgraded `src/Galaxy.html` with pure-procedural WebGL2 volumetric FBM nebula (`MODE_COLS` per background, 0.42× offscreen pass throttled inside single `draw()` loop, context-loss safe, cleaned up on `destroy()`, seamless 2D fallback for older browsers/tests).
 - [x] Extended the optional **owner-only** `UniverseSky` bridge emission (`memoryDates[]` + privacy-safe `careDueSoon: boolean` — **zero** child names, notes, or medical text) in `src/Security.gs` + `src/DataService.gs` (`86068e7`).
