@@ -31,6 +31,81 @@ var GTGalaxy = (function () {
     var pointer = {x:0,y:0}, target = {x:0,y:0}, lastProfile = '', disposed = false;
     var mouseInfluence = 0, mouseTarget = 0, mode = 'galaxy';
     var settings = {}, celebrationFlash = 0;
+    var glCanvas = null, gl = null, glProg = null, glVao = null, glU = null, glLost = false, glLastDraw = -1;
+    var MODE_COLS = {
+      galaxy: [[0.14, 0.34, 0.72], [0.46, 0.28, 0.66]],
+      fluid: [[0.16, 0.44, 0.70], [0.22, 0.60, 0.58]],
+      constellation: [[0.18, 0.34, 0.64], [0.36, 0.30, 0.62]],
+      aurora: [[0.14, 0.62, 0.50], [0.42, 0.28, 0.68]],
+      fireflies: [[0.16, 0.40, 0.30], [0.74, 0.52, 0.20]],
+      planetary: [[0.20, 0.28, 0.60], [0.64, 0.42, 0.34]],
+      natural: [[0.20, 0.42, 0.68], [0.86, 0.60, 0.38]]
+    };
+    function initNebulaGL() {
+      if (gl || glLost || !doc || !doc.createElement) return;
+      try {
+        var c = doc.createElement('canvas');
+        var ctxGl = c && c.getContext && c.getContext('webgl2', { alpha: true, antialias: false, depth: false, powerPreference: 'low-power', preserveDrawingBuffer: true });
+        if (!ctxGl || typeof ctxGl.createShader !== 'function' || typeof ctxGl.createProgram !== 'function') return;
+        function comp(type, src) {
+          var sh = ctxGl.createShader(type);
+          ctxGl.shaderSource(sh, '#version 300 es\nprecision mediump float;\n' + src);
+          ctxGl.compileShader(sh);
+          if (!ctxGl.getShaderParameter(sh, ctxGl.COMPILE_STATUS)) throw Error('shader');
+          return sh;
+        }
+        var p = ctxGl.createProgram();
+        ctxGl.attachShader(p, comp(ctxGl.VERTEX_SHADER, 'out vec2 vUv;void main(){vec2 q=vec2((gl_VertexID<<1)&2,gl_VertexID&2);vUv=q;gl_Position=vec4(q*2.0-1.0,0.0,1.0);}'));
+        ctxGl.attachShader(p, comp(ctxGl.FRAGMENT_SHADER,
+          'in vec2 vUv;uniform float uTime,uAspect;uniform vec2 uPointer;uniform vec3 uColA,uColB;out vec4 outCol;' +
+          'float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}' +
+          'float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}' +
+          'float fbm(vec2 p){float v=0.0,a=0.5;mat2 m=mat2(0.8,0.6,-0.6,0.8);for(int i=0;i<4;i++){v+=a*noise(p);p=m*p*2.02+1.1;a*=0.5;}return v;}' +
+          'void main(){vec2 uv=vUv*2.0-1.0;vec2 s=vec2(uv.x*uAspect,uv.y)-uPointer*0.06;float t=uTime*0.032;' +
+          'float haze=fbm(s*1.2+vec2(t,-t*0.38));float veil=fbm(s*2.05-vec2(t*0.52,t*0.4)+haze*1.08);' +
+          'vec3 c=uColA*pow(smoothstep(0.30,0.92,veil),1.55)*0.48+uColB*pow(smoothstep(0.36,0.95,haze),1.75)*0.36;' +
+          'float core=exp(-dot(s,s)*1.65)*0.22;c+=mix(uColA,vec3(0.95,0.84,0.60),0.35)*core;' +
+          'float a=clamp(max(c.r,max(c.g,c.b))*1.25,0.0,0.82);outCol=vec4(c,a);}'
+        ));
+        ctxGl.linkProgram(p);
+        if (!ctxGl.getProgramParameter(p, ctxGl.LINK_STATUS)) throw Error('link');
+        glU = {
+          uTime: ctxGl.getUniformLocation(p, 'uTime'),
+          uAspect: ctxGl.getUniformLocation(p, 'uAspect'),
+          uPointer: ctxGl.getUniformLocation(p, 'uPointer'),
+          uColA: ctxGl.getUniformLocation(p, 'uColA'),
+          uColB: ctxGl.getUniformLocation(p, 'uColB')
+        };
+        glVao = ctxGl.createVertexArray();
+        if (c.addEventListener) c.addEventListener('webglcontextlost', function(e) { e.preventDefault(); glLost = true; gl = null; });
+        glCanvas = c; gl = ctxGl; glProg = p;
+      } catch (err) {
+        glLost = true; gl = null; glCanvas = null; glProg = null;
+      }
+    }
+    function renderNebulaGL(clockVal) {
+      if (!gl || !glCanvas || !glProg || settings.theme === 'light') return false;
+      var nw = Math.max(128, Math.round(w * 0.42)), nh = Math.max(72, Math.round(h * 0.42));
+      if (glCanvas.width !== nw || glCanvas.height !== nh) {
+        glCanvas.width = nw; glCanvas.height = nh; gl.viewport(0, 0, nw, nh);
+        glLastDraw = -1;
+      }
+      if (glLastDraw < 0 || Math.abs(clockVal - glLastDraw) >= 0.08) {
+        var pair = MODE_COLS[mode] || MODE_COLS.galaxy;
+        gl.useProgram(glProg);
+        gl.bindVertexArray(glVao);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform1f(glU.uTime, clockVal);
+        gl.uniform1f(glU.uAspect, w / Math.max(1, h));
+        gl.uniform2f(glU.uPointer, pointer.x, pointer.y);
+        gl.uniform3f(glU.uColA, pair[0][0], pair[0][1], pair[0][2]);
+        gl.uniform3f(glU.uColB, pair[1][0], pair[1][1], pair[1][2]);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        glLastDraw = clockVal;
+      }
+      return true;
+    }
     var colors = ['#E8F2FF','#A4C8FF','#E1C5FA','#F8DCA0','#99DCD8'];
     function now() { return env.performance && env.performance.now ? env.performance.now() : Date.now(); }
     function canRun() {
@@ -160,7 +235,13 @@ var GTGalaxy = (function () {
       pointer.x+=(target.x-pointer.x)*ease;pointer.y+=(target.y-pointer.y)*ease;
       mouseInfluence+=(mouseTarget-mouseInfluence)*ease;
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;ctx.clearRect(0,0,w,h);
-      if(tex){ctx.globalAlpha=profile.glow*intensity*(settings.palette==='starlight'?.52:1);ctx.drawImage(texture,-24+pointer.x*12,-24+pointer.y*12,w+48,h+48);}
+      if (renderNebulaGL(clock)) {
+        ctx.globalAlpha = profile.glow * intensity * (settings.palette === 'starlight' ? 0.62 : 0.85);
+        ctx.drawImage(glCanvas, 0, 0, w, h);
+      } else if (tex) {
+        ctx.globalAlpha = profile.glow * intensity * (settings.palette === 'starlight' ? .52 : 1);
+        ctx.drawImage(texture, -24 + pointer.x * 12, -24 + pointer.y * 12, w + 48, h + 48);
+      }
       paintAtmosphere(clock,intensity);
       var count=settings.particles===false?0:Math.max(1,Math.floor((w<768?profile.mobile:profile.stars)*quality));
       var prev=null;
@@ -232,11 +313,12 @@ var GTGalaxy = (function () {
       settings=readOptions()||{};
       var nextMode=normalizeBackground(settings.background), changed=nextMode!==mode;
       mode=nextMode;
-      if(changed){stars.length=meteors.length=0;nextMeteor=clock+4;}
+      if(changed){stars.length=meteors.length=0;nextMeteor=clock+4;glLastDraw=-1;}
       var profile=normalizeProfile(settings.profile);
       if(profile!==lastProfile){quality=1;slow=fast=0;lastProfile=profile;}
       if(settings.pointer===false){target.x=target.y=0;mouseTarget=0;}
       if(!canRun()){stop();return;}
+      initNebulaGL();
       resize(changed);
       if(raf===null)raf=env.requestAnimationFrame(draw);
     }
@@ -261,6 +343,8 @@ var GTGalaxy = (function () {
       doc.removeEventListener('universechange',sync);
       if(media&&media.removeEventListener)media.removeEventListener('change',sync);
       stars.length=meteors.length=0;texture.width=texture.height=1;
+      if(gl){try{if(glProg)gl.deleteProgram(glProg);if(glVao)gl.deleteVertexArray(glVao);}catch(e){} gl=null;glProg=null;glVao=null;}
+      if(glCanvas){glCanvas.width=glCanvas.height=1;glCanvas=null;}
     }
     function celebrate(){
       celebrationFlash = 1;

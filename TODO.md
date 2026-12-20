@@ -53,7 +53,7 @@ Inspired by parallel rising light-threads in cosmic time — **rebuilt procedura
   - Shared WebGL2 renderer unification once `YUTORI/universe/continuum-core.js` replaces `src/Galaxy.html`.
 
 ## Phase 2 — Ecosystem Connection & Visual Upgrade
-- [ ] Upgrade `src/Galaxy.html` from its basic 112-star 2D canvas backdrop to the shared lean procedural WebGL2 nebula + particle layer from `YUTORI/universe/` (soft blue-universe palette, adaptive DPR, mobile safe).
+- [x] Upgraded `src/Galaxy.html` with pure-procedural WebGL2 volumetric FBM nebula (`MODE_COLS` per background, 0.42× offscreen pass throttled inside single `draw()` loop, context-loss safe, cleaned up on `destroy()`, seamless 2D fallback for older browsers/tests).
 - [x] Extended the optional **owner-only** `UniverseSky` bridge emission (`memoryDates[]` + privacy-safe `careDueSoon: boolean` — **zero** child names, notes, or medical text) in `src/Security.gs` + `src/DataService.gs` (`86068e7`).
 - [x] Added allowlisted `?intent=` deep-link routing (`memories` → `JOURNAL`, `care` → `CARE`, `review`/`future` → `FUTURE`, `explore` → `EXPLORE`, `roadmap` → `ROADMAP`, child-safe restricted) and synced upgraded multi-world **Rewind** SVG timeline (`Habit` / `Memory` / `Win` lanes) into `src/Index.html` (leaving `FINORA` untouched behind Gate 0).
 - [ ] Keep `Ask Lumi` / future Gemini assistance optional, evidence-grounded, approval-gated, and supportive of real-world learning and kindness — never replacing human connection.
