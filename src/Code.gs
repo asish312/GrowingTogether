@@ -164,9 +164,18 @@ function getInitialAppData(sessionTicket) {
       ? AIAdvisor.getGeminiConfig_(config.settings)
       : { configured: false, enabled: false };
 
+    var spreadsheetUrl = '';
+    if (familyRole === 'parent') {
+      try {
+        var rawUrl = String(SpreadsheetRepository.getSpreadsheet_().getUrl() || '');
+        if (/^https:\/\/docs\.google\.com\/spreadsheets\//.test(rawUrl)) spreadsheetUrl = rawUrl;
+      } catch (urlErr) {}
+    }
+
     if (typeof console.info === 'function') console.info('GT performance initial_config_ms=' + configMs + ' initial_screen_ms=' + screenMs + ' initial_total_ms=' + (Date.now() - startedAt));
     return AppUtils.buildSuccessPayload_({
       settings: Security.publicSettings_(config.settings),
+      spreadsheetUrl: spreadsheetUrl,
       screens: DataService.getScreensWithRoadmap_(config),
       forms: config.forms,
       charts: config.charts,

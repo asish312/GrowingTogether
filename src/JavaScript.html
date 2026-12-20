@@ -468,6 +468,8 @@
       }
       state.viewerLabel = typeof data.viewerLabel==='string' && /^[A-Za-z][A-Za-z ._-]{0,31}$/.test(data.viewerLabel) ? data.viewerLabel : '';
       state.familyJournal = data.familyJournal === true;
+      state.spreadsheetUrl = /^https:\/\/docs\.google\.com\/spreadsheets\//.test(String(data.spreadsheetUrl || ''))
+        ? String(data.spreadsheetUrl) : '';
       state.childDisplayName = normalizeChildDisplayName(data.childDisplayName);
       state.screens = data.screens || [];
       state.forms = data.forms || [];
@@ -2892,6 +2894,19 @@
         : '';
 
       var html = heroCardHtml;
+      var memberChosen = false;
+      try { memberChosen = window.localStorage.getItem('gt.memberChosen.v1') === '1'; } catch (e) {}
+      if (!memberChosen && !hidePersonal && role.key === 'parent') {
+        html += '<div class="gt-role-banner" style="flex-wrap:wrap;gap:8px;align-items:center;">' +
+          '<span><strong>Welcome — who is using this device?</strong> We will remember your view next time.</span>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:6px;">' +
+            '<button type="button" class="quote-refresh-btn" onclick="try{window.localStorage.setItem(\'gt.memberChosen.v1\',\'1\');}catch(e){} App.setFamilyRole(\'mother\',\'Mom\');">Mom</button>' +
+            '<button type="button" class="quote-refresh-btn" onclick="try{window.localStorage.setItem(\'gt.memberChosen.v1\',\'1\');}catch(e){} App.setFamilyRole(\'father\',\'Dad\');">Dad</button>' +
+            '<button type="button" class="quote-refresh-btn" onclick="try{window.localStorage.setItem(\'gt.memberChosen.v1\',\'1\');}catch(e){} App.setFamilyRole(\'grandparent\');">Grandparent</button>' +
+            '<button type="button" class="quote-refresh-btn" onclick="try{window.localStorage.setItem(\'gt.memberChosen.v1\',\'1\');}catch(e){} App.setFamilyRole(\'child\');">Child</button>' +
+            '<button type="button" class="quote-refresh-btn" onclick="try{window.localStorage.setItem(\'gt.memberChosen.v1\',\'1\');}catch(e){} this.closest(\'.gt-role-banner\').remove();">Dismiss</button>' +
+          '</div></div>';
+      }
       if (state.familyJournal && !hidePersonal && role.key !== 'child')
         html += '<family-journal></family-journal>';
       if (role.key !== 'parent' && !hidePersonal) {
@@ -3213,7 +3228,11 @@
       };
       var welcomeLines = String(s.WELCOME_MESSAGES || DEFAULT_WELCOME_MESSAGES.join('|')).split('|').map(function(x) { return x.trim(); }).filter(Boolean).join('\n');
 
-      return '<div class="card gt-studio"><div class="card-title">Privacy on this device</div><label class="gt-setting-row"><span><strong>Hide personal data</strong><small>Visual privacy mode; not an account-access restriction.</small></span><input id="gt-device-privacy" type="checkbox"'+(state.privacyMode?' checked':'')+(String(state.settings.HIDE_PERSONAL_DATA||'').toLowerCase()==='true'?' disabled':'')+' onchange="App.togglePrivacy()"></label></div>'+ '<div class="card"><div class="card-title">Shared app defaults</div><p class="item-sub">Workbook-wide settings. Device appearance overrides are managed in Appearance and Living Universe.</p></div>' +
+      var sheetLinkHtml = state.spreadsheetUrl
+        ? '<a class="btn-secondary" href="' + escapeHtml(state.spreadsheetUrl) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;">Open Google Sheet ↗</a>'
+        : '<span class="item-sub">Sheet link appears in the private connected app.</span>';
+      return '<div class="card gt-studio"><div class="card-title">Connected Family Workbook</div><p class="item-sub">Edit any row directly from the app or open the source Google Sheet for bulk updates and relations.</p><div style="margin-top:8px;">' + sheetLinkHtml + '</div></div>' +
+        '<div class="card gt-studio"><div class="card-title">Privacy on this device</div><label class="gt-setting-row"><span><strong>Hide personal data</strong><small>Visual privacy mode; not an account-access restriction.</small></span><input id="gt-device-privacy" type="checkbox"'+(state.privacyMode?' checked':'')+(String(state.settings.HIDE_PERSONAL_DATA||'').toLowerCase()==='true'?' disabled':'')+' onchange="App.togglePrivacy()"></label></div>'+ '<div class="card"><div class="card-title">Shared app defaults</div><p class="item-sub">Workbook-wide settings. Device appearance overrides are managed in Appearance and Living Universe.</p></div>' +
         '<form onsubmit="event.preventDefault(); App.submitDynamicSettings(\'app\', this);">' +
         '<div class="analytics-charts-grid" style="margin-bottom:10px;gap:10px;">' +
           '<div class="form-group"><label class="form-label">App Title</label><input class="form-control" name="APP_NAME" value="' + escapeHtml(s.APP_NAME || 'Growing Together') + '" required></div>' +
@@ -4444,8 +4463,9 @@
       var quickDoneBtn = (!it.done && !it.inactive && it.rowIndex)
         ? '<button type="button" class="gt-quick-done-btn" onclick="App.quickCompleteItem(\'IMMUNISATION_SCHEDULE\', ' + Number(it.rowIndex) + ', \'' + escapeHtml(it.vaccineName).replace(/'/g, '\\\'') + '\', this)">✓ Mark Done</button>'
         : '';
-      var editBtn = (updateForm && it.rowIndex)
-        ? '<button type="button" class="inline-edit-btn" onclick="App.openInlineEdit(\'IMMUNISATION_SCHEDULE\', ' + Number(it.rowIndex) + ')" aria-label="Edit ' + escapeHtml(it.vaccineName) + '">✏️ ' + (it.done ? 'Edit' : 'Details') + '</button>'
+      var canEditRow = Boolean(it.rowIndex) && (!immSec || (immSec.writeMode !== 'READ_ONLY' && immSec.writeMode !== 'APPEND_ONLY'));
+      var editBtn = canEditRow
+        ? '<button type="button" class="inline-edit-btn" onclick="App.openInlineEdit(\'IMMUNISATION_SCHEDULE\', ' + Number(it.rowIndex) + ')" aria-label="Edit ' + escapeHtml(it.vaccineName) + '">✏️ ' + (it.done ? 'Edit' : 'Edit Date / Details') + '</button>'
         : '';
 
       return '<div class="gt-imm-dose tone-' + tone + '">' +
@@ -4486,8 +4506,9 @@
           var vQuick = v.rowIndex
             ? '<button type="button" class="gt-quick-done-btn" onclick="App.quickCompleteItem(\'IMMUNISATION_SCHEDULE\', ' + Number(v.rowIndex) + ', \'' + escapeHtml(v.vaccineName).replace(/'/g, '\\\'') + '\', this)">✓ Done</button>'
             : '';
-          var vEdit = (updateForm && v.rowIndex)
-            ? '<button type="button" class="inline-edit-btn" onclick="App.openInlineEdit(\'IMMUNISATION_SCHEDULE\', ' + Number(v.rowIndex) + ')">✏️ Details</button>'
+          var vCanEdit = Boolean(v.rowIndex) && (!immSec || (immSec.writeMode !== 'READ_ONLY' && immSec.writeMode !== 'APPEND_ONLY'));
+          var vEdit = vCanEdit
+            ? '<button type="button" class="inline-edit-btn" onclick="App.openInlineEdit(\'IMMUNISATION_SCHEDULE\', ' + Number(v.rowIndex) + ')">✏️ Edit Date / Details</button>'
             : '';
           return '<div class="gt-imm-dose tone-' + (isOv ? 'danger' : 'warning') + '">' +
             '<div class="gt-imm-dose-top"><div class="gt-imm-dose-name">' + escapeHtml(v.vaccineName) + '</div>' +
@@ -4819,10 +4840,42 @@
         return;
       }
       if (!section) { showToast('info', 'Open Pillar', 'Navigate to the pillar screen once to edit this record.'); return; }
-      var updateForm = findUpdateFormForSection(section);
-      if (!updateForm) { showToast('info', 'Read-only Section', 'This record is summary/read-only.'); return; }
       var targetRow = section.rows.filter(function(r) { return Number(r._rowIndex) === Number(rowIndex); })[0] || null;
       if (!targetRow) { showToast('warn', 'Record Unavailable', 'Refresh before editing.'); return; }
+      var updateForm = findUpdateFormForSection(section);
+      if (!updateForm) {
+        if (section.writeMode === 'READ_ONLY' || section.writeMode === 'APPEND_ONLY') {
+          showToast('info', 'Read-only Section', 'This record is summary/read-only.');
+          return;
+        }
+        var formulas = Array.isArray(targetRow._formulaColumns) ? targetRow._formulaColumns : [];
+        var headers = (section.headers && section.headers.length)
+          ? section.headers
+          : Object.keys(targetRow).filter(function(k) { return k.charAt(0) !== '_'; });
+        var synthFields = headers.filter(function(h) {
+          return h && h.charAt(0) !== '_' && !/^🔒/.test(h) && formulas.indexOf(h) === -1 && h !== section.primaryHeader;
+        }).map(function(h) {
+          var isDate = /date|due|given|dob|visit/i.test(h);
+          var isNote = /note|comment|remark|detail|description|reason/i.test(h);
+          return {
+            header: h,
+            label: h,
+            type: isDate ? 'date' : (isNote ? 'textarea' : 'text'),
+            required: false,
+            placeholder: isDate ? 'YYYY-MM-DD' : ''
+          };
+        });
+        if (!synthFields.length) { showToast('info', 'Read-only Section', 'No editable columns available.'); return; }
+        updateForm = {
+          formKey: 'AUTO_EDIT_' + section.sourceKey,
+          sourceKey: section.sourceKey,
+          screenKey: section.screenKey || state.activeScreen,
+          title: 'Edit ' + (section.title || section.sheetName || section.sourceKey),
+          description: 'Changes save directly back to the linked Google Sheet row #' + rowIndex + '.',
+          mode: 'UPDATE',
+          fields: synthFields
+        };
+      }
       openDialog('modal-backdrop');
       renderFormFields(updateForm, targetRow);
     }

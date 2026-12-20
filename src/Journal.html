@@ -76,7 +76,7 @@
         skyCanvas.id = 'gt-life-threads-sky';
         skyCanvas.setAttribute('aria-hidden', 'true');
         skyCanvas.style.cssText =
-          'position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none;transition:opacity 420ms ease,filter 420ms ease;opacity:0.42;';
+          'position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none;transition:opacity 420ms ease,filter 420ms ease;opacity:0.78;';
         // Insert cleanly behind the shell without referencing parent-only DOM IDs.
         document.body.prepend(skyCanvas);
         ctx = skyCanvas.getContext('2d');
@@ -172,19 +172,19 @@
           const y1 = yForYear(endYear);
           const hue = p.self ? 40 : p.role === 'Friend' ? 196 : p.role === 'Mentor' ? 265 : 210;
           const isHover = fullscreen && hoverThread && hoverThread.id === p.id;
-          const alphaScale = fullscreen ? 1 : 0.62;
-          const strokeAlpha = Math.min(1, (p.self ? 0.96 : ended ? 0.36 : 0.7) * alphaScale + (isHover ? 0.25 : 0));
+          const alphaScale = fullscreen ? 1 : 0.88;
+          const strokeAlpha = Math.min(1, (p.self ? 0.96 : ended ? 0.36 : 0.72) * alphaScale + (isHover ? 0.25 : 0));
 
           ctx.save();
           ctx.strokeStyle = p.self
             ? 'rgba(244,203,128,' + strokeAlpha + ')'
-            : 'hsla(' + hue + ',72%,84%,' + strokeAlpha + ')';
-          ctx.lineWidth = p.self ? (fullscreen ? 2.4 : 1.7) : (fullscreen ? (isHover ? 2.3 : 1.45) : 1.0);
+            : 'hsla(' + hue + ',76%,86%,' + strokeAlpha + ')';
+          ctx.lineWidth = p.self ? (fullscreen ? 2.6 : 2.15) : (fullscreen ? (isHover ? 2.4 : 1.5) : 1.25);
           if (p.self || isHover) {
             ctx.shadowColor = p.self
-              ? 'rgba(244,203,128,' + (fullscreen ? 0.72 : 0.45) + ')'
+              ? 'rgba(244,203,128,' + (fullscreen ? 0.78 : 0.72) + ')'
               : 'hsla(' + hue + ',80%,76%,.72)';
-            ctx.shadowBlur = fullscreen ? 16 : 9;
+            ctx.shadowBlur = fullscreen ? 18 : 16;
           }
           ctx.beginPath();
           const segs = 32;
@@ -497,7 +497,7 @@
         skyCanvas.style.zIndex = fullscreen ? '9998' : '0';
         skyCanvas.style.background = fullscreen ? '#02040a' : 'transparent';
         skyCanvas.style.pointerEvents = fullscreen ? 'auto' : 'none';
-        skyCanvas.style.opacity = fullscreen ? '1' : '0.42';
+        skyCanvas.style.opacity = fullscreen ? '1' : '0.78';
         if (!fullscreen && ov.shadowRoot) {
           hoverThread = null;
           selectedYear = null;

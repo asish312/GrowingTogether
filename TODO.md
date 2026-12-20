@@ -32,8 +32,15 @@ Inspired by parallel rising light-threads in cosmic time — **rebuilt procedura
   - Hovering any thread displays its tooltip (`Name · Role (startYear – memoryYear/present)`).
   - Clicking a glowing cyan `Shared_Moments` star opens the `Shared moments · YEAR` popover with that year's real entries (live memory array only — never duplicated into storage/URLs).
   - Solid `#02040a` fullscreen backdrop (`z-index: 9998/9999`) verified zero ghost text behind threads.
-- [ ] **Remaining interactive polish for Life Threads:**
-  - Optional sheet-backed persistence for the thread circle once an explicit workbook schema change is approved.
+- [x] **Universal row editing, workbook link, first-run member choice & clearer ambient sky:**
+  - `openInlineEdit()` now synthesizes typed update forms (date/textarea/text) for **every writable sheet tab** — including `IMMUNISATION_SCHEDULE` dates/status/brand/notes — even without a dedicated `APP CONFIG` `UPDATE` form row (formulas and locked `🔒` columns remain protected by `DataService.gs:updateSourceRecord_`).
+  - `Code.gs:getInitialAppData` now returns safe parent-only `spreadsheetUrl` with an **`Open Google Sheet ↗`** button in **Settings → App**.
+  - Added non-blocking first-time *"Who is using this device?"* banner (`gt.memberChosen.v1`) on `Together` — asks once, remembers selection (`Mom`, `Dad`, `Grandparent`, `Child`).
+  - Boosted ambient `Life Threads` background visibility (`opacity: 0.78`, richer golden halo & starlight stroke alpha).
+- [ ] **Scalable Multi-Family Restructure (Next Major Phase):**
+  - Add an optional `FAMILY_MEMBERS` sheet tab (`member_id`, `display_name`, `role`, `start_year`, `memory_year`, `linked_email`, `visibility`, `avatar_url_or_color`, `notes`) so **any** family (single parent, couple, multi-generation household) manages relations, URLs, and thread colors right inside their Sheet instead of browser `localStorage`.
+  - Allow per-family workbook onboarding wizard so anyone can copy the template workbook and connect cleanly with zero manual role toggling.
+  - Link `YUTORI` workbook (`1CnDtv3k9SPImZEUesMNeGWbc4zQUjavx8ytb7XcozT4`) only via optional owner-only `UniverseSky` bridge — keep `GrowingTogether` workbook sovereign and separate.
   - Shared WebGL2 renderer unification once `YUTORI/universe/continuum-core.js` replaces `src/Galaxy.html`.
 
 ## Phase 2 — Ecosystem Connection & Visual Upgrade
