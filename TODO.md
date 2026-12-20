@@ -65,20 +65,21 @@ Inspired by parallel rising light-threads in cosmic time — **rebuilt procedura
 <a id="living-relationships"></a>
 ## Phase 1.6 — Living Relationships
 
-**2026-12-20 · 5 of 6 features implemented** · [Fictional demo](https://asish312.github.io/GrowingTogether/)
+**2026-12-20 · 6 of 6 features implemented** · [Fictional demo](https://asish312.github.io/GrowingTogether/)
 
 - [x] **Thread Perspective** · Tap a head or select a person in Explore. Other threads fade. A dated list leads to the actual entries on the selected thread.
 - [x] **Memory Constellation** · Choose a second person under “With” or tap their head after View sky. Only events linked to both people draw a bridge. Tap the gold midpoint to revisit a year. All threads clears the selection. Only loaded journal pages are included.
 - [x] **Life chapters** · Parents can create, rename or archive shared date ranges. Show in sky opens just those moments. The optional Life_Chapters tab is created on the first explicit save.
 - [x] **A day like today** · Find entries with the same calendar date in earlier years using the workbook time zone. Check earlier moments searches another 250 rows on demand.
 - [x] **Gratitude lights** · Use Thank someone to leave a shared note for one active member. A gold light appears on their thread. No second participant is inferred.
-- [ ] **Living seasons** · Subtle date and time changes in the procedural sky.
+- [x] **Living seasons** · Explore → Sky follows the local clock and date. Switch hemispheres or return to Classic. This device preference needs no location access.
 
 ### Verification
 
 - [x] [Perspective and pair checks](https://github.com/asish312/GrowingTogether/actions/runs/50644173463) passed in Chrome and the demo deployed from [484241c](https://github.com/asish312/GrowingTogether/commit/484241cee4ceafbd137376b3ed9d35fbea361e36). Covered both demo roles, empty pairs, year filtering and return to the full sky.
 - [x] [Chapter and anniversary checks](https://github.com/asish312/GrowingTogether/actions/runs/50644505693) passed and [7857261](https://github.com/asish312/GrowingTogether/commit/78572610805da02371f649176c44d3087b61df6b) deployed. Includes both date boundaries, earlier pages, shared ranges and child-safe history.
-- [ ] Check gratitude saves and recipient filtering in Chrome.
+- [x] [Gratitude and recipient checks](https://github.com/asish312/GrowingTogether/actions/runs/50644863675) passed after the isolated Chrome fixture was served as UTF-8. [f63e8f8](https://github.com/asish312/GrowingTogether/commit/f63e8f88a336e2a6fbc02aa4c8c54079aef35186) and [7985f0e](https://github.com/asish312/GrowingTogether/commit/7985f0e6ffbbf6cb758d5dde2b25e8e93d7693ec) deployed together.
+- [ ] Verify seasonal colors, both hemispheres and Classic mode in Chrome.
 - [ ] Check private staging and physical phones before production rollout.
 
 ---

@@ -34,6 +34,10 @@ Parents can create, edit or archive a named range. Titles and dates are shared w
 
 Choose a person under **Explore** or tap a head. Use **With** to look at the entries linked to two people. Select a year to read it or **View sky** to see the filtered lights. **All threads** restores the ordinary timeline. Closing the sky also clears the filter.
 
+### Living seasons
+
+Open **Full screen → Explore → Sky**. The default Northern Hemisphere palette follows the device calendar. Select Southern Hemisphere to reverse the seasonal cycle, or Classic sky for the original colors. Daylight, dawn and dusk are stylized clock effects. No location is requested. The preference stays on this browser and resets on demo reload. Reduced motion allows a static sky to refresh its colors once per minute.
+
 ### Workbook compatibility
 
 Install the frontend and backend together. Existing five-column **Shared_Moments** and nine-column **FAMILY_MEMBERS** tabs still work. A read never migrates them. The first linked or marked save appends headers F–I (`thread_a`, `thread_b`, `chapter`, `parent_takeaway`). The first custom motion adds J (`temperament`) to the registry. Keep the existing order and reserve those columns. Other layouts are rejected. Older deployments that demand exact legacy headers must be retired before using these options. No identifiers, chapters or takeaways go to the world bridge or AI.

@@ -76,7 +76,8 @@ try{
  const journal = (await read('Journal.html')).replace(/\bwindow\.localStorage\b/g, 'window.GT_DEMO_STORAGE');
  assert.doesNotMatch(journal, /app-frame|living-universe|getInitialAppData|askCompanionAdvisor/);
  const adapter = await readFile(new URL('../scripts/demo-adapter.js', import.meta.url), 'utf8');
- const page = await browser.newPage({ viewport: { width: 320, height: 680 }, reducedMotion: 'reduce' });
+ const page = await browser.newPage({ viewport: { width: 320, height: 680 }, reducedMotion: 'reduce', timezoneId: 'UTC' });
+ await page.clock.setFixedTime(new Date('2026-01-15T12:00:00Z'));
  const errors = [];
  page.on('pageerror', error => errors.push(error.message));
  await page.route('https://threads.test/**', route => route.fulfill({
@@ -123,6 +124,23 @@ try{
  assert.ok(title.x >= 12 && title.y >= 12);
  assert.equal(await overlay.locator('#play').isVisible(), false);
  assert.ok(await overlay.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+ await overlay.locator('#explore').selectOption('sky');
+ const skyStatus = overlay.locator('#sky-status');
+ assert.equal(await skyStatus.innerText(), 'Winter · day');
+ const sampleSky = () => page.evaluate(async () => {
+   await new Promise(resolve => requestAnimationFrame(resolve));
+   const canvas = document.getElementById('gt-life-threads-sky');
+   return [...canvas.getContext('2d').getImageData(160, 217, 1, 1).data];
+ });
+ const north = await sampleSky();
+ await overlay.locator('#season-mode').selectOption('south');
+ assert.equal(await skyStatus.innerText(), 'Summer · day');
+ assert.notDeepEqual(await sampleSky(), north);
+ await overlay.locator('#season-mode').selectOption('classic');
+ assert.equal(await skyStatus.innerText(), 'Classic');
+ assert.equal(await page.evaluate(() => window.GT_DEMO_STORAGE.getItem('gt.threadSky.v1')), 'classic');
+ await overlay.locator('#season-mode').selectOption('north');
+ await overlay.getByRole('button', {name:'Done', exact:true}).click();
  await overlay.locator('#toggle-cfg').click();
  await overlay.locator('#in-label').fill('Test friend');
  await overlay.locator('#in-role').selectOption({label:'Friend'});
