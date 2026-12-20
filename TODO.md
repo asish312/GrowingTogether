@@ -1,5 +1,11 @@
 # GrowingTogether — Living TODO & Ecosystem Roadmap
 
+> **START HERE (Fresh Session Handoff — no chat history needed)**
+> - **Branch & sync:** `main` synced with `origin/main` (last code commit `81eb4af`, ideas queued in `b1db0d9`).
+> - **Next code task:** Build **Phase 1.5 — "Living Human Threads"** (below): (1) fix top-left title clipping in fullscreen `Life Threads`, (2) add role/configurable `temperament` motion + distinct glowing thread heads + interactive pluck spring physics in `src/Journal.html`, (3) add real `Shared_Moments` light bridges & comeback ripples, (4) optional chapter marks (`Joy` / `Setback-Lesson` / `Comeback` kintsugi knots).
+> - **Verify locally (no `node_modules` needed):** `node scripts/build-demo.mjs && node scripts/validate.mjs && node tests/journal.test.cjs && node tests/companion.test.js && node tests/public-demo.test.mjs`
+> - **Do NOT:** touch `FINORA-Living-World` (frozen `v1.0.0` behind Gate 0), add cartoons/scores/rankings/death dates, break `child` isolation (`Journal.html` must never reference `app-frame`, `living-universe`, `getInitialAppData`, or `askCompanionAdvisor`), or hardcode URLs/workbook IDs.
+
 **Product:** Growing Together — A Journey of Care, Discovery & Possibilities  
 **Role in YUTORI Ecosystem:** **WHY** — how well we should live, care for family, preserve shared moments, and remember how precious limited time is.  
 **Last updated:** 2026-12-20
