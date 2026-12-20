@@ -9,6 +9,417 @@
           [name](...args, window.__GT_SESSION_TICKET__);
       });
 
+    // Shared single-loop Life Threads full-screen ambient engine + Zen fullscreen overlay.
+    // Zero predicted death dates, zero guilt-trips, strict child-safe role gating.
+    const lifeThreadsEngine = (() => {
+      const nowYear = new Date().getUTCFullYear();
+      const storeKey = 'gt.lifeThreads.v1';
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+      const samplePeople = () => [
+        { id: 'grandma', label: 'Grandmother', role: 'Family', startYear: nowYear - 34, memoryYear: nowYear - 6, self: false },
+        { id: 'mom', label: 'Mom', role: 'Family', startYear: nowYear - 34, memoryYear: null, self: false },
+        { id: 'self', label: 'You', role: 'Self', startYear: nowYear - 34, memoryYear: null, self: true },
+        { id: 'dad', label: 'Dad', role: 'Family', startYear: nowYear - 34, memoryYear: null, self: false },
+        { id: 'friend', label: 'Childhood friend', role: 'Friend', startYear: nowYear - 28, memoryYear: null, self: false },
+        { id: 'partner', label: 'Partner', role: 'Family', startYear: nowYear - 7, memoryYear: null, self: false },
+        { id: 'kid', label: 'Child', role: 'Family', startYear: nowYear - 3, memoryYear: null, self: false }
+      ];
+      const safeLoad = () => {
+        try {
+          const raw = JSON.parse(window.localStorage.getItem(storeKey) || 'null');
+          if (Array.isArray(raw) && raw.length) {
+            return raw.filter((p) => p && typeof p.label === 'string' && Number.isFinite(p.startYear)).slice(0, 18);
+          }
+        } catch (_) {}
+        return samplePeople();
+      };
+      const safeSave = (list) => {
+        try { window.localStorage.setItem(storeKey, JSON.stringify(list)); } catch (_) {}
+      };
+
+      const stars = Array.from({ length: 160 }, (_, i) => ({
+        x: ((i * 73.13) % 100) / 100,
+        y: ((i * 41.77) % 100) / 100,
+        z: 0.25 + ((i * 19.31) % 75) / 100,
+        p: i * 1.17
+      }));
+
+      let people = safeLoad();
+      let role = 'parent';
+      let moments = [];
+      let cursorYear = nowYear;
+      let playing = false;
+      let playStart = 0;
+      let fullscreen = false;
+      let raf = 0;
+      let elapsed = 0;
+      let lastMs = 0;
+      let mounted = false;
+      let skyCanvas = null;
+      let ctx = null;
+      let overlay = null;
+      let onChange = [];
+
+      const minYear = () => {
+        const years = people.map((p) => p.startYear).filter(Number.isFinite);
+        return Math.min(nowYear - 10, years.length ? Math.min(...years) : nowYear - 30);
+      };
+
+      function ensureCanvas() {
+        if (mounted) return;
+        mounted = true;
+        skyCanvas = document.createElement('canvas');
+        skyCanvas.id = 'gt-life-threads-sky';
+        skyCanvas.setAttribute('aria-hidden', 'true');
+        skyCanvas.style.cssText =
+          'position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none;transition:opacity 420ms ease,filter 420ms ease;opacity:0.42;';
+        // Insert cleanly behind the shell without referencing parent-only DOM IDs.
+        document.body.prepend(skyCanvas);
+        ctx = skyCanvas.getContext('2d');
+        window.addEventListener('resize', () => { resize(); wake(); });
+        document.addEventListener('visibilitychange', () => { lastMs = 0; wake(); });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && fullscreen) setFullscreen(false);
+        });
+        resize();
+        wake();
+      }
+
+      function resize() {
+        if (!skyCanvas || !ctx) return;
+        const w = Math.max(1, window.innerWidth);
+        const h = Math.max(1, window.innerHeight);
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+        skyCanvas.width = Math.ceil(w * dpr);
+        skyCanvas.height = Math.ceil(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function draw(ms) {
+        raf = 0;
+        if (!ctx || document.hidden) return;
+        const dt = Math.min(0.05, lastMs ? (ms - lastMs) / 1000 : 0.016);
+        lastMs = ms;
+        const still = reduce.matches;
+        if (!still) elapsed += dt;
+
+        const lo = minYear();
+        if (playing) {
+          const f = Math.min(1, (ms - playStart) / 9000);
+          cursorYear = Math.round(lo + (nowYear - lo) * f);
+          if (f >= 1) playing = false;
+          onChange.forEach((fn) => fn());
+        }
+
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        ctx.clearRect(0, 0, w, h);
+
+        if (fullscreen) {
+          const bg = ctx.createRadialGradient(w * 0.5, h * 0.22, 0, w * 0.5, h * 0.5, Math.max(w, h) * 0.85);
+          bg.addColorStop(0, '#0d1a3a');
+          bg.addColorStop(0.55, '#050b1d');
+          bg.addColorStop(1, '#02040a');
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, w, h);
+
+          for (const s of stars) {
+            const sx = s.x * w;
+            const sy = ((s.y + elapsed * 0.008 * s.z) % 1) * h;
+            const alpha = (0.2 + 0.56 * s.z) * (0.7 + 0.3 * Math.sin(elapsed * 1.4 + s.p));
+            ctx.fillStyle = s.p % 3 < 1 ? 'rgba(255,232,190,' + alpha + ')' : 'rgba(186,216,255,' + alpha + ')';
+            ctx.fillRect(sx, sy, 0.8 + s.z * 1.25, 0.8 + s.z * 1.25);
+          }
+        }
+
+        const topY = fullscreen ? Math.max(96, h * 0.14) : 28;
+        const botY = fullscreen ? h - Math.max(122, h * 0.18) : h - 18;
+        const span = Math.max(1, nowYear - lo);
+        const yForYear = (y) => botY - ((y - lo) / span) * (botY - topY);
+
+        if (fullscreen) {
+          ctx.font = '11px ui-monospace, SFMono-Regular, monospace';
+          ctx.fillStyle = 'rgba(184,206,236,.48)';
+          const step = span > 28 ? 10 : 5;
+          for (let y = Math.ceil(lo / step) * step; y <= nowYear; y += step) {
+            const py = yForYear(y);
+            ctx.fillRect(Math.max(14, w * 0.03), py, 7, 1);
+            ctx.fillText(String(y), Math.max(26, w * 0.03 + 12), py + 4);
+          }
+        }
+
+        const padX = fullscreen ? Math.max(54, w * 0.12) : Math.max(36, w * 0.08);
+        const usableW = Math.max(80, w - padX * 2);
+        const selfIdx = Math.max(0, people.findIndex((p) => p.self));
+        const isChild = role === 'child';
+        const memYears = new Set(
+          moments.map((e) => Number(String(e.date || '').slice(0, 4))).filter((n) => n >= lo && n <= cursorYear)
+        );
+        const compact = w < 640;
+
+        people.forEach((p, i) => {
+          if (cursorYear < p.startYear) return;
+          const frac = people.length === 1 ? 0.5 : i / (people.length - 1);
+          const baseX = padX + frac * usableW;
+          const endYear = !isChild && p.memoryYear && p.memoryYear < cursorYear ? p.memoryYear : cursorYear;
+          const ended = !isChild && p.memoryYear && p.memoryYear < cursorYear;
+          const y0 = yForYear(p.startYear);
+          const y1 = yForYear(endYear);
+          const hue = p.self ? 40 : p.role === 'Friend' ? 196 : p.role === 'Mentor' ? 265 : 210;
+          const alphaScale = fullscreen ? 1 : 0.62;
+          const strokeAlpha = (p.self ? 0.96 : ended ? 0.36 : 0.7) * alphaScale;
+
+          ctx.save();
+          ctx.strokeStyle = p.self
+            ? 'rgba(244,203,128,' + strokeAlpha + ')'
+            : 'hsla(' + hue + ',72%,84%,' + strokeAlpha + ')';
+          ctx.lineWidth = p.self ? (fullscreen ? 2.4 : 1.7) : (fullscreen ? 1.45 : 1.0);
+          if (p.self) {
+            ctx.shadowColor = 'rgba(244,203,128,' + (fullscreen ? 0.72 : 0.45) + ')';
+            ctx.shadowBlur = fullscreen ? 16 : 9;
+          }
+          ctx.beginPath();
+          const segs = 32;
+          let headX = baseX;
+          for (let k = 0; k <= segs; k++) {
+            const f = k / segs;
+            const py = y0 + (y1 - y0) * f;
+            const joinPull = p.startYear > lo ? Math.exp(-f * 4.2) * (i < selfIdx ? -36 : 36) : 0;
+            const weave = Math.sin(f * 5.2 + i * 1.9 + elapsed * 0.42) * (fullscreen ? 6 : 4);
+            const px = baseX + joinPull + weave;
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+            if (k === segs) headX = px;
+          }
+          ctx.stroke();
+
+          // Thread head star
+          ctx.beginPath();
+          ctx.arc(headX, y1, p.self ? (fullscreen ? 5 : 3.2) : ended ? 2.6 : (fullscreen ? 3.5 : 2.1), 0, Math.PI * 2);
+          ctx.fillStyle = p.self ? '#ffebb8' : ended ? 'rgba(190,214,244,.52)' : '#eef5ff';
+          ctx.fill();
+
+          // Shared_Moments glowing memory stars along Self thread
+          if (p.self) {
+            for (const my of memYears) {
+              const py = yForYear(my);
+              ctx.beginPath();
+              ctx.arc(headX, py, fullscreen ? 5.6 : 3.4, 0, Math.PI * 2);
+              ctx.fillStyle = 'rgba(122,232,255,' + (fullscreen ? 0.9 : 0.55) + ')';
+              ctx.shadowColor = '#7ae8ff';
+              ctx.shadowBlur = fullscreen ? 16 : 8;
+              ctx.fill();
+            }
+          }
+
+          // Labels appear cleanly ONLY in full-screen Zen view (zero clutter behind UI cards).
+          if (fullscreen) {
+            ctx.shadowBlur = 0;
+            ctx.font = (p.self ? '600 ' : '500 ') + (compact ? '10px' : '12px') + ' system-ui,sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = p.self ? '#ffe5aa' : ended ? 'rgba(182,202,230,.58)' : 'rgba(234,243,255,.9)';
+            // Stagger slightly on narrow phone screens to prevent label collisions.
+            const yOffset = compact && i % 2 === 1 ? -24 : -11;
+            ctx.fillText(p.label, headX, Math.max(58, y1 + yOffset));
+          }
+          ctx.restore();
+        });
+
+        if (!document.hidden && (!still || playing)) raf = requestAnimationFrame(draw);
+      }
+
+      function wake() {
+        if (!raf && !document.hidden) raf = requestAnimationFrame(draw);
+      }
+
+      function buildOverlay() {
+        if (overlay) return overlay;
+        overlay = document.createElement('div');
+        overlay.id = 'gt-life-threads-overlay';
+        overlay.hidden = true;
+        overlay.style.cssText =
+          'position:fixed;inset:0;z-index:9999;display:none;flex-direction:column;justify-content:space-between;padding:max(20px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left));pointer-events:none;color:#eef4ff;font:14px/1.45 system-ui,-apple-system,sans-serif;';
+        const sr = overlay.attachShadow({ mode: 'open' });
+        sr.innerHTML = `
+          <style>
+            *{box-sizing:border-box}
+            .top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;pointer-events:auto}
+            h2{margin:0;font:normal clamp(22px,3vw,30px) Georgia,serif;color:#fff8ea;letter-spacing:.01em;text-shadow:0 4px 20px rgba(0,0,0,.6)}
+            .sub{margin:4px 0 0;font-size:12px;color:#b2c8e2}
+            button{font:inherit;font-size:12.5px;min-height:38px;padding:7px 15px;border-radius:999px;border:1px solid rgba(232,240,255,.22);background:rgba(8,14,30,.72);color:#eef4ff;cursor:pointer;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+            button:hover{border-color:rgba(242,203,130,.65)}
+            button.primary{border-color:rgba(242,203,130,.55);background:rgba(242,203,130,.18);color:#fff8ea}
+            .bottom{display:grid;gap:10px;pointer-events:auto;max-width:860px;width:100%;margin:0 auto}
+            .bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;border-radius:18px;border:1px solid rgba(232,240,255,.14);background:rgba(6,11,24,.72);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+            .bar input[type=range]{flex:1;min-width:140px;accent-color:#f2cb82}
+            .yr{font:600 12.5px/1 ui-monospace,SFMono-Regular,monospace;color:#f2cb82;min-width:44px;text-align:right}
+            .note{margin:0;text-align:center;font-size:12px;color:rgba(214,226,248,.78);text-shadow:0 2px 10px rgba(0,0,0,.7)}
+            details{border-radius:16px;border:1px solid rgba(232,240,255,.14);background:rgba(6,11,24,.84);backdrop-filter:blur(18px);padding:8px 14px;max-height:42vh;overflow:auto}
+            summary{cursor:pointer;font-size:12.5px;color:#c2daf2;padding:4px 0}
+            .rows{display:grid;gap:6px;margin:8px 0}
+            .row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.04);font-size:12.5px}
+            .row small{color:#9eb6d4}
+            .add{display:grid;grid-template-columns:1.4fr .8fr .7fr .7fr auto;gap:8px;margin-top:8px}
+            .add input,.add select{font:inherit;font-size:12.5px;padding:7px 9px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:#0c1529;color:#eef4ff;min-width:0}
+            @media(max-width:640px){.add{grid-template-columns:1fr 1fr}.add button{grid-column:1/-1}}
+          </style>
+          <div class="top">
+            <div>
+              <h2>Life Threads</h2>
+              <p class="sub" id="sub"></p>
+            </div>
+            <button id="close" aria-label="Close full-screen Life Threads">Close · Esc</button>
+          </div>
+          <div class="bottom">
+            <p class="note" id="note"></p>
+            <div class="bar">
+              <button id="play" class="primary">Replay</button>
+              <input id="scrub" type="range" step="1" aria-label="Timeline year" />
+              <span class="yr" id="yr"></span>
+              <button id="toggle-cfg">Configure</button>
+            </div>
+            <details id="cfg" hidden>
+              <summary>Your circle</summary>
+              <div class="rows" id="rows"></div>
+              <form class="add" id="add">
+                <input id="in-label" placeholder="Name or role" maxlength="28" required />
+                <select id="in-role" aria-label="Relationship">
+                  <option>Family</option><option>Friend</option><option>Mentor</option><option>Colleague</option>
+                </select>
+                <input id="in-start" type="number" placeholder="Joined yr" aria-label="Start year" required />
+                <input id="in-mem" type="number" placeholder="Memory yr" aria-label="Optional memory year" />
+                <button type="submit">Add</button>
+              </form>
+              <div style="margin-top:10px"><button id="reset" type="button">Restore sample circle</button></div>
+            </details>
+          </div>`;
+        const $ = (s) => sr.querySelector(s);
+        const sync = () => {
+          const lo = minYear();
+          const scrub = $('#scrub');
+          scrub.min = String(lo);
+          scrub.max = String(nowYear);
+          cursorYear = Math.max(lo, Math.min(nowYear, cursorYear));
+          scrub.value = String(cursorYear);
+          $('#yr').textContent = String(cursorYear);
+          const isChild = role === 'child';
+          $('#toggle-cfg').hidden = isChild;
+          if (isChild) $('#cfg').hidden = true;
+          $('#in-mem').hidden = isChild;
+          $('#sub').textContent = isChild
+            ? 'Our family sky · shared moments'
+            : demo
+              ? 'Fictional sample · press Configure to edit your circle'
+              : 'Stored on this device only · no predicted end dates';
+          $('#note').textContent = isChild
+            ? 'Growing side by side — every shared moment shines along our threads.'
+            : 'Time together is finite. Be grateful, stay curious, and keep learning with intention.';
+          const rows = $('#rows');
+          rows.replaceChildren();
+          people.forEach((p, idx) => {
+            const r = document.createElement('div');
+            r.className = 'row';
+            const left = document.createElement('span');
+            const st = document.createElement('strong');
+            st.textContent = p.label;
+            if (p.self) st.style.color = '#f2cb82';
+            const sm = document.createElement('small');
+            const memTxt = !isChild && p.memoryYear ? ' – ' + p.memoryYear + ' (remembered)' : ' – present';
+            sm.textContent = '  ' + p.role + ' · ' + p.startYear + memTxt;
+            left.append(st, sm);
+            r.append(left);
+            if (!p.self) {
+              const del = document.createElement('button');
+              del.type = 'button';
+              del.textContent = 'Remove';
+              del.onclick = () => {
+                people.splice(idx, 1);
+                safeSave(people);
+                sync();
+                wake();
+              };
+              r.append(del);
+            }
+            rows.append(r);
+          });
+        };
+        onChange.push(sync);
+        $('#close').onclick = () => setFullscreen(false);
+        $('#play').onclick = () => {
+          playing = true;
+          playStart = performance.now();
+          cursorYear = minYear();
+          sync();
+          wake();
+        };
+        $('#scrub').oninput = (e) => {
+          playing = false;
+          cursorYear = Number(e.target.value);
+          $('#yr').textContent = String(cursorYear);
+          wake();
+        };
+        $('#toggle-cfg').onclick = () => {
+          const cfg = $('#cfg');
+          cfg.hidden = !cfg.hidden;
+          cfg.open = !cfg.hidden;
+        };
+        $('#add').onsubmit = (e) => {
+          e.preventDefault();
+          const label = $('#in-label').value.trim();
+          const startYear = Number($('#in-start').value);
+          const memRaw = $('#in-mem').value.trim();
+          const memoryYear = memRaw && role !== 'child' ? Number(memRaw) : null;
+          if (!label || !Number.isInteger(startYear) || startYear < 1900 || startYear > nowYear) return;
+          if (memoryYear !== null && (!Number.isInteger(memoryYear) || memoryYear < startYear || memoryYear > nowYear)) return;
+          people.push({ id: 'p_' + Date.now(), label, role: $('#in-role').value, startYear, memoryYear, self: false });
+          safeSave(people);
+          e.target.reset();
+          sync();
+          wake();
+        };
+        $('#reset').onclick = () => {
+          people = samplePeople();
+          safeSave(people);
+          sync();
+          wake();
+        };
+        document.body.append(overlay);
+        sync();
+        return overlay;
+      }
+
+      function setFullscreen(open) {
+        ensureCanvas();
+        const ov = buildOverlay();
+        fullscreen = Boolean(open);
+        ov.hidden = !fullscreen;
+        ov.style.display = fullscreen ? 'flex' : 'none';
+        skyCanvas.style.zIndex = fullscreen ? '9998' : '0';
+        skyCanvas.style.background = fullscreen ? '#02040a' : 'transparent';
+        skyCanvas.style.opacity = fullscreen ? '1' : '0.42';
+        document.documentElement.style.overflow = fullscreen ? 'hidden' : '';
+        if (fullscreen) {
+          onChange.forEach((fn) => fn());
+          ov.shadowRoot.querySelector('#close')?.focus();
+        }
+        wake();
+      }
+
+      function update(nextRole, entries) {
+        ensureCanvas();
+        role = nextRole === 'child' ? 'child' : 'parent';
+        moments = Array.isArray(entries) ? entries : [];
+        onChange.forEach((fn) => fn());
+        wake();
+      }
+
+      return { ensureCanvas, update, setFullscreen, count: () => people.length };
+    })();
+
+    // Mount ambient Life Threads sky immediately so it lives gently behind the whole app.
+    if (document.body) lifeThreadsEngine.ensureCanvas();
+    else document.addEventListener('DOMContentLoaded', () => lifeThreadsEngine.ensureCanvas(), { once: true });
+
     class FamilyJournal extends HTMLElement {
       connectedCallback() {
         if (this.shadowRoot) return;
@@ -26,6 +437,10 @@
         #sky{display:flex;gap:8px;align-items:center;height:23px}
         i{display:block;background:#a6e6eb;width:6px;height:6px;border-radius:50%;box-shadow:0 0 10px #77dae8}
         i.child{background:#ffdc96;box-shadow:0 0 10px #ffba5a}
+        .threads-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:12px 16px;border-radius:16px;border:1px solid rgba(242,203,130,.28);background:rgba(5,10,24,.56)}
+        .threads-strip small{color:#b6cce6;display:block;font-size:12px}
+        .threads-strip strong{color:#ffe6b0;font:normal 15px Georgia,serif}
+        .threads-strip button{background:rgba(242,203,130,.18);color:#fff8ea;border:1px solid rgba(242,203,130,.52);min-height:38px;padding:7px 14px;border-radius:999px;font-size:12.5px}
         @media(prefers-reduced-motion:no-preference){i:first-child{animation:rise .8s ease-out}@keyframes rise{from{opacity:.25;transform:translateY(5px) scale(.4)}}}
       </style>
       <section>
@@ -33,6 +448,13 @@
         <div id="sky" aria-hidden="true"></div>
         <div id="guide"></div>
         <nav><button id="add" hidden>Add a moment</button><button id="refresh">Refresh</button></nav>
+        <div class="threads-strip">
+          <div>
+            <strong>Life Threads sky</strong>
+            <small>Living softly behind this universe · expand for full view</small>
+          </div>
+          <button id="open-threads" type="button">Full screen</button>
+        </div>
         <form hidden style="display:none">
           <label>What happened?<select required></select></label>
           <label>In your words · optional<input maxlength="240" autocomplete="off"></label>
@@ -42,10 +464,9 @@
         <p role="status"></p>
         <details id="history"><summary>Our story</summary><div id="list"></div><button id="more">Earlier moments</button></details>
         <details id="rules" hidden><summary>How we help</summary></details>
-      </section>
-      <life-threads></life-threads>`;
-        root.lifeThreads = root.querySelector('life-threads');
+      </section>`;
         const el = (q) => root.querySelector(q);
+        el('#open-threads').onclick = () => lifeThreadsEngine.setFullscreen(true);
         const put = (parent, tag, text, cls = '') => {
           const item = document.createElement(tag);
           item.textContent = text;
@@ -117,8 +538,7 @@
               ? 'Our story · ' + data.entries[0].date
               : 'Our story';
             if (!data.entries.length) put(list, 'p', 'Your first moment will appear here.');
-            const lt = root.lifeThreads || root.querySelector('life-threads');
-            if (lt && typeof lt.update === 'function') lt.update(data.role, data.entries);
+            lifeThreadsEngine.update(data.role, data.entries);
           }
           data.entries.forEach((e) => {
             const row = put(list, 'article', '');
@@ -166,362 +586,5 @@
       }
     }
     customElements.define('family-journal', FamilyJournal);
-
-    // Pure-procedural "Life Threads" constellation (configurable, zero predicted death dates, child-safe).
-    class LifeThreads extends HTMLElement {
-      connectedCallback() {
-        if (this.shadowRoot) return;
-        const root = this.attachShadow({ mode: 'open' });
-        const nowYear = new Date().getUTCFullYear();
-        const storeKey = 'gt.lifeThreads.v1';
-        const samplePeople = () => [
-          { id: 'grandma', label: 'Grandmother', role: 'Family', startYear: nowYear - 34, memoryYear: nowYear - 6, self: false },
-          { id: 'mom', label: 'Mom', role: 'Family', startYear: nowYear - 34, memoryYear: null, self: false },
-          { id: 'self', label: 'You', role: 'Self', startYear: nowYear - 34, memoryYear: null, self: true },
-          { id: 'dad', label: 'Dad', role: 'Family', startYear: nowYear - 34, memoryYear: null, self: false },
-          { id: 'friend', label: 'Childhood friend', role: 'Friend', startYear: nowYear - 28, memoryYear: null, self: false },
-          { id: 'partner', label: 'Partner', role: 'Family', startYear: nowYear - 7, memoryYear: null, self: false },
-          { id: 'kid', label: 'Child', role: 'Family', startYear: nowYear - 3, memoryYear: null, self: false }
-        ];
-        const safeLoad = () => {
-          try {
-            const raw = JSON.parse(window.localStorage.getItem(storeKey) || 'null');
-            if (Array.isArray(raw) && raw.length) {
-              return raw.filter((p) => p && typeof p.label === 'string' && Number.isFinite(p.startYear)).slice(0, 18);
-            }
-          } catch (_) {}
-          return samplePeople();
-        };
-        const safeSave = (list) => {
-          try { window.localStorage.setItem(storeKey, JSON.stringify(list)); } catch (_) {}
-        };
-
-        let people = safeLoad();
-        let role = 'parent';
-        let moments = [];
-        let cursorYear = nowYear;
-        let playing = false;
-        let playStart = 0;
-        let raf = 0;
-        let elapsed = 0;
-        let lastMs = 0;
-        let hoverId = null;
-        const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-        const stars = Array.from({ length: 130 }, (_, i) => ({
-          x: ((i * 73.13) % 100) / 100,
-          y: ((i * 41.77) % 100) / 100,
-          z: 0.25 + ((i * 19.31) % 75) / 100,
-          p: i * 1.17
-        }));
-
-        root.innerHTML = `
-          <style>
-            :host{display:block;margin:16px 0;color:#eef4ff;font:14px/1.45 system-ui,-apple-system,sans-serif}
-            *{box-sizing:border-box}
-            .wrap{position:relative;border-radius:22px;overflow:hidden;border:1px solid rgba(138,170,224,.22);background:#040814}
-            .head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px;padding:16px 20px 10px}
-            .head h3{margin:0;font:normal 21px Georgia,serif;color:#fff7e8;letter-spacing:.01em}
-            .head small{color:#a8bfd8;font-size:12px}
-            canvas{display:block;width:100%;height:330px;background:#040814}
-            .controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 20px;border-top:1px solid rgba(255,255,255,.08);background:rgba(6,11,24,.72)}
-            .controls input[type=range]{flex:1;min-width:160px;accent-color:#f2cb82}
-            .yr{font:600 12px/1 ui-monospace,SFMono-Regular,monospace;color:#f2cb82;min-width:44px;text-align:right}
-            button{font:inherit;font-size:12.5px;min-height:36px;padding:6px 13px;border-radius:999px;border:1px solid rgba(232,240,255,.18);background:rgba(16,26,48,.75);color:#eef4ff;cursor:pointer}
-            button:hover{border-color:rgba(242,203,130,.55)}
-            button.primary{border-color:rgba(242,203,130,.5);background:rgba(242,203,130,.16);color:#fff8ea}
-            .note{padding:0 20px 14px;font-size:12px;color:rgba(206,220,244,.72);margin:0}
-            details{border-top:1px solid rgba(255,255,255,.08);padding:10px 20px 16px;background:rgba(5,9,20,.65)}
-            summary{cursor:pointer;font-size:12.5px;color:#b8d4ee;padding:4px 0}
-            .rows{display:grid;gap:6px;margin:10px 0}
-            .row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.04);font-size:12.5px}
-            .row small{color:#9eb6d4}
-            .add{display:grid;grid-template-columns:1.4fr .8fr .7fr .7fr auto;gap:8px;margin-top:10px}
-            .add input,.add select{font:inherit;font-size:12.5px;padding:7px 9px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#0c1529;color:#eef4ff;min-width:0}
-            @media(max-width:640px){canvas{height:280px}.add{grid-template-columns:1fr 1fr}.add button{grid-column:1/-1}}
-          </style>
-          <section class="wrap" aria-label="Life Threads constellation">
-            <div class="head">
-              <h3>Life Threads</h3>
-              <small id="sub">Illustrative sample · configure your own circle below</small>
-            </div>
-            <canvas id="c" aria-label="Parallel luminous threads rising through time"></canvas>
-            <div class="controls">
-              <button id="play" class="primary">Replay</button>
-              <input id="scrub" type="range" step="1" aria-label="Timeline year" />
-              <span class="yr" id="yr"></span>
-            </div>
-            <p class="note" id="note"></p>
-            <details id="cfg">
-              <summary>Configure threads</summary>
-              <div class="rows" id="rows"></div>
-              <form class="add" id="add">
-                <input id="in-label" placeholder="Name or role" maxlength="28" required />
-                <select id="in-role" aria-label="Relationship">
-                  <option>Family</option>
-                  <option>Friend</option>
-                  <option>Mentor</option>
-                  <option>Colleague</option>
-                </select>
-                <input id="in-start" type="number" placeholder="Joined yr" aria-label="Start year" required />
-                <input id="in-mem" type="number" placeholder="Memory yr" aria-label="Optional memory year" />
-                <button type="submit">Add</button>
-              </form>
-              <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-                <button id="reset" type="button">Restore sample circle</button>
-              </div>
-            </details>
-          </section>`;
-
-        const $ = (s) => root.querySelector(s);
-        const canvas = $('#c');
-        const ctx = canvas.getContext('2d');
-        const scrub = $('#scrub');
-        const yrLabel = $('#yr');
-        const noteEl = $('#note');
-        const subEl = $('#sub');
-        const cfgEl = $('#cfg');
-        const memInput = $('#in-mem');
-
-        const minYear = () => {
-          const years = people.map((p) => p.startYear).filter(Number.isFinite);
-          return Math.min(nowYear - 10, years.length ? Math.min(...years) : nowYear - 30);
-        };
-        const syncControls = () => {
-          const lo = minYear();
-          scrub.min = String(lo);
-          scrub.max = String(nowYear);
-          cursorYear = Math.max(lo, Math.min(nowYear, cursorYear));
-          scrub.value = String(cursorYear);
-          yrLabel.textContent = String(cursorYear);
-          const isChild = role === 'child';
-          cfgEl.hidden = isChild;
-          memInput.hidden = isChild;
-          subEl.textContent = isChild
-            ? 'Our family sky · shared moments'
-            : demo
-              ? 'Fictional sample · edit or add your own circle'
-              : 'Stored on this device only · no predicted end dates';
-          noteEl.textContent = isChild
-            ? 'Growing side by side — every shared moment shines along our threads.'
-            : 'Time together is finite. Be grateful, stay curious, and keep learning with intention.';
-          const rows = $('#rows');
-          rows.replaceChildren();
-          people.forEach((p, idx) => {
-            const r = document.createElement('div');
-            r.className = 'row';
-            const left = document.createElement('span');
-            const st = document.createElement('strong');
-            st.textContent = p.label;
-            if (p.self) st.style.color = '#f2cb82';
-            const sm = document.createElement('small');
-            const memTxt = !isChild && p.memoryYear ? ' – ' + p.memoryYear + ' (remembered)' : ' – present';
-            sm.textContent = '  ' + p.role + ' · ' + p.startYear + memTxt;
-            left.append(st, sm);
-            r.append(left);
-            if (!p.self) {
-              const del = document.createElement('button');
-              del.type = 'button';
-              del.textContent = 'Remove';
-              del.onclick = () => {
-                people.splice(idx, 1);
-                safeSave(people);
-                syncControls();
-              };
-              r.append(del);
-            }
-            rows.append(r);
-          });
-        };
-
-        const resize = () => {
-          const w = Math.max(1, canvas.clientWidth || 640);
-          const h = Math.max(1, canvas.clientHeight || 320);
-          const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
-          canvas.width = Math.ceil(w * dpr);
-          canvas.height = Math.ceil(h * dpr);
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        };
-
-        const draw = (ms) => {
-          raf = 0;
-          if (!this.isConnected) return;
-          const dt = Math.min(0.05, lastMs ? (ms - lastMs) / 1000 : 0.016);
-          lastMs = ms;
-          const still = reduce.matches;
-          if (!still && !document.hidden) elapsed += dt;
-
-          const lo = minYear();
-          if (playing) {
-            const f = Math.min(1, (ms - playStart) / 8500);
-            cursorYear = Math.round(lo + (nowYear - lo) * f);
-            scrub.value = String(cursorYear);
-            yrLabel.textContent = String(cursorYear);
-            if (f >= 1) playing = false;
-          }
-
-          const w = canvas.clientWidth || 640;
-          const h = canvas.clientHeight || 320;
-          ctx.clearRect(0, 0, w, h);
-
-          // Soft cosmic depth background (pure procedural gradients)
-          const bg = ctx.createRadialGradient(w * 0.5, h * 0.25, 0, w * 0.5, h * 0.5, Math.max(w, h) * 0.85);
-          bg.addColorStop(0, '#0d1936');
-          bg.addColorStop(0.55, '#060c1f');
-          bg.addColorStop(1, '#02040c');
-          ctx.fillStyle = bg;
-          ctx.fillRect(0, 0, w, h);
-
-          // Drifting distant stars (always alive independently of scrubber)
-          for (const s of stars) {
-            const sx = s.x * w;
-            const sy = ((s.y + elapsed * 0.008 * s.z) % 1) * h;
-            const alpha = (0.18 + 0.55 * s.z) * (0.7 + 0.3 * Math.sin(elapsed * 1.4 + s.p));
-            ctx.fillStyle = s.p % 3 < 1 ? 'rgba(255,232,190,' + alpha + ')' : 'rgba(186,216,255,' + alpha + ')';
-            ctx.fillRect(sx, sy, 0.8 + s.z * 1.2, 0.8 + s.z * 1.2);
-          }
-
-          const topY = 46;
-          const botY = h - 22;
-          const span = Math.max(1, nowYear - lo);
-          const yForYear = (y) => botY - ((y - lo) / span) * (botY - topY);
-
-          // Subtle year ruler on left
-          ctx.font = '10px ui-monospace, SFMono-Regular, monospace';
-          ctx.fillStyle = 'rgba(176,198,228,.45)';
-          const step = span > 28 ? 10 : 5;
-          for (let y = Math.ceil(lo / step) * step; y <= nowYear; y += step) {
-            const py = yForYear(y);
-            ctx.fillRect(10, py, 6, 1);
-            ctx.fillText(String(y), 20, py + 3);
-          }
-
-          // Place threads smoothly across horizontal stage
-          const padX = Math.max(64, w * 0.12);
-          const usableW = Math.max(80, w - padX * 2);
-          const selfIdx = Math.max(0, people.findIndex((p) => p.self));
-          const isChild = role === 'child';
-          const memYears = new Set(
-            moments.map((e) => Number(String(e.date || '').slice(0, 4))).filter((n) => n >= lo && n <= cursorYear)
-          );
-
-          people.forEach((p, i) => {
-            if (cursorYear < p.startYear) return;
-            const frac = people.length === 1 ? 0.5 : i / (people.length - 1);
-            const baseX = padX + frac * usableW;
-            const endYear = !isChild && p.memoryYear && p.memoryYear < cursorYear ? p.memoryYear : cursorYear;
-            const ended = !isChild && p.memoryYear && p.memoryYear < cursorYear;
-            const y0 = yForYear(p.startYear);
-            const y1 = yForYear(endYear);
-            const hue = p.self ? 40 : p.role === 'Friend' ? 196 : p.role === 'Mentor' ? 265 : 210;
-            const strokeAlpha = p.self ? 0.95 : ended ? 0.36 : 0.72;
-
-            ctx.save();
-            ctx.strokeStyle = p.self
-              ? 'rgba(244,203,128,' + strokeAlpha + ')'
-              : 'hsla(' + hue + ',70%,84%,' + strokeAlpha + ')';
-            ctx.lineWidth = p.self ? 2.2 : 1.35;
-            if (p.self) {
-              ctx.shadowColor = 'rgba(244,203,128,.65)';
-              ctx.shadowBlur = 12;
-            }
-            ctx.beginPath();
-            const segs = 28;
-            let headX = baseX;
-            for (let k = 0; k <= segs; k++) {
-              const f = k / segs;
-              const py = y0 + (y1 - y0) * f;
-              // Gentle harmonic weave entering from side if joined later
-              const joinPull = p.startYear > lo ? Math.exp(-f * 4.5) * (i < selfIdx ? -32 : 32) : 0;
-              const weave = Math.sin(f * 5.2 + i * 1.9 + elapsed * 0.45) * 4.5;
-              const px = baseX + joinPull + weave;
-              if (k === 0) ctx.moveTo(px, py);
-              else ctx.lineTo(px, py);
-              if (k === segs) headX = px;
-            }
-            ctx.stroke();
-
-            // Beacon node
-            ctx.beginPath();
-            ctx.arc(headX, y1, p.self ? 4.2 : ended ? 2.4 : 3.2, 0, Math.PI * 2);
-            ctx.fillStyle = p.self ? '#ffe8b2' : ended ? 'rgba(190,214,244,.5)' : '#eaf4ff';
-            ctx.fill();
-
-            // Shared_Moments stars glowing along Self thread
-            if (p.self) {
-              for (const my of memYears) {
-                const py = yForYear(my);
-                ctx.beginPath();
-                ctx.arc(baseX, py, 5, 0, Math.PI * 2);
-                ctx.fillStyle = 'rgba(122,232,255,.85)';
-                ctx.shadowColor = '#7ae8ff';
-                ctx.shadowBlur = 14;
-                ctx.fill();
-              }
-            }
-
-            // Crisp non-cluttered label above node
-            ctx.shadowBlur = 0;
-            ctx.font = (p.self ? '600 ' : '500 ') + '11px system-ui,sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillStyle = p.self ? '#ffe5aa' : ended ? 'rgba(182,202,230,.58)' : 'rgba(232,242,255,.86)';
-            ctx.fillText(p.label, headX, Math.max(16, y1 - 10));
-            ctx.restore();
-          });
-
-          if (!document.hidden && (!still || playing)) raf = requestAnimationFrame(draw);
-        };
-
-        const wake = () => {
-          if (!raf && !document.hidden) raf = requestAnimationFrame(draw);
-        };
-
-        scrub.oninput = () => {
-          playing = false;
-          cursorYear = Number(scrub.value);
-          yrLabel.textContent = String(cursorYear);
-          wake();
-        };
-        $('#play').onclick = () => {
-          playing = true;
-          playStart = performance.now();
-          cursorYear = minYear();
-          wake();
-        };
-        $('#add').onsubmit = (e) => {
-          e.preventDefault();
-          const label = $('#in-label').value.trim();
-          const startYear = Number($('#in-start').value);
-          const memRaw = memInput.value.trim();
-          const memoryYear = memRaw && role !== 'child' ? Number(memRaw) : null;
-          if (!label || !Number.isInteger(startYear) || startYear < 1900 || startYear > nowYear) return;
-          if (memoryYear !== null && (!Number.isInteger(memoryYear) || memoryYear < startYear || memoryYear > nowYear)) return;
-          people.push({ id: 'p_' + Date.now(), label, role: $('#in-role').value, startYear, memoryYear, self: false });
-          safeSave(people);
-          e.target.reset();
-          syncControls();
-          wake();
-        };
-        $('#reset').onclick = () => {
-          people = samplePeople();
-          safeSave(people);
-          syncControls();
-          wake();
-        };
-
-        this.update = (nextRole, entries) => {
-          role = nextRole === 'child' ? 'child' : 'parent';
-          moments = Array.isArray(entries) ? entries : [];
-          syncControls();
-          wake();
-        };
-
-        window.addEventListener('resize', () => { resize(); wake(); });
-        document.addEventListener('visibilitychange', () => { lastMs = 0; wake(); });
-        resize();
-        syncControls();
-        wake();
-      }
-    }
-    customElements.define('life-threads', LifeThreads);
   })();
 </script>

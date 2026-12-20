@@ -21,11 +21,10 @@ Inspired by parallel rising light-threads in cosmic time — **rebuilt procedura
 - [x] **Configuration-driven relationship registry** (no hardcoded family tree or gender/structure assumptions):
   - Implemented inside `<life-threads>` (`src/Journal.html`): add/remove/restore any circle member (`label`, `role`, `startYear`, optional `memoryYear` adult-only, protected `You` thread). Stored in `localStorage` (`GT_DEMO_STORAGE` in public demo; no unrequested Sheet writes).
   - Works equally well for a single person, a couple, or a multi-generation family.
-- [x] **Procedural Canvas "Life Threads" renderer** (implemented inside `src/Journal.html`, verified live `0` console errors at `1280×800`):
-  - Vertical upward flow of cosmic time; signed-in person (`You`) travels as a warm-gold thread.
-  - Each configured relationship enters at its real `startYear`, gently weaves alongside with harmonic arcs, and continues upward through the present year.
-  - Past/concluded relationships (explicitly entered `memoryYear`, adult view only) remain softly preserved below as quiet starlight traces.
-  - Distant background stars drift slowly with living time regardless of scrubber/pause; `Replay` button + year scrubber verified live.
+- [x] **Full-screen ambient `Life Threads` sky + 1-click Zen overlay** (upgraded inside `src/Journal.html`):
+  - Single-loop fixed ambient `<canvas id="gt-life-threads-sky">` glows softly behind the whole app (`opacity: 0.42`, no competing labels).
+  - Compact `Life Threads sky → Full screen` strip inside `Our moments` opens a `100vw × 100vh` Zen overlay (`z-index: 9998/9999`, solid cosmic backdrop, `Close · Esc`, `Replay`, scrubber, adult-only `Configure`, zero ghosting).
+  - Verified live `0` console errors across ambient strip, parent/child toggle, and fullscreen mode (`companion`, `journal`, `public-demo`, `validate`, `build-demo` all passing).
 - [x] **Ethical & child-safety guardrails (verified live):**
   - **Zero** predicted/estimated death dates or fake remaining lifespans.
   - `Try child view` hides `Configure threads`, hides `memoryYear` input, suppresses concluded/mortality framing, and switches to warm child-safe caption (`"Growing side by side — every shared moment shines along our threads."`).
