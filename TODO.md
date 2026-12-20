@@ -37,10 +37,15 @@ Inspired by parallel rising light-threads in cosmic time — **rebuilt procedura
   - `Code.gs:getInitialAppData` now returns safe parent-only `spreadsheetUrl` with an **`Open Google Sheet ↗`** button in **Settings → App**.
   - Added non-blocking first-time *"Who is using this device?"* banner (`gt.memberChosen.v1`) on `Together` — asks once, remembers selection (`Mom`, `Dad`, `Grandparent`, `Child`).
   - Boosted ambient `Life Threads` background visibility (`opacity: 0.78`, richer golden halo & starlight stroke alpha).
-- [ ] **Scalable Multi-Family Restructure (Next Major Phase):**
-  - Add an optional `FAMILY_MEMBERS` sheet tab (`member_id`, `display_name`, `role`, `start_year`, `memory_year`, `linked_email`, `visibility`, `avatar_url_or_color`, `notes`) so **any** family (single parent, couple, multi-generation household) manages relations, URLs, and thread colors right inside their Sheet instead of browser `localStorage`.
-  - Allow per-family workbook onboarding wizard so anyone can copy the template workbook and connect cleanly with zero manual role toggling.
-  - Link `YUTORI` workbook (`1CnDtv3k9SPImZEUesMNeGWbc4zQUjavx8ytb7XcozT4`) only via optional owner-only `UniverseSky` bridge — keep `GrowingTogether` workbook sovereign and separate.
+- [x] **Scalable Multi-Family `FAMILY_MEMBERS` Sheet Registry (Step A — backend + UI + privacy tests):**
+  - Added backward-compatible `FAMILY_MEMBERS` reader/writer/soft-archive inside `src/FamilyJournal.gs` (`member_id`, `display_name`, `role`, `joined_year`, `memory_year`, `thread_color`, `can_see_yutori`, `can_see_finora`, `active`). Authorization stays strictly in Script Properties (`ALLOWED_USERS` / `FAMILY_*_USERS`).
+  - Auto-creates tab cleanly on first explicit parent write; returns `{ configured: false, members: [] }` when absent (zero breakage on existing workbooks).
+  - Enforces strict child isolation: `child` throws on `saveFamilyMember` / `archiveFamilyMember`, and `readFamilyMembers` strips `memory_year`, `can_see_yutori`, and `can_see_finora`. `can_see_finora` is forced `false` for `child` rows even if passed by caller.
+  - Wired `<life-threads>` (`src/Journal.html`) to sync directly with `FAMILY_MEMBERS` (plus custom hex `thread_color` support) while keeping seamless `localStorage` fallback in demo/unconfigured mode.
+  - Verified with automated tests in `tests/journal.test.cjs` + `companion.test.js` + `public-demo.test.mjs` + `validate.mjs` + `build-demo.mjs` (`EXIT=0`).
+- [ ] **Remaining Multi-Family Milestones:**
+  - Step B: Unified role-scoped **`+ Log`** drawer (`Moment` · `Care/Vaccine` · `Family Task` · `Member` + role-gated `YUTORI` / `FINORA` links from `APP CONFIG`).
+  - Step C: Emit `worldPulse_('family', () => ({ careDueSoon }))` from `GrowingTogether` to `YUTORI` for owner account only (strictly gated by `WORLD_SYNC_EMAIL`).
   - Shared WebGL2 renderer unification once `YUTORI/universe/continuum-core.js` replaces `src/Galaxy.html`.
 
 ## Phase 2 — Ecosystem Connection & Visual Upgrade

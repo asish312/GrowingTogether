@@ -45,6 +45,7 @@
       }));
 
       let people = safeLoad();
+      let sheetSynced = false;
       let role = 'parent';
       let moments = [];
       let cursorYear = nowYear;
@@ -176,9 +177,15 @@
           const strokeAlpha = Math.min(1, (p.self ? 0.96 : ended ? 0.36 : 0.72) * alphaScale + (isHover ? 0.25 : 0));
 
           ctx.save();
-          ctx.strokeStyle = p.self
-            ? 'rgba(244,203,128,' + strokeAlpha + ')'
-            : 'hsla(' + hue + ',76%,86%,' + strokeAlpha + ')';
+          const hasHex = p.color && /^#[0-9a-f]{6}$/i.test(p.color);
+          if (hasHex && !ended) {
+            ctx.globalAlpha = strokeAlpha;
+            ctx.strokeStyle = p.color;
+          } else {
+            ctx.strokeStyle = p.self
+              ? 'rgba(244,203,128,' + strokeAlpha + ')'
+              : 'hsla(' + hue + ',76%,86%,' + strokeAlpha + ')';
+          }
           ctx.lineWidth = p.self ? (fullscreen ? 2.6 : 2.15) : (fullscreen ? (isHover ? 2.4 : 1.5) : 1.25);
           if (p.self || isHover) {
             ctx.shadowColor = p.self
@@ -334,7 +341,9 @@
             ? 'Our family sky · shared moments'
             : demo
               ? 'Fictional sample · press Configure to edit your circle'
-              : 'Stored on this device only · no predicted end dates';
+              : sheetSynced
+                ? 'Synced with FAMILY_MEMBERS sheet · no predicted end dates'
+                : 'Stored on this device · Add a member to create FAMILY_MEMBERS sheet';
           $('#note').textContent = isChild
             ? 'Growing side by side — every shared moment shines along our threads.'
             : 'Time together is finite. Be grateful, stay curious, and keep learning with intention.';
@@ -355,8 +364,16 @@
             if (!p.self) {
               const del = document.createElement('button');
               del.type = 'button';
-              del.textContent = 'Remove';
+              del.textContent = sheetSynced ? 'Archive' : 'Remove';
               del.onclick = () => {
+                if (!demo && sheetSynced) {
+                  call('archiveFamilyMember', p.id)
+                    .then((res) => {
+                      if (res && Array.isArray(res.members)) { people = res.members; sync(); wake(); }
+                    })
+                    .catch(() => {});
+                  return;
+                }
                 people.splice(idx, 1);
                 safeSave(people);
                 sync();
@@ -395,7 +412,41 @@
           const memoryYear = memRaw && role !== 'child' ? Number(memRaw) : null;
           if (!label || !Number.isInteger(startYear) || startYear < 1900 || startYear > nowYear) return;
           if (memoryYear !== null && (!Number.isInteger(memoryYear) || memoryYear < startYear || memoryYear > nowYear)) return;
-          people.push({ id: 'p_' + Date.now(), label, role: $('#in-role').value, startYear, memoryYear, self: false });
+          const newMember = {
+            id: 'm_' + Date.now().toString(36),
+            label,
+            role: $('#in-role').value.toLowerCase(),
+            startYear,
+            memoryYear,
+            self: false
+          };
+          if (!demo) {
+            call('saveFamilyMember', newMember)
+              .then((res) => {
+                if (res && Array.isArray(res.members) && res.members.length) {
+                  sheetSynced = true;
+                  people = res.members;
+                  e.target.reset();
+                  sync();
+                  wake();
+                  return;
+                }
+                people.push({ ...newMember, role: $('#in-role').value });
+                safeSave(people);
+                e.target.reset();
+                sync();
+                wake();
+              })
+              .catch(() => {
+                people.push({ ...newMember, role: $('#in-role').value });
+                safeSave(people);
+                e.target.reset();
+                sync();
+                wake();
+              });
+            return;
+          }
+          people.push({ ...newMember, role: $('#in-role').value });
           safeSave(people);
           e.target.reset();
           sync();
@@ -514,11 +565,26 @@
         wake();
       }
 
+      function syncFromSheet() {
+        if (demo) return;
+        call('readFamilyMembers')
+          .then((res) => {
+            if (res && res.configured && Array.isArray(res.members) && res.members.length) {
+              sheetSynced = true;
+              people = res.members;
+              onChange.forEach((fn) => fn());
+              wake();
+            }
+          })
+          .catch(() => {});
+      }
+
       function update(nextRole, entries) {
         ensureCanvas();
         role = nextRole === 'child' ? 'child' : 'parent';
         moments = Array.isArray(entries) ? entries : [];
         onChange.forEach((fn) => fn());
+        syncFromSheet();
         wake();
       }
 

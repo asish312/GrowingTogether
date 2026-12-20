@@ -176,3 +176,206 @@ function sharedMemoryDates_(zone) {
     .filter(([date, , key]) => date instanceof Date && key === 'remember')
     .map(([date]) => Utilities.formatDate(date, zone, 'yyyy-MM-dd'));
 }
+
+// ---------------------------------------------------------------------------
+// Scalable multi-family circle registry (FAMILY_MEMBERS tab).
+// Authorization stays strictly in Script Properties (ALLOWED_USERS / FAMILY_*_USERS).
+// Never stores emails, private notes, or financial values in this tab.
+// ---------------------------------------------------------------------------
+const FAMILY_MEMBERS_HEADERS_ = [
+  'member_id',
+  'display_name',
+  'role',
+  'joined_year',
+  'memory_year',
+  'thread_color',
+  'can_see_yutori',
+  'can_see_finora',
+  'active'
+];
+const FAMILY_MEMBER_ROLES_ = [
+  'self',
+  'parent',
+  'grandparent',
+  'child',
+  'friend',
+  'mentor',
+  'colleague',
+  'relative'
+];
+
+function familyMembersSheet_(book, create) {
+  let sheet = book.getSheetByName('FAMILY_MEMBERS');
+  if (!sheet) {
+    if (!create) return null;
+    sheet = book.insertSheet('FAMILY_MEMBERS');
+    sheet.getRange(1, 1, 1, FAMILY_MEMBERS_HEADERS_.length).setValues([FAMILY_MEMBERS_HEADERS_]);
+    sheet.setFrozenRows(1);
+    return sheet;
+  }
+  if (
+    sheet.getLastColumn() !== FAMILY_MEMBERS_HEADERS_.length ||
+    sheet
+      .getRange(1, 1, 1, FAMILY_MEMBERS_HEADERS_.length)
+      .getValues()[0]
+      .some((v, i) => String(v).trim() !== FAMILY_MEMBERS_HEADERS_[i])
+  ) {
+    throw Error('Check the FAMILY_MEMBERS sheet headers.');
+  }
+  return sheet;
+}
+
+function readFamilyMemberRows_(sheet, role) {
+  if (!sheet) return [];
+  const last = sheet.getLastRow();
+  if (last < 2) return [];
+  const values = sheet.getRange(2, 1, last - 1, FAMILY_MEMBERS_HEADERS_.length).getValues();
+  const isChild = role === 'child';
+  return values
+    .map((r, idx) => ({
+      rowIndex: idx + 2,
+      id: String(r[0] || '').trim(),
+      label: String(r[1] || '').trim().slice(0, 40),
+      role: FAMILY_MEMBER_ROLES_.includes(String(r[2] || '').trim().toLowerCase())
+        ? String(r[2] || '').trim().toLowerCase()
+        : 'relative',
+      startYear: Number(r[3]),
+      memoryYear: r[4] === '' || r[4] === null || r[4] === undefined ? null : Number(r[4]),
+      color: /^#[0-9a-f]{6}$/i.test(String(r[5] || '').trim()) ? String(r[5]).trim() : '',
+      canSeeYutori: r[6] === true || String(r[6]).toUpperCase() === 'TRUE',
+      canSeeFinora: r[7] === true || String(r[7]).toUpperCase() === 'TRUE',
+      active: !(r[8] === false || String(r[8]).toUpperCase() === 'FALSE')
+    }))
+    .filter((m) => m.id && m.label && Number.isInteger(m.startYear) && m.active)
+    .map((m) =>
+      isChild
+        ? {
+            id: m.id,
+            label: m.label,
+            role: m.role,
+            startYear: m.startYear,
+            memoryYear: null,
+            color: m.color,
+            self: m.role === 'self'
+          }
+        : {
+            id: m.id,
+            label: m.label,
+            role: m.role,
+            startYear: m.startYear,
+            memoryYear: m.memoryYear && Number.isInteger(m.memoryYear) ? m.memoryYear : null,
+            color: m.color,
+            canSeeYutori: m.canSeeYutori,
+            canSeeFinora: m.canSeeFinora,
+            self: m.role === 'self'
+          }
+    );
+}
+
+function readFamilyMembers(ticket) {
+  const role = Security.verifyWebRequest_(null, ticket, true, true);
+  if (!role) throw Error('Family account required.');
+  const settings = AppConfig.loadConfiguration_().settings;
+  if (AppUtils.parseBoolean_(settings.HIDE_PERSONAL_DATA, false)) {
+    return { configured: false, hidden: true, role, members: [] };
+  }
+  const sheet = familyMembersSheet_(SpreadsheetRepository.getSpreadsheet_(), false);
+  if (!sheet) return { configured: false, hidden: false, role, members: [] };
+  return {
+    configured: true,
+    hidden: false,
+    role,
+    members: readFamilyMemberRows_(sheet, role)
+  };
+}
+
+function saveFamilyMember(member, ticket) {
+  const role = Security.verifyWebRequest_(null, ticket, true, false);
+  if (role !== 'parent') throw Error('Parent access required to update family members.');
+  if (!member || typeof member !== 'object' || Array.isArray(member)) throw Error('Invalid member.');
+  const nowYear = new Date().getUTCFullYear();
+  const label = String(member.label || '').trim();
+  const memberRole = String(member.role || 'relative').trim().toLowerCase();
+  const startYear = Number(member.startYear);
+  const memoryYear =
+    member.memoryYear === '' || member.memoryYear === null || member.memoryYear === undefined
+      ? null
+      : Number(member.memoryYear);
+  const color = String(member.color || '').trim();
+  if (!label || label.length > 40 || /[\u0000-\u001f]/.test(label) || /^[=+@-]/.test(label)) {
+    throw Error('Use a short plain text name.');
+  }
+  if (!FAMILY_MEMBER_ROLES_.includes(memberRole)) throw Error('Invalid family role.');
+  if (!Number.isInteger(startYear) || startYear < 1900 || startYear > nowYear) {
+    throw Error('Start year must be between 1900 and ' + nowYear + '.');
+  }
+  if (
+    memoryYear !== null &&
+    (!Number.isInteger(memoryYear) || memoryYear < startYear || memoryYear > nowYear)
+  ) {
+    throw Error('Memory year must be between start year and ' + nowYear + '.');
+  }
+  if (color && !/^#[0-9a-f]{6}$/i.test(color)) throw Error('Color must be #RRGGBB hex.');
+  const rawId = String(member.id || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '')
+    .slice(0, 32);
+  const id = rawId || 'm_' + Date.now().toString(36);
+  const canSeeYutori = member.canSeeYutori === true;
+  const canSeeFinora = memberRole === 'child' ? false : member.canSeeFinora === true;
+
+  return journalLock_(() => {
+    const book = SpreadsheetRepository.getSpreadsheet_();
+    const sheet = familyMembersSheet_(book, true);
+    const rowValues = [
+      id,
+      Security.sanitizeInput_(label),
+      memberRole,
+      startYear,
+      memoryYear === null ? '' : memoryYear,
+      color,
+      canSeeYutori,
+      canSeeFinora,
+      true
+    ];
+    const last = sheet.getLastRow();
+    let updated = false;
+    if (last >= 2) {
+      const ids = sheet.getRange(2, 1, last - 1, 1).getValues();
+      for (let i = 0; i < ids.length; i++) {
+        if (String(ids[i][0] || '').trim() === id) {
+          sheet.getRange(i + 2, 1, 1, FAMILY_MEMBERS_HEADERS_.length).setValues([rowValues]);
+          updated = true;
+          break;
+        }
+      }
+    }
+    if (!updated) sheet.appendRow(rowValues);
+    SpreadsheetApp.flush();
+    return { saved: true, id, members: readFamilyMemberRows_(sheet, role) };
+  });
+}
+
+function archiveFamilyMember(memberId, ticket) {
+  const role = Security.verifyWebRequest_(null, ticket, true, false);
+  if (role !== 'parent') throw Error('Parent access required to archive family members.');
+  const id = String(memberId || '').trim();
+  if (!id) throw Error('Invalid member ID.');
+  return journalLock_(() => {
+    const sheet = familyMembersSheet_(SpreadsheetRepository.getSpreadsheet_(), false);
+    if (!sheet) return { archived: false, members: [] };
+    const last = sheet.getLastRow();
+    if (last >= 2) {
+      const ids = sheet.getRange(2, 1, last - 1, 1).getValues();
+      for (let i = 0; i < ids.length; i++) {
+        if (String(ids[i][0] || '').trim() === id) {
+          sheet.getRange(i + 2, 9, 1, 1).setValues([[false]]);
+          SpreadsheetApp.flush();
+          return { archived: true, members: readFamilyMemberRows_(sheet, role) };
+        }
+      }
+    }
+    return { archived: false, members: readFamilyMemberRows_(sheet, role) };
+  });
+}

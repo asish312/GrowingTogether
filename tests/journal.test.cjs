@@ -36,7 +36,13 @@ const book = {
         const values = () => rows.slice(i - 1, i - 1 + n).map((row) => row.slice(j - 1, j - 1 + m));
         return {
           getValues: values,
-          setValues: (v) => rows.push(...v),
+          setValues: (v) => {
+            for (let ri = 0; ri < v.length; ri++) {
+              const target = i - 1 + ri;
+              if (!rows[target]) rows[target] = [];
+              for (let ci = 0; ci < v[ri].length; ci++) rows[target][j - 1 + ci] = v[ri][ci];
+            }
+          },
           createTextFinder: (q) => ({
             matchEntireCell: () => ({ findNext: () => values().some((r) => r[0] === q) })
           })
@@ -98,6 +104,50 @@ context.recordFamilyMoment('try', 'SECRET_NOTE', 'unique-one', kid);
 const shared = context.readFamilyJournal(0, kid);
 assert.equal(shared.entries.length, 1);
 assert.equal(shared.entries[0].author, 'child');
+
+// FAMILY_MEMBERS scalable registry + strict child-safety tests
+email = parent;
+const unconfigured = context.readFamilyMembers(adult);
+assert.equal(unconfigured.configured, false);
+assert.equal(unconfigured.members.length, 0);
+
+assert.throws(() => context.saveFamilyMember({ label: '=BAD()', role: 'parent', startYear: 1992 }, adult));
+assert.throws(() => context.saveFamilyMember({ label: 'Bad Year', role: 'parent', startYear: 2020, memoryYear: 2015 }, adult));
+assert.throws(() => context.saveFamilyMember({ label: 'Bad Color', role: 'parent', startYear: 1992, color: 'red' }, adult));
+
+const savedSelf = context.saveFamilyMember(
+  { id: 'self', label: 'You', role: 'self', startYear: 1992, canSeeYutori: true, canSeeFinora: true },
+  adult
+);
+assert.equal(savedSelf.saved, true);
+context.saveFamilyMember(
+  { id: 'grandma', label: 'Grandma', role: 'grandparent', startYear: 1992, memoryYear: 2020, canSeeYutori: false, canSeeFinora: false },
+  adult
+);
+context.saveFamilyMember(
+  { id: 'kid1', label: 'Ishavi', role: 'child', startYear: 2023, canSeeYutori: true, canSeeFinora: true },
+  adult
+);
+const adultMembers = context.readFamilyMembers(adult);
+assert.equal(adultMembers.configured, true);
+assert.equal(adultMembers.members.length, 3);
+// Child role can never be granted FINORA link even if caller tries!
+assert.equal(adultMembers.members.find((m) => m.id === 'kid1').canSeeFinora, false);
+assert.equal(adultMembers.members.find((m) => m.id === 'grandma').memoryYear, 2020);
+
+email = child;
+assert.throws(() => context.saveFamilyMember({ label: 'Hack', role: 'parent', startYear: 2000 }, kid));
+assert.throws(() => context.archiveFamilyMember('self', kid));
+const childMembers = context.readFamilyMembers(kid);
+assert.equal(childMembers.members.find((m) => m.id === 'grandma').memoryYear, null);
+assert.equal(childMembers.members.find((m) => m.id === 'self').canSeeFinora, undefined);
+assert.equal(childMembers.members.find((m) => m.id === 'self').canSeeYutori, undefined);
+
+email = parent;
+const archived = context.archiveFamilyMember('grandma', adult);
+assert.equal(archived.archived, true);
+assert.equal(archived.members.length, 2);
+console.log('FAMILY_MEMBERS registry, validation, soft-archive, and child-isolation checks passed.');
 assert.equal(shared.guide, undefined);
 assert.ok(!JSON.stringify(shared).includes(parent));
 email = parent;
