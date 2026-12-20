@@ -4,7 +4,7 @@
     /* Midnight Blue / Indigo Living Sky */
     --bg-canvas: #050B18;
     --bg-deep: #081228;
-    --surface: rgba(11, 22, 46, 0.58);
+    --surface: rgba(10, 16, 30, 0.88);
     --surface-solid: #0D1933;
     --surface-elev: rgba(18, 34, 68, 0.72);
     --surface-soft: rgba(24, 42, 82, 0.56);
@@ -1770,8 +1770,8 @@
     border-radius: 0; border-inline: 0; border-bottom: 0; justify-content: flex-start;
     overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin;
   }
-  .nav-item { flex: 1 0 58px; min-width: 58px; max-width: none; min-height: 48px; padding: 4px; border: 1px solid transparent; }
-  .nav-item > span:last-child { max-width: 100%; overflow-wrap: anywhere; line-height: 1.15; text-align: center; }
+  .nav-item { flex: 1 0 58px; min-width: 56px; max-width: none; min-height: 48px; padding: 4px 2px; border: 1px solid transparent; }
+  .nav-item > span:last-child { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; line-height: 1.15; letter-spacing: 0; text-align: center; }
   .fab, .floating-lumi-dock {
     display: inline-flex; align-items: center; justify-content: center;
     width: var(--gt-dock-size); height: var(--gt-dock-size); padding: 0; border-radius: 50%;
@@ -1992,7 +1992,7 @@
   .gt-lumi-intro {margin:0 0 12px;padding:10px 12px;border-left:2px solid var(--gold);background:var(--gold-soft);border-radius:8px;color:var(--text-primary);font-size:.85rem;line-height:1.55;}
   /* Black Starlight: true black with bright silver/gold points, not a grey gradient. */
   [data-theme="dark"][data-gt-palette="starlight"] {
-    --bg-canvas:#000;--bg-deep:#000;--surface:rgba(12,13,19,.78);--surface-solid:#101018;
+    --bg-canvas:#000;--bg-deep:#000;--surface:rgba(9,12,22,.90);--surface-solid:#101018;
     --surface-elev:#171923;--surface-soft:#1b1d27;--glass-bar:rgba(5,6,10,.95);
     --text-primary:#f5f6fb;--text-muted:#bac3d4;--primary-color:#f5f6fb;--primary-soft:rgba(199,213,245,.13);
     --gold:#f5dca5;--gold-text:#f5dca5;--gold-soft:rgba(245,220,165,.12);--gold-border:rgba(245,220,165,.34);

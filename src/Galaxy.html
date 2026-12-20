@@ -184,7 +184,7 @@ var GTGalaxy = (function () {
         ctx.fillStyle = '#34F5C5';
         ctx.beginPath(); ctx.ellipse(w*.5, h*.36, Math.min(w,h)*.24, Math.min(w,h)*.12, .4, 0, TAU); ctx.fill();
       }
-      if(mode==='fluid'||mode==='aurora'){
+      if((mode==='fluid'||mode==='aurora') && !gl){
         var bands=mode==='aurora'?4:3;
         for(var b=0;b<bands;b++){
           ctx.beginPath();
@@ -192,7 +192,7 @@ var GTGalaxy = (function () {
             var x=step*w/32, y=h*(.19+b*.16)+Math.sin(step*.16+clock*.24+b*1.5)*h*.085+Math.cos(step*.09-clock*.13)*h*.05+pointer.y*18;
             if(step===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
           }
-          ctx.globalAlpha=power*(mode==='aurora'?.10:.075);ctx.strokeStyle=b%2?'#AE91F5':'#67D9CC';ctx.lineWidth=Math.max(8,h*.032);ctx.stroke();
+          ctx.globalAlpha=power*(mode==='aurora'?.045:.03);ctx.strokeStyle=b%2?'#AE91F5':'#67D9CC';ctx.lineWidth=Math.max(6,h*.022);ctx.stroke();
           ctx.globalAlpha=power*.17;ctx.lineWidth=1.2;ctx.stroke();
         }
       } else if(mode==='planetary'){
