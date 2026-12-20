@@ -277,7 +277,7 @@
             .bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;border-radius:18px;border:1px solid rgba(232,240,255,.14);background:rgba(6,11,24,.72);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
             .bar input[type=range]{flex:1;min-width:140px;accent-color:#f2cb82}
             .yr{font:600 12.5px/1 ui-monospace,SFMono-Regular,monospace;color:#f2cb82;min-width:44px;text-align:right}
-            .note{margin:0;text-align:center;font-size:12px;color:rgba(214,226,248,.78);text-shadow:0 2px 10px rgba(0,0,0,.7)}
+            .note{margin:0 auto;width:fit-content;max-width:92%;text-align:center;font-size:12px;line-height:1.4;color:rgba(232,240,255,.92);padding:5px 14px;border-radius:999px;background:rgba(5,9,20,.68);border:1px solid rgba(255,255,255,.08);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);text-shadow:0 2px 10px rgba(0,0,0,.7)}
             details{border-radius:16px;border:1px solid rgba(232,240,255,.14);background:rgba(6,11,24,.84);backdrop-filter:blur(18px);padding:8px 14px;max-height:42vh;overflow:auto}
             summary{cursor:pointer;font-size:12.5px;color:#c2daf2;padding:4px 0}
             .rows{display:grid;gap:6px;margin:8px 0}
@@ -285,6 +285,7 @@
             .row small{color:#9eb6d4}
             .add{display:grid;grid-template-columns:1.35fr .75fr .65fr .65fr 40px auto;gap:8px;margin-top:8px;align-items:center}
             .add input[type=color]{padding:2px;height:36px;width:40px;cursor:pointer;border-radius:10px}
+            @media(max-width:640px){.add{grid-template-columns:1fr 1fr;gap:6px}.add #in-label{grid-column:1 / -1}}
             .add input,.add select{font:inherit;font-size:12.5px;padding:7px 9px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:#0c1529;color:#eef4ff;min-width:0}
             .tip{position:fixed;pointer-events:none;padding:7px 12px;border-radius:12px;background:rgba(7,12,26,.9);border:1px solid rgba(242,203,130,.36);font-size:11.5px;color:#eef4ff;box-shadow:0 8px 26px rgba(0,0,0,.55);transform:translate(-50%,-120%);white-space:nowrap}
             .mem-pop{position:fixed;right:max(22px,env(safe-area-inset-right));top:76px;width:min(320px,calc(100vw - 44px));max-height:46vh;overflow:auto;padding:14px 16px;border-radius:16px;background:rgba(7,12,26,.92);border:1px solid rgba(122,232,255,.38);backdrop-filter:blur(18px);pointer-events:auto;box-shadow:0 16px 46px rgba(0,0,0,.6)}
