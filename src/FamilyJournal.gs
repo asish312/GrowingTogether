@@ -127,6 +127,32 @@ function recordFamilyMoment(activity, note, requestId, details, ticket) {
   return { saved: true };
 }
 
+// All timeline paths use the same role-scoped projection, including older pages.
+function journalEntries_(sheet, start, end, role, day, items) {
+  const extended = sheet.getLastColumn() > JOURNAL_HEADERS_.Shared_Moments.length;
+  return end < 2
+    ? []
+    : sheet
+        .getRange(start, 1, end - start + 1, extended ? (role === 'parent' ? 9 : 8) : 4)
+        .getValues()
+        .reverse()
+        .filter(
+          ([date, author, key]) =>
+            date instanceof Date &&
+            ['child', 'parent'].includes(author) &&
+            items.some((p) => p.key === key)
+        )
+        .map(([date, author, key, note, , a, b, chapter, takeaway]) => {
+          const entry = { date: day(date), author, key, note: String(note).slice(0, 240) };
+          if (a && b && a !== b) entry.pair = [String(a), String(b)];
+          if (MOMENT_CHAPTERS_.includes(chapter) && (chapter !== 'lesson' || role === 'parent'))
+            entry.chapter = chapter;
+          if (role === 'parent' && entry.chapter === 'lesson' && takeaway)
+            entry.takeaway = String(takeaway).slice(0, 240);
+          return entry;
+        });
+}
+
 function readFamilyJournal(before, ticket) {
   const { role, settings, book, sheet } = journalSession_(ticket);
   if (!Number.isSafeInteger(before) || before < 0) throw Error('Invalid page.');
@@ -135,35 +161,14 @@ function readFamilyJournal(before, ticket) {
   const items = familyPrinciples_();
   const zone = book.getSpreadsheetTimeZone();
   const day = (d) => Utilities.formatDate(d, zone, 'yyyy-MM-dd');
-  const extended = sheet.getLastColumn() > JOURNAL_HEADERS_.Shared_Moments.length;
-  const entries =
-    end < 2
-      ? []
-      : sheet
-          .getRange(start, 1, end - start + 1, extended ? (role === 'parent' ? 9 : 8) : 4)
-          .getValues()
-          .reverse()
-          .filter(
-            ([date, author, key]) =>
-              date instanceof Date &&
-              ['child', 'parent'].includes(author) &&
-              items.some((p) => p.key === key)
-          )
-          .map(([date, author, key, note, , a, b, chapter, takeaway]) => {
-            const entry = { date: day(date), author, key, note: String(note).slice(0, 240) };
-            if (a && b && a !== b) entry.pair = [String(a), String(b)];
-            if (MOMENT_CHAPTERS_.includes(chapter) && (chapter !== 'lesson' || role === 'parent'))
-              entry.chapter = chapter;
-            if (role === 'parent' && entry.chapter === 'lesson' && takeaway)
-              entry.takeaway = String(takeaway).slice(0, 240);
-            return entry;
-          });
+  const entries = journalEntries_(sheet, start, end, role, day, items);
   const page = {
     role,
     entries,
     before: start > 2 ? start - 1 : 0,
     choices: items.map(({ key, label }) => ({ key, label }))
   };
+  if (!before) page.periods = lifeChapters_(book);
   if (role === 'child' || before) return page;
 
   const [band, focus] = journalSheet_(book, 'Child_Guide').getRange(2, 1, 1, 2).getValues()[0];
@@ -449,4 +454,81 @@ function archiveFamilyMember(memberId, ticket) {
     }
     return { archived: false, members: readFamilyMemberRows_(sheet, role) };
   });
+}
+
+// A named date range is shared. Editing or archiving it never modifies journal rows.
+const LIFE_CHAPTER_HEADERS_ = ['chapter_id', 'title', 'start_date', 'end_date', 'active'];
+
+function validChapterDate_(date) {
+  return typeof date === 'string' && /^(19|20)\d{2}-\d{2}-\d{2}$/.test(date) &&
+    Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
+}
+
+function lifeChapters_(book) {
+  const sheet = book.getSheetByName('Life_Chapters');
+  if (!sheet) return [];
+  if (!matchesJournalHeaders_(sheet, LIFE_CHAPTER_HEADERS_, []))
+    throw Error('Check Life_Chapters headers.');
+  const zone = book.getSpreadsheetTimeZone();
+  const iso = v => v instanceof Date ? Utilities.formatDate(v, zone, 'yyyy-MM-dd') : String(v);
+  if (sheet.getLastRow() < 2) return [];
+  return sheet.getRange(2, 1, sheet.getLastRow() - 1, 5).getValues()
+    .filter(row => String(row[4]).toUpperCase() === 'TRUE')
+    .map(([id, title, start, end]) => ({id: String(id), title: String(title).slice(0, 60), start: iso(start), end: iso(end)}))
+    .filter(p => p.id && p.title && validChapterDate_(p.start) && validChapterDate_(p.end) && p.start <= p.end)
+    .sort((a,b) => b.start.localeCompare(a.start));
+}
+
+function saveLifeChapter(period, ticket) {
+  const { role, book } = journalSession_(ticket);
+  if (role !== 'parent') throw Error('Parent access required.');
+  if (!period || typeof period.id !== 'string' || !/^c_[a-z0-9_-]{8,64}$/i.test(period.id))
+    throw Error('Invalid chapter ID.');
+  const { id, start, end } = period;
+  const title = typeof period.title === 'string' ? period.title.trim() : '';
+  const archive = period.archive === true;
+  if (!archive && (!title || title.length > 60 || /^[=+@-]/.test(title) || /[\u0000-\u001f]/.test(title) ||
+      !validChapterDate_(start) || !validChapterDate_(end) || start > end))
+    throw Error('Check the chapter title and date range.');
+  return journalLock_(() => {
+    let sheet = book.getSheetByName('Life_Chapters');
+    if (sheet && !matchesJournalHeaders_(sheet, LIFE_CHAPTER_HEADERS_, []))
+      throw Error('Check Life_Chapters headers.');
+    if (!sheet) {
+      if (archive) throw Error('Unknown chapter.');
+      sheet = book.insertSheet('Life_Chapters');
+      sheet.getRange(1, 1, 1, 5).setValues([LIFE_CHAPTER_HEADERS_]);
+      sheet.setFrozenRows(1);
+    }
+    const count = sheet.getLastRow() - 1;
+    const ids = count ? sheet.getRange(2, 1, count, 1).getValues() : [];
+    const row = ids.findIndex(([value]) => value === id) + 2;
+    if (archive) {
+      if (row < 2) throw Error('Unknown chapter.');
+      sheet.getRange(row, 5, 1, 1).setValues([[false]]);
+    } else {
+      const range = sheet.getRange(row < 2 ? count + 2 : row, 1, 1, 5);
+      range.setNumberFormat('@');
+      range.setValues([[id, Security.sanitizeInput_(title), start, end, true]]);
+    }
+    SpreadsheetApp.flush();
+    return {periods: lifeChapters_(book)};
+  });
+}
+
+// Bound each request even on a large workbook. Browse past the normal 25-row window.
+function readFamilyRevisit(periodId, before, ticket) {
+  const { role, book, sheet } = journalSession_(ticket);
+  if (!Number.isSafeInteger(before) || before < 0) throw Error('Invalid page.');
+  const period = periodId === 'today' ? null : lifeChapters_(book).find(p => p.id === periodId);
+  if (periodId !== 'today' && !period) throw Error('Unknown chapter.');
+  const zone = book.getSpreadsheetTimeZone();
+  const day = d => Utilities.formatDate(d, zone, 'yyyy-MM-dd');
+  const today = day(new Date());
+  const end = Math.min(sheet.getLastRow(), before || Infinity);
+  const start = Math.max(2, end - 249);
+  const entries = journalEntries_(sheet, start, end, role, day, familyPrinciples_())
+    .filter(e => period ? e.date >= period.start && e.date <= period.end
+      : e.date < today && e.date.slice(5) === today.slice(5));
+  return { role, entries, before: start > 2 ? start - 1 : 0 };
 }

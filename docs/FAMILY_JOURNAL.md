@@ -22,6 +22,14 @@ In **Add a moment**, open **Link people or mark a chapter**. Choose two differen
 
 The ordinary note and the two selected people are shared. Joy, Comeback, Restart and Win are shared choices too. Only parents can mark **Setback / Lesson** and read the separate takeaway. Put adult reflections only in the takeaway field. Workbook editors can still read that column. The child receives the original shared activity and shared note.
 
+### Life chapters and recall
+
+In **Our moments → Life chapters & a day like today**, choose a date range or **A day like today** and press **Find moments**. The latter looks for earlier years on the same month and day in the spreadsheet time zone. February 29 matches February 29 only. The public demo uses UTC. Each request checks up to 250 rows. **Check earlier moments** extends the search. **Show in sky** uses only the results found so far.
+
+Parents can create, edit or archive a named range. Titles and dates are shared with children. Use ordinary family language. The first save creates **Life_Chapters** with chapter_id, title, start_date, end_date and active. Both date boundaries are inclusive. Ranges can overlap. Archiving a range preserves the original moments.
+
+Choose a person under **Explore** or tap a head. Use **With** to look at the entries linked to two people. Select a year to read it or **View sky** to see the filtered lights. **All threads** restores the ordinary timeline. Closing the sky also clears the filter.
+
 ### Workbook compatibility
 
 Install the frontend and backend together. Existing five-column **Shared_Moments** and nine-column **FAMILY_MEMBERS** tabs still work. A read never migrates them. The first linked or marked save appends headers F–I (`thread_a`, `thread_b`, `chapter`, `parent_takeaway`). The first custom motion adds J (`temperament`) to the registry. Keep the existing order and reserve those columns. Other layouts are rejected. Older deployments that demand exact legacy headers must be retired before using these options. No identifiers, chapters or takeaways go to the world bridge or AI.

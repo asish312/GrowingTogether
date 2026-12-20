@@ -36,6 +36,7 @@ const book = {
         const values = () => rows.slice(i - 1, i - 1 + n).map((row) => row.slice(j - 1, j - 1 + m));
         return {
           getValues: values,
+          setNumberFormat(format) { assert.equal(format, '@'); },
           setValues: (v) => {
             for (let ri = 0; ri < v.length; ri++) {
               const target = i - 1 + ri;
@@ -250,6 +251,51 @@ context.recordFamilyMoment('play', 'Legacy client', 'old-client', adult);
 assert.equal(read().entries[0].note, 'Legacy client');
 assert.equal(context.sharedMemoryDates_('UTC').length, 1);
 assert.doesNotMatch(JSON.stringify(calls), /PARENT_ONLY|A shared note/);
+// A named chapter is a shared date filter. Neither it nor recall changes the journal.
+const period = {id:'c_firstyear', title:'A year together', start:'2020-01-01', end:'2020-12-31'};
+assert.equal(read().periods.length, 0);
+assert.equal(sheets.Life_Chapters, undefined);
+for (const invalid of [{title:'=A1'}, {start:'2020-02-31'}, {start:'2021-01-01'}, {id:'bad'}])
+  assert.throws(() => context.saveLifeChapter({...period, ...invalid}, adult));
+assert.equal(sheets.Life_Chapters, undefined);
+const originalRows = journal.length;
+context.saveLifeChapter(period, adult);
+context.saveLifeChapter({...period, title:'Moving house'}, adult);
+assert.equal(read().periods.length, 1);
+assert.equal(journal.length, originalRows);
+const past = new Date();
+past.setUTCFullYear(past.getUTCFullYear() - 4);
+const append = (date,note) => journal.push([date, 'parent', 'play', note, 'token', 'kid1', 'self', 'lesson', 'PRIVATE_THOUGHT']);
+append(new Date('2020-01-01'), 'First day');
+append(new Date('2020-12-31'), 'Last day');
+append(new Date('2021-01-01'), 'Outside');
+append(past, 'Prior anniversary');
+append(new Date(), 'This year');
+const archivePage = context.readFamilyRevisit(period.id, 0, adult);
+assert.equal(archivePage.entries.map(e => e.note).join(','), 'Last day,First day');
+assert.equal(archivePage.entries[0].takeaway, 'PRIVATE_THOUGHT');
+email = child;
+assert.equal(context.readFamilyJournal(0, kid).periods[0].title, 'Moving house');
+assert.throws(() => context.saveLifeChapter(period, kid));
+assert.throws(() => context.saveLifeChapter({...period, archive:true}, kid));
+const day = context.readFamilyRevisit('today', 0, kid);
+assert.ok(day.entries.some(e => e.note === 'Prior anniversary'));
+assert.ok(!day.entries.some(e => e.note === 'This year'));
+assert.doesNotMatch(JSON.stringify(day), /PRIVATE_THOUGHT|lesson|takeaway|token/);
+assert.doesNotMatch(JSON.stringify(context.readFamilyRevisit(period.id, 0, kid)), /PRIVATE_THOUGHT|takeaway|lesson/);
+assert.throws(() => context.readFamilyRevisit(period.id, -1, kid));
+for (let i=0; i<250; i++) append(new Date(), 'Later');
+const recentOnly = context.readFamilyRevisit(period.id, 0, kid);
+assert.equal(recentOnly.entries.length, 0);
+assert.equal(context.readFamilyRevisit(period.id, recentOnly.before, kid).entries.length, 2);
+settings.HIDE_PERSONAL_DATA = true;
+assert.throws(() => context.readFamilyRevisit('today', 0, kid));
+settings.HIDE_PERSONAL_DATA = false;
+email = parent;
+context.saveLifeChapter({...period, archive:true}, adult);
+assert.equal(read().periods.length, 0);
+assert.throws(() => context.readFamilyRevisit(period.id, 0, adult));
+console.log('Shared date ranges, anniversary recall, paging and chapter privacy passed.');
 journal[0][8] = 'unexpected';
 assert.throws(read, /setup/);
 registry[0][9] = 'unexpected';

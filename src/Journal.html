@@ -82,7 +82,7 @@
       let pulse = null;
       let byYear = new Map();
       let perspective = [];
-      let visibleMoments = [];
+      let collection = null;
 
       // A role is not an identity. Only an explicit pair can link two people.
       function matchesPerspective(entry) {
@@ -94,10 +94,10 @@
         );
       }
 
-      function setPerspective(next = []) {
+      function setPerspective(next = [], source = null) {
         perspective = next;
-        visibleMoments = moments.filter(matchesPerspective);
-        indexMoments(visibleMoments);
+        collection = source;
+        indexMoments((source?.entries || moments).filter(matchesPerspective));
         pulse = arrival = null;
         hitStars = [];
         hitThreads = [];
@@ -654,9 +654,10 @@
           $('#yr').textContent = String(cursorYear);
           $('#play').hidden = stillSky();
           $('#play').textContent = playing ? 'Pause' : 'Replay';
-          $('#note').hidden = perspective.length > 0;
-          $('#focus-bar').hidden = !perspective.length;
-          $('#journey').textContent = perspective.map(p => p.label).join(' + ');
+          $('#note').hidden = Boolean(collection || perspective.length);
+          $('#focus-bar').hidden = !collection && !perspective.length;
+          $('#journey').textContent = [collection?.title, perspective.map(p => p.label).join(' + ')]
+            .filter(Boolean).join(' · ');
           $('#note').textContent = (byYear.has(cursorYear) ? '' : 'Quiet year · ') +
             (role === 'child' ? 'Growing side by side — every shared moment shines along our threads.'
               : 'Pluck a thread, tap a light or explore a year.');
@@ -816,13 +817,13 @@
           if (attempt && !stillSky()) pulse = { time: elapsed, ids: attempt.pair || [] };
           memPop.replaceChildren();
           const h = document.createElement('h4');
-          h.textContent = (perspective.length ? $('#journey').textContent : 'Shared moments') + ' · ' + yr;
+          h.textContent = (collection || perspective.length ? $('#journey').textContent : 'Shared moments') + ' · ' + yr;
           const x = document.createElement('button');
           x.type = 'button';
           x.textContent = '×';
           x.setAttribute('aria-label', 'Close moments');
           x.style.cssText = 'min-height:28px;padding:2px 9px';
-          x.onclick = () => { dismiss(); (perspective.length ? $('#journey') : explore).focus(); };
+          x.onclick = () => { dismiss(); (collection || perspective.length ? $('#journey') : explore).focus(); };
           h.append(x);
           memPop.append(h);
           if (!hits.length) {
@@ -866,7 +867,7 @@
           dismiss();
           syncYear();
           const [person, partner] = perspective;
-          if (!person) return;
+          if (!person && !collection) return;
           const heading = document.createElement('h4');
           heading.textContent = $('#journey').textContent;
           const close = document.createElement('button');
@@ -879,7 +880,7 @@
           together.setAttribute('aria-label', 'Shared moments with');
           together.add(new Option('All moments on this thread', ''));
           for (const other of people) {
-            if (other.id !== person.id) together.add(new Option('With ' + other.label, other.id));
+            if (person && other.id !== person.id) together.add(new Option('With ' + other.label, other.id));
           }
           together.value = partner?.id || '';
           together.onchange = () => {
@@ -887,7 +888,7 @@
             selectPerson(person, other);
             $('#together')?.focus();
           };
-          if (people.length > 1) memPop.append(together);
+          if (person && people.length > 1) memPop.append(together);
           const line = document.createElement('small');
           const years = [...byYear.keys()].sort((a, b) => b - a);
           const latest = byYear.get(years[0])?.entries[0];
@@ -912,7 +913,7 @@
           memPop.scrollTop = 0;
         };
         const selectPerson = (p, other) => {
-          setPerspective(other ? [p, other] : [p]);
+          setPerspective(other ? [p, other] : [p], collection);
           cursorYear = nowYear;
           cfg.hidden = true;
           sync();
@@ -1101,7 +1102,13 @@
         wake();
       }
 
-      return { ensureCanvas, update, setFullscreen, circle: () => demo || sheetSynced ? people : [] };
+      function openCollection(title, entries) {
+        setPerspective([], { title, entries });
+        cursorYear = Math.max(...byYear.keys(), minYear());
+        setFullscreen(true);
+      }
+
+      return { ensureCanvas, update, setFullscreen, openCollection, circle: () => demo || sheetSynced ? people : [] };
     })();
 
     // Mount ambient Life Threads sky immediately so it lives gently behind the whole app.
@@ -1128,6 +1135,12 @@
         button,summary{cursor:pointer}button:first-child,form button{background:#bfe8db;color:#0a2227;border:0;font-weight:600}
         summary{padding:10px 0}form{display:grid;gap:10px;margin-top:12px}input,select{width:100%}
         nav{display:flex;gap:8px;flex-wrap:wrap}article{padding:12px 0;border-top:1px solid #8297ae44}
+        #revisit [hidden]{display:none}
+        #revisit small{display:block;margin-top:6px}
+        .actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+        .actions button{font-size:13px;padding:6px 12px}
+        #period-list{max-height:42vh;overflow:auto}
+        #period-editor{padding:12px;background:#0b172b;border-radius:14px}
         #sky{display:flex;gap:8px;align-items:center;height:23px}
         i{display:block;background:#a6e6eb;width:6px;height:6px;border-radius:50%;box-shadow:0 0 10px #77dae8}
         i.child{background:#ffdc96;box-shadow:0 0 10px #ffba5a}
@@ -1174,6 +1187,31 @@
           <button>Share with family</button>
         </form>
         <p role="status"></p>
+        <details id="revisit">
+          <summary>Life chapters &amp; a day like today</summary>
+          <select id="period" aria-label="Revisit a chapter"></select>
+          <small id="period-detail"></small>
+          <div class="actions">
+            <button id="open-period">Find moments</button>
+            <button id="period-sky" hidden>Show in sky</button>
+            <span id="manage-periods" hidden>
+              <button id="new-period">New chapter</button>
+              <button id="edit-period" hidden>Edit</button>
+            </span>
+          </div>
+          <form id="period-editor" hidden>
+            <label>Chapter title · shared with family<input id="period-title" required maxlength="60" autocomplete="off"></label>
+            <label>From<input type="date" id="period-start" min="1900-01-01" max="2099-12-31" required></label>
+            <label>Through<input type="date" id="period-end" min="1900-01-01" max="2099-12-31" required></label>
+            <div class="actions">
+              <button>Save chapter</button>
+              <button type="button" id="cancel-period">Cancel</button>
+              <button type="button" id="archive-period">Archive chapter</button>
+            </div>
+          </form>
+          <div id="period-list" aria-live="polite"></div>
+          <button id="older-period" hidden>Check earlier moments</button>
+        </details>
         <details id="history"><summary>Our story</summary><div id="list"></div><button id="more">Earlier moments</button></details>
         <details id="rules" hidden><summary>How we help</summary></details>
       </section>`;
@@ -1230,6 +1268,88 @@
             pending = false;
           }
         };
+        let periods = [];
+        let revisitBefore = 0;
+        let results = [];
+        const picker = el('#period');
+        const editor = el('#period-editor');
+        const periodList = el('#period-list');
+        const resetResults = () => {
+          results = [];
+          revisitBefore = 0;
+          periodList.replaceChildren();
+          el('#older-period').hidden = el('#period-sky').hidden = true;
+          editor.hidden = true;
+          el('#edit-period').hidden = picker.value === 'today';
+          const period = periods.find(p => p.id === picker.value);
+          el('#period-detail').textContent = period ? period.start + ' – ' + period.end
+            : 'Shared moments on this date in earlier years.';
+        };
+        const setPeriods = (items, selected = 'today') => {
+          periods = items;
+          picker.replaceChildren(new Option('A day like today', 'today'),
+            ...periods.map(p => new Option(p.title, p.id)));
+          picker.value = selected;
+          resetResults();
+        };
+        picker.onchange = resetResults;
+        const editPeriod = period => {
+          editor.hidden = false;
+          editor.dataset.id = period?.id || '';
+          el('#period-title').value = period?.title || '';
+          el('#period-start').value = period?.start || '';
+          el('#period-end').value = period?.end || '';
+          el('#archive-period').hidden = !period;
+          el('#period-title').focus();
+        };
+        el('#new-period').onclick = () => editPeriod();
+        el('#edit-period').onclick = () => editPeriod(periods.find(p => p.id === picker.value));
+        el('#cancel-period').onclick = () => { editor.hidden = true; };
+        const savePeriod = archive => run(async () => {
+          const id = editor.dataset.id || 'c_' + crypto.randomUUID();
+          const title = el('#period-title').value.trim();
+          const start = el('#period-start').value;
+          const end = el('#period-end').value;
+          if (!archive && (!title || /^[=+@-]/.test(title) || !start || !end || start > end)) {
+            status.textContent = 'Use a plain text title and check the start and end dates.';
+            return;
+          }
+          const res = await call('saveLifeChapter', { id, title, start, end, archive });
+          editor.reset();
+          setPeriods(res.periods, archive ? 'today' : id);
+          status.textContent = archive ? 'Chapter archived. Shared moments are unchanged.' : 'Chapter saved.';
+        });
+        editor.onsubmit = e => { e.preventDefault(); savePeriod(false); };
+        el('#archive-period').onclick = () => savePeriod(true);
+        const revisit = older => run(async () => {
+          const id = picker.value;
+          picker.disabled = true;
+          try {
+            const data = await call('readFamilyRevisit', id, older ? revisitBefore : 0);
+            if (!this.isConnected || id !== picker.value) return;
+            if (!older) results = [];
+            results.push(...data.entries);
+            revisitBefore = data.before;
+            periodList.replaceChildren();
+            if (!results.length) put(periodList, 'p', revisitBefore
+              ? 'No matches on these pages. You can check earlier moments.'
+              : 'No shared moments for these dates yet.');
+            for (const entry of results) {
+              const row = put(periodList, 'article', '');
+              put(row, 'small', entry.date + ' · ' + entry.author + ' · ' +
+                choices.find(choice => choice.key === entry.key).label);
+              if (entry.note) put(row, 'p', entry.note);
+            }
+            el('#older-period').hidden = !revisitBefore;
+            el('#period-sky').hidden = !results.length;
+          } finally {
+            picker.disabled = false;
+          }
+        });
+        el('#open-period').onclick = () => revisit(false);
+        el('#older-period').onclick = () => revisit(true);
+        el('#period-sky').onclick = () =>
+          lifeThreadsEngine.openCollection(picker.selectedOptions[0].textContent, results);
         const load = async (older = false, saved = null) => {
           const data = await call('readFamilyJournal', older ? before : 0);
           if (!this.isConnected) return;
@@ -1239,6 +1359,9 @@
             chapter.querySelector('[value=lesson]')?.remove();
             if (data.role === 'parent') chapter.add(new Option('Setback / Lesson', 'lesson'));
             chapter.onchange();
+            editor.reset();
+            el('#manage-periods').hidden = data.role !== 'parent';
+            setPeriods(data.periods || []);
             choices = data.choices;
             add.hidden = false;
             el('select').replaceChildren(...choices.map((p) => new Option(p.label, p.key)));
