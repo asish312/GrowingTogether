@@ -1296,14 +1296,7 @@
     }
     function syncRoleHeaderPill() {
       var el = document.getElementById('header-role-pill');
-      if (!el) return;
-      if (!state.hasInitialized || state.privacyMode) {
-        el.classList.add('hidden');
-        return;
-      }
-      var role = currentFamilyRole();
-      el.innerHTML = role.emoji + ' ' + escapeHtml(role.label) + ' ▾';
-      el.classList.remove('hidden');
+      if (el) el.classList.add('hidden');
     }
 
     function setFamilyRole(roleKey, memberName) {
@@ -1312,6 +1305,10 @@
       if (memberName !== undefined) next.familyMemberName = String(memberName || '').trim().slice(0, 40);
       state.appearance = normalizeExperience(next);
       writeStorage(STORAGE_KEYS.EXPERIENCE, state.appearance);
+      try {
+        window.localStorage.setItem('gt.memberChosen.v1', '1');
+        window.localStorage.setItem('gt.memberChosenAt', new Date().toISOString());
+      } catch (e) {}
       if (roleKey === 'child' && (!state.livingActivityTab || state.livingActivityTab === 'emptybox')) state.livingActivityTab = 'story';
       syncRoleHeaderPill();
       updateGreeting();
@@ -2950,7 +2947,7 @@
         journalHtml = state.openThreads ? '<family-journal data-open-threads></family-journal>' : '<family-journal></family-journal>';
         state.openThreads = false;
       }
-      if (role.key !== 'parent' && !hidePersonal) {
+      if (role.key !== 'parent' && !hidePersonal && !memberChosen) {
         var roleTips = {
           mother: 'Maternal care rhythm, feeding & comfort notes, and gentle daily priorities.',
           father: 'Vaccine logistics, clinic dates, SSY/SIP timing, and family presence.',
@@ -3175,7 +3172,15 @@
       if(!selected){
         state.settingsTab='overview';
         tabEl.innerHTML='';
-        body.innerHTML='<div class="gt-settings-intro"><h3>Make this space yours</h3><p class="item-sub">Choose what to change. Your family records stay as they are.</p></div><div class="gt-settings-menu">'+tabs.map(function(t){return '<button type="button" class="gt-settings-destination" data-settings-key="'+t.key+'" onclick="App.renderSettingsTab(this.dataset.settingsKey)"><span class="gt-discover-icon" aria-hidden="true">'+t.icon+'</span><span class="gt-discover-copy"><strong>'+t.label+'</strong><small>'+t.description+'</small></span><span aria-hidden="true">›</span></button>';}).join('')+'</div>';
+        var activeRole = currentFamilyRole();
+        var chosenAt = '';
+        try {
+          var rawTs = window.localStorage.getItem('gt.memberChosenAt');
+          if (rawTs) chosenAt = ' · remembered ' + new Date(rawTs).toLocaleDateString();
+        } catch (e) {}
+        body.innerHTML='<div class="gt-settings-intro"><h3>Make this space yours</h3><p class="item-sub">Choose what to change. Your family records stay as they are.</p></div><div class="gt-settings-menu">'+
+          '<button type="button" class="gt-settings-destination" onclick="App.closeSettings();App.openFamilyRoleModal();"><span class="gt-discover-icon" aria-hidden="true">'+activeRole.emoji+'</span><span class="gt-discover-copy"><strong>Who is using this device</strong><small>Viewing as '+escapeHtml(activeRole.label)+escapeHtml(chosenAt)+' · switch view here</small></span><span aria-hidden="true">›</span></button>'+
+          tabs.map(function(t){return '<button type="button" class="gt-settings-destination" data-settings-key="'+t.key+'" onclick="App.renderSettingsTab(this.dataset.settingsKey)"><span class="gt-discover-icon" aria-hidden="true">'+t.icon+'</span><span class="gt-discover-copy"><strong>'+t.label+'</strong><small>'+t.description+'</small></span><span aria-hidden="true">›</span></button>';}).join('')+'</div>';
         body.querySelector('.gt-settings-menu').insertAdjacentHTML('afterbegin','<button type="button" class="gt-settings-destination" data-world-settings><span class="gt-discover-icon" aria-hidden="true">◎</span><span class="gt-discover-copy"><strong>World links</strong><small>YUTORI, GrowingTogether and FINORA</small></span><span aria-hidden="true">›</span></button>');
         body.scrollTop=0;
         return;
@@ -3574,7 +3579,7 @@
         (remindersHtml?'<div class="card"><div class="card-title">Gentle reminders</div>'+remindersHtml+'</div>':'')+
         '<div class="card"><div class="card-title">A moment to reflect</div>'+briefHtml+'<button type="button" id="btn-story-brief" class="btn-secondary" onclick="App.requestStoryBrief()"'+(state.advisorBusy?' disabled':'')+'>'+(state.advisorBusy?'Reflecting…':storyAIEnabled()?'Reflect with Lumi':'Read local reflection')+'</button></div></details>'+
         (state.advisorBrief?'<div class="gt-lumi-brief">'+briefHtml+'</div>':'')+
-        '<div class="gt-lumi-thread" aria-live="polite">'+chatHistoryHtml+(state.advisorBusy?'<p class="gt-lumi-thinking" role="status">✦ Lumi is reflecting…</p>':'')+'</div></div>'+
+        '<div class="gt-lumi-thread" aria-live="polite">'+chatHistoryHtml+(state.advisorBusy?'<p class="gt-lumi-thinking" role="status"><span class="gt-lumi-dots" aria-hidden="true"><i></i><i></i><i></i></span> Lumi is reflecting…</p>':'')+'</div></div>'+
         '<div class="gt-lumi-composer"><form class="gt-lumi-form" onsubmit="event.preventDefault();App.submitAdvisorQuestion(this);">'+
         '<textarea id="lumi-question-input" class="form-control gt-note-editor" name="question" rows="3" maxlength="600" aria-label="Ask Lumi" placeholder="Ask a question..." required></textarea>'+
         '<button type="submit" id="btn-ask-advisor" class="inline-edit-btn gt-lumi-send" aria-label="Send question"'+(state.advisorBusy?' disabled':'')+'>↑</button></form>'+

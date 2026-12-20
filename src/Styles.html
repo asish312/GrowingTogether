@@ -3013,6 +3013,59 @@
   #loading-state.gt-bp-loader[data-loading-kind="screen"] .gt-bp-stage{width:min(280px,70vw);}
   [data-gt-motion="off"] .gt-bp-ring,[data-gt-motion="off"] .gt-bp-axis,[data-gt-motion="off"] .gt-bp-star,[data-gt-motion="off"] .gt-bp-dot,[data-gt-motion="off"] .gt-bp-glow,[data-gt-motion="off"] .gt-bp-core{animation:none !important;}
   @media(prefers-reduced-motion:reduce){.gt-bp-ring,.gt-bp-axis,.gt-bp-star,.gt-bp-dot,.gt-bp-glow,.gt-bp-core{animation:none !important;}}
+  /* =====================================================================
+     LIVING ANIMATED LUMI AI ORB & THOUGHT PULSE
+     ===================================================================== */
+  #floating-lumi-dock{
+    position:fixed;
+    overflow:visible !important;
+    transition:transform .28s cubic-bezier(.22,1,.36,1),box-shadow .3s ease !important;
+  }
+  #floating-lumi-dock::before{
+    content:'';position:absolute;inset:-6px;border-radius:50%;
+    border:1px solid rgba(245,200,107,.38);
+    border-top-color:rgba(120,235,205,.72);
+    animation:gtLumiOrbit 9s linear infinite;
+    pointer-events:none;
+  }
+  #floating-lumi-dock::after{
+    content:'';position:absolute;inset:-12px;border-radius:50%;
+    background:radial-gradient(circle,rgba(245,200,107,.24),rgba(75,227,181,.08) 52%,transparent 72%);
+    animation:gtLumiBreath 3.6s ease-in-out infinite;
+    pointer-events:none;
+  }
+  #floating-lumi-dock:hover{transform:scale(1.08) translateY(-2px) !important;box-shadow:0 0 32px rgba(245,200,107,.45),0 0 14px rgba(75,227,181,.28) !important;}
+  @keyframes gtLumiOrbit{to{transform:rotate(360deg);}}
+  @keyframes gtLumiBreath{0%,100%{transform:scale(.94);opacity:.65;}50%{transform:scale(1.16);opacity:1;}}
+  .gt-lumi-welcome-star{
+    position:relative;display:inline-grid !important;place-items:center;
+    width:52px;height:52px;border-radius:50%;margin:0 auto 10px;
+    background:radial-gradient(circle at 35% 30%,#fff6d6,rgba(245,200,107,.42) 48%,rgba(75,227,181,.16) 100%);
+    border:1px solid rgba(245,200,107,.5);
+    box-shadow:0 0 28px rgba(245,200,107,.38),0 0 12px rgba(75,227,181,.22);
+    animation:gtLumiBreath 3.2s ease-in-out infinite;
+  }
+  .gt-lumi-welcome-star::after{
+    content:'';position:absolute;inset:-6px;border-radius:50%;
+    border:1px dashed rgba(180,230,255,.35);
+    animation:gtLumiOrbit 14s linear infinite;
+  }
+  .gt-lumi-prompt{
+    transition:transform .2s cubic-bezier(.22,1,.36,1),border-color .22s,background-color .22s,box-shadow .24s !important;
+  }
+  .gt-lumi-prompt:hover{
+    transform:translateY(-2px) !important;
+    border-color:rgba(245,200,107,.58) !important;
+    background:linear-gradient(135deg,rgba(245,200,107,.12),rgba(75,227,181,.07)) !important;
+    box-shadow:0 8px 24px rgba(0,0,0,.28),0 0 18px rgba(245,200,107,.14) !important;
+  }
+  .gt-lumi-dots{display:inline-flex;gap:4px;margin-right:6px;vertical-align:middle;}
+  .gt-lumi-dots i{width:5px;height:5px;border-radius:50%;background:#f5c86b;animation:gtLumiDot 1.2s ease-in-out infinite;}
+  .gt-lumi-dots i:nth-child(2){animation-delay:.18s;background:#78e6c8;}
+  .gt-lumi-dots i:nth-child(3){animation-delay:.36s;background:#9ed0ff;}
+  @keyframes gtLumiDot{0%,80%,100%{transform:scale(.6);opacity:.38;}40%{transform:scale(1.25);opacity:1;}}
+  [data-gt-motion="off"] #floating-lumi-dock::before,[data-gt-motion="off"] #floating-lumi-dock::after,[data-gt-motion="off"] .gt-lumi-welcome-star,[data-gt-motion="off"] .gt-lumi-welcome-star::after,[data-gt-motion="off"] .gt-lumi-dots i{animation:none !important;}
+  @media(prefers-reduced-motion:reduce){#floating-lumi-dock::before,#floating-lumi-dock::after,.gt-lumi-welcome-star,.gt-lumi-welcome-star::after,.gt-lumi-dots i{animation:none !important;}}
   /* Ensure floating bottom pill dock hides gracefully when loading screen or modals show */
   body:has(#app-frame[data-gt-loading="startup"]) .desktop-sidebar{visibility:hidden !important;pointer-events:none !important;}
   /* Make active dot pop inside floating dock */
