@@ -452,6 +452,13 @@ var DataService = (function() {
         return memSrc || journal ? dates.concat(journal || []) : null;
       });
     }
+    if (!hidePersonalData && typeof worldPulse_ === 'function') {
+      worldPulse_('family', function() {
+        var overdue = immOverdue > 0;
+        var dueSoon = Boolean(immSummary && immSummary.nextVisit && immSummary.nextVisit.isDueSoon);
+        return { careDueSoon: overdue || dueSoon };
+      });
+    }
     if (memSrc) {
       memCount = mem.rows.length;
       recentMemories = mem.rows.slice(-5).reverse().map(function(r) {

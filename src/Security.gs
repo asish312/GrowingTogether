@@ -252,4 +252,27 @@ function worldSync_(kind, collect) {
   }
   return {};
 }
+
+// Optional owner-only redacted Life Pulse publisher (status/booleans/counts only).
+function worldPulse_(world, collect) {
+  try {
+    if (typeof UniverseSky === 'undefined' || typeof UniverseSky.publishPulse !== 'function')
+      return false;
+    const address = String(
+      PropertiesService.getScriptProperties().getProperty('WORLD_SYNC_EMAIL') || ''
+    )
+      .trim()
+      .toLowerCase();
+    if (!address || address !== String(Session.getActiveUser().getEmail()).trim().toLowerCase())
+      return false;
+    const payload = collect();
+    if (payload && typeof payload === 'object') {
+      UniverseSky.publishPulse(world, payload);
+      return true;
+    }
+  } catch (_) {
+    console.warn('Universe pulse unavailable. Check library permissions and settings.');
+  }
+  return false;
+}
 // END YUTORI ACCESS
