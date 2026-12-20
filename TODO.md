@@ -1,8 +1,8 @@
 # GrowingTogether — Living TODO & Ecosystem Roadmap
 
 > **START HERE (Fresh Session Handoff — no chat history needed)**
-> - **Branch & sync:** `main` synced with `origin/main` (last code commit `81eb4af`, ideas queued in `b1db0d9`).
-> - **Next code task:** Build **Phase 1.5 — "Living Human Threads"** (below): (1) fix top-left title clipping in fullscreen `Life Threads`, (2) add role/configurable `temperament` motion + distinct glowing thread heads + interactive pluck spring physics in `src/Journal.html`, (3) add real `Shared_Moments` light bridges & comeback ripples, (4) optional chapter marks (`Joy` / `Setback-Lesson` / `Comeback` kintsugi knots).
+> - **Current work on `main`** · [Phase 1.5 progress and verification](#living-human-threads). This is the single progress log for Living Human Threads across GrowingTogether and YUTORI.
+> - **Next** · Check the automated run, then use separate parent and child accounts on a private staging copy. The public demo uses fictional records. A push does not deploy the private Apps Script app.
 > - **Verify locally (no `node_modules` needed):** `node scripts/build-demo.mjs && node scripts/validate.mjs && node tests/journal.test.cjs && node tests/companion.test.js && node tests/public-demo.test.mjs`
 > - **Do NOT:** touch `FINORA-Living-World` (frozen `v1.0.0` behind Gate 0), add cartoons/scores/rankings/death dates, break `child` isolation (`Journal.html` must never reference `app-frame`, `living-universe`, `getInitialAppData`, or `askCompanionAdvisor`), or hardcode URLs/workbook IDs.
 
@@ -62,28 +62,29 @@ Inspired by parallel rising light-threads in cosmic time — **rebuilt procedura
 - [ ] **Remaining Multi-Family Milestones:**
   - Verify live parent/child Google accounts on private staging workbook and confirm `FAMILY_MEMBERS` tab creation & sync.
 
-## Phase 1.5 — "Living Human Threads" (Queued Design Ideas · Do Next)
+<a id="living-human-threads"></a>
+## Phase 1.5 — Living Human Threads
 
-Goal: make each Life Thread feel like a real, imperfect, warm, playful human — **without** cartoons, fake scores, or guilt-inducing streaks. All motion stays pure procedural, lightweight, and child-safe.
+**2026-12-20 · Implementation complete · Private rollout pending**
 
-- [ ] **Fix minor top-left clipping** in fullscreen `Life Threads` (`"Life Threads"` title & `"Fictional sample"` subtitle clipped slightly at left/top edge on zoomed/mobile viewports — tighten safe-area padding in `src/Journal.html`).
-- [ ] **Build #1 — Living Personality Motion + Pluckable Strings + Distinct Thread Heads:**
-  - Role-based/configurable optional `temperament` (`Calm`, `Playful`, `Curious`, `Steady`, `Adventurer`) in `FAMILY_MEMBERS` / `localStorage`:
-    - `Child`: lighter, bouncier rhythm + 1–2 playful orbiting mini-sparks around head.
-    - `Parent` / `Grandparent`: slower, steadier warm lantern sway.
-    - `Friend`: gentle organic sway, drifts slightly apart in quiet years, curves closer on shared memories.
-    - Honored/concluded (`memoryYear`, adult-only): calm steady lantern resting at its memory year, shedding occasional upward dust motes on hover.
-  - Interactive **harp-string pluck physics**: tap/drag across any thread → gentle damped vibration + 2–3 tiny starlight sparks (optional subtle harmonic chime only if sound is opted in).
-- [ ] **Build #2 — Real `Shared_Moments` Light Bridges & Comeback Ripples:**
-  - Delicate glowing arcs connecting threads on years with real shared moments (settling as tiny dual-star nodes); never invented for empty years.
-  - **Recovery ("Bounce Light") ripple:** a warm upward light pulse along the thread whenever a real `"try"` / `"comeback"` / `"restart"` / `"win"` entry is recorded — celebrates returning, never punishes gaps.
-  - **Arrival ripples:** when a new person joins (`Partner`, `Child`), thread emerges as a spark with a gentle welcoming wave across nearby threads.
-- [ ] **Build #3 — Optional Chapter Marks (`Joy` · `Setback / Lesson` · `Comeback`):**
-  - Graceful **kintsugi knot / subtle golden loop** on years where a user logs a setback or lesson learned (hover reveals real note & takeaway; never red/broken/shameful).
-  - Floating warm **lantern sparks** (restrained, not confetti) on joyful milestone stars.
-  - Quiet unrecorded gaps simply render softer/translucent (*"Quiet year"*), never dead or failed.
-  - Tap thread head for a 1-line real trace from logs (*"Last shared moment · ..."* or *"Favorite lesson"*).
-- [ ] **Guardrails:** zero fabricated emotions/failures, zero member rankings/scores; `child` view keeps playful motion, bridges, pluckable strings, and comeback ripples while hiding `memoryYear`, hard adult reflections, and mortality framing.
+GrowingTogether owns the family journal and visualization. YUTORI links here for progress and continues to receive only the existing consented signals. FINORA stays frozen. [Usage and workbook compatibility](docs/FAMILY_JOURNAL.md#living-human-threads).
+
+### What changed
+
+- [x] **Fullscreen layout** uses the visible viewport, safe-area insets and measured header and footer space. The title and fictional sample notice have room to wrap. Configure scrolls independently.
+- [x] **Motion** includes five optional temperaments, role defaults, orbiting sparks, warm lanterns, friend drift, adult-only resting lights and hover dust. Tap or sweep to pluck a string. Motion follows both device and app preferences. No audio was added.
+- [x] **Real connections** use an explicitly chosen pair of active members on a shared moment. One arc per pair per year. Unlinked history remains visible without guessing who participated. Earlier pages join the sky as they load.
+- [x] **Arrival and recovery** use an expanding wave on joining and a warm pulse on confirmed attempts, comebacks, restarts and wins. Replay follows recorded years. Quiet years stay soft.
+- [x] **Optional chapters** add joy sparks and gold lesson loops. The shared note remains shared. Only parents can write and receive lesson marks and takeaways. Child accounts keep the playful interactions.
+- [x] **Explore** opens a year or person by keyboard or touch. A head tap shows the latest applicable entry in the loaded pages. No synthetic memories, scores or inferred outcomes.
+- [x] **Storage** accepts both legacy sheet layouts. Only an explicit annotated save extends Shared_Moments with F–I. A custom temperament adds J to FAMILY_MEMBERS. The registry is excluded from dashboard sources. The public adapter keeps demo edits in memory.
+
+### Verification and handoff
+
+- [x] Checked the assembled inline scripts and ran companion and journal assertions in a V8 harness. Added regression cases for old clients, header changes, invalid pairs, archived people, formula input, retries and child redaction.
+- [ ] Verify the Node suites, validation, public build and Chrome tests in GitHub Actions. The new narrow-screen test covers the heading, motion preference, saved temperament, journal form, bridge and lesson rendering, child switch and drag.
+- [ ] Verify on a private staging workbook with separate parent and child accounts. Check the optional columns, parent-only takeaway, a retry and the existing owner-only bridge. Leave production untouched until verified.
+- [ ] Check pinch zoom, notches, touch targets, reduced motion and sustained frame pacing on physical phones.
 
 ---
 

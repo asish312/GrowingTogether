@@ -16,13 +16,13 @@
       const storeKey = 'gt.lifeThreads.v1';
       const reduce = matchMedia('(prefers-reduced-motion: reduce)');
       const samplePeople = () => [
-        { id: 'grandma', label: 'Grandmother', role: 'Family', startYear: nowYear - 34, memoryYear: nowYear - 6, self: false },
-        { id: 'mom', label: 'Mom', role: 'Family', startYear: nowYear - 34, memoryYear: null, self: false },
+        { id: 'grandma', label: 'Grandmother', role: 'Grandparent', startYear: nowYear - 34, memoryYear: nowYear - 6, self: false },
+        { id: 'mom', label: 'Mom', role: 'Parent', startYear: nowYear - 34, memoryYear: null, self: false },
         { id: 'self', label: 'You', role: 'Self', startYear: nowYear - 34, memoryYear: null, self: true },
-        { id: 'dad', label: 'Dad', role: 'Family', startYear: nowYear - 34, memoryYear: null, self: false },
+        { id: 'dad', label: 'Dad', role: 'Parent', startYear: nowYear - 34, memoryYear: null, self: false },
         { id: 'friend', label: 'Childhood friend', role: 'Friend', startYear: nowYear - 28, memoryYear: null, self: false },
-        { id: 'partner', label: 'Partner', role: 'Family', startYear: nowYear - 7, memoryYear: null, self: false },
-        { id: 'kid', label: 'Child', role: 'Family', startYear: nowYear - 3, memoryYear: null, self: false }
+        { id: 'partner', label: 'Partner', role: 'Partner', startYear: nowYear - 7, memoryYear: null, self: false },
+        { id: 'kid', label: 'Child', role: 'Child', startYear: nowYear - 3, memoryYear: null, self: false }
       ];
       const safeLoad = () => {
         try {
@@ -44,9 +44,9 @@
         p: i * 1.17
       }));
 
-      let people = safeLoad();
+      let people = demo ? safeLoad() : [];
       let sheetSynced = false;
-      let role = 'parent';
+      let role = 'child';
       let moments = [];
       let cursorYear = nowYear;
       let playing = false;
@@ -65,9 +65,272 @@
       let hitStars = [];
       let selectedYear = null;
 
+      const moods = {
+        Calm: [0.43, 3, '#a3d7ff'],
+        Playful: [1.7, 6, '#85f1dd'],
+        Curious: [0.82, 5, '#ceb6ff'],
+        Steady: [0.34, 2.5, '#ffd399'],
+        Adventurer: [1.08, 8, '#ffb593']
+      };
+      const defaults = { child: 'Playful', parent: 'Steady', grandparent: 'Steady', friend: 'Curious', partner: 'Steady' };
+      const moodOf = p => Object.hasOwn(moods, p.temperament) ? p.temperament : defaults[String(p.role).toLowerCase()] || 'Calm';
+      const yearOf = e => Number(String(e.date).slice(0, 4));
+      const recovery = e => ['try', 'comeback', 'restart', 'win'].some(k => e.key === k || e.chapter === k);
+      const stillSky = () => reduce.matches || document.documentElement.dataset.gtMotion === 'off';
+      const springs = new Map();
+      let arrival = null;
+      let pulse = null;
+      let byYear = new Map();
+      let labels = new Map();
+      let headerHeight = 96;
+      let footerHeight = 130;
+      let dismiss = () => {};
+      let syncYear = () => {};
+      let lastFocus = null;
+      let previousOverflow = '';
+      let revision = 0;
+
+      // Group only the pages actually loaded. One arc per explicit pair and year.
+      function indexMoments(entries) {
+        byYear = new Map();
+        for (const entry of entries) {
+          const year = yearOf(entry);
+          if (!Number.isInteger(year) || year < 1900 || year > nowYear) continue;
+          if (!byYear.has(year)) byYear.set(year, { entries: [], pairs: new Map(), ids: new Set() });
+          const group = byYear.get(year);
+          group.entries.push(entry);
+          if (entry.pair?.length === 2 && entry.pair[0] !== entry.pair[1]) {
+            const ids = [...entry.pair].sort();
+            group.pairs.set(JSON.stringify(ids), ids);
+            ids.forEach(id => group.ids.add(id));
+          }
+        }
+      }
+
+      function dot(x, y, radius, color, glow = 0) {
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, 2 * Math.PI);
+        ctx.fillStyle = color;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = glow;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+
+      function pluck(thread, y, direction) {
+        if (!stillSky()) springs.set(thread.id, {
+          time: elapsed, y: Math.max(thread.y1, Math.min(y, thread.y0)), direction
+        });
+        wake();
+      }
+
+      function drawHead(t, scale) {
+        const { x, y1: y, color, mood, ended, p } = t;
+        const size = (p.self ? 4.6 : ended ? 3 : 3.7) * scale;
+        const phase = elapsed * moods[mood][0] + t.index;
+        const lantern = ended || mood === 'Steady';
+        const light = lantern ? '#ffd599' : color;
+        ctx.save();
+        ctx.globalAlpha = 0.16;
+        dot(x, y, size * (lantern ? 2.6 : 2.1), light, 13 * scale);
+        ctx.globalAlpha = 1;
+        dot(x, y, size, light, 11 * scale);
+        dot(x, y, size * 0.55, '#fff9e9');
+        if (fullscreen && !ended && (mood === 'Playful' || mood === 'Curious')) {
+          for (let k = 0; k < (mood === 'Playful' ? 2 : 1); k++) {
+            const a = phase + Math.PI * k;
+            dot(x + Math.cos(a) * 10, y + Math.sin(a) * 6, 1.45, light, 5);
+          }
+        }
+        if (fullscreen && !ended && mood === 'Adventurer') {
+          for (const sign of [-1, 1]) dot(x + sign * 7, y + 4, 1.3, light, 4);
+        }
+        if (fullscreen && ended && hoverThread?.id === t.id && !stillSky()) {
+          for (let k = 0; k < 3; k++) {
+            const u = (elapsed * 0.46 + k / 3) % 1;
+            ctx.globalAlpha = 1 - u;
+            dot(x + 6 * Math.sin(k + u * 4), y - u * 28, 1.2, light);
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawThreads(w, lo, yForYear) {
+        const pad = fullscreen ? Math.max(64, w * 0.12) : w * 0.08;
+        const spacing = Math.max(1, w - 2 * pad) / Math.max(1, people.length - 1);
+        const tracks = new Map();
+        const scale = fullscreen ? 1 : 0.55;
+        const still = stillSky();
+        hitStars = [];
+        hitThreads = [];
+        const welcome = arrival && !still ? elapsed - arrival.time : Infinity;
+        if (welcome > 2) arrival = null;
+        const bounce = pulse && !still ? elapsed - pulse.time : Infinity;
+        if (bounce > 1.9) pulse = null;
+
+        people.forEach((p, index) => {
+          if (p.startYear > cursorYear) return;
+          const ended = role !== 'child' && !!p.memoryYear && p.memoryYear <= cursorYear;
+          const end = ended ? p.memoryYear : cursorYear;
+          const y0 = yForYear(p.startYear);
+          const mood = ended ? 'Steady' : moodOf(p);
+          const [speed, sway, tint] = moods[mood];
+          const color = ended ? '#efc891' : /^#[a-f0-9]{6}$/i.test(p.color) ? p.color : p.self ? '#ffda91' : tint;
+          const phase = elapsed * speed + index * 1.85;
+          const y1 = yForYear(end) + (!ended && mood === 'Playful' ? 2.6 * Math.sin(phase * 1.8) : 0);
+          const base = people.length === 1 ? w / 2 : pad + index * spacing;
+          const hover = fullscreen && hoverThread?.id === p.id;
+          const spring = springs.get(p.id);
+          const age = spring && !still ? elapsed - spring.time : Infinity;
+          if (age > 1.3) springs.delete(p.id);
+          const vibration = age < 1.3 ? spring.direction * 14 * Math.exp(-4.5 * age) * Math.sin(22 * age) : 0;
+          const distance = arrival ? Math.abs(index - arrival.index) : Infinity;
+          const wave = welcome - 0.14 * distance;
+          const ripple = wave > 0 && wave < 1.25 ? 7 * Math.sin(6 * wave) * Math.exp(-2.2 * wave) : 0;
+          const friend = String(p.role).toLowerCase() === 'friend';
+          const toward = base < w / 2 ? 1 : -1;
+          const linked = friend ? [...byYear].filter(([year, group]) =>
+            year >= p.startYear && year <= end && group.ids.has(p.id)).map(([year]) => yForYear(year)) : [];
+          const xAt = y => {
+            const f = Math.max(0, Math.min(1, (y0 - y) / Math.max(1, y0 - y1)));
+            const drift = friend ? toward * (-4 + 12 * linked.reduce((v, py) =>
+              Math.max(v, Math.max(0, 1 - Math.abs(y - py) / 42)), 0)) : 0;
+            const weave = Math.sin(phase + f * 5) * sway + Math.cos(phase * 0.63 - f * 8) * 1.6;
+            const kick = vibration ? vibration * Math.exp(-Math.abs(y - spring.y) / 95) : 0;
+            const offset = (ended ? 0 : weave + ripple + drift) + kick;
+            return base + Math.max(-spacing * 0.38, Math.min(spacing * 0.38, offset * scale));
+          };
+          const t = { id: p.id, p, index, y0, y1, xAt, x: xAt(y1), color, mood, ended, end };
+          tracks.set(p.id, t);
+          if (fullscreen) hitThreads.push(t);
+          ctx.save();
+          ctx.lineWidth = (hover ? 2.5 : p.self ? 2 : 1.35);
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = (hover ? 0.93 : ended ? 0.4 : p.self ? 0.65 : 0.45) * (fullscreen ? 1 : 0.42);
+          ctx.beginPath();
+          ctx.moveTo(xAt(y0), y0);
+          for (let k = 1; k <= 40; k++) {
+            const y = y0 + (y1 - y0) * k / 40;
+            ctx.lineTo(xAt(y), y);
+          }
+          ctx.stroke();
+          ctx.restore();
+          if (age < 0.65) {
+            ctx.save();
+            ctx.globalAlpha = 1 - age / 0.65;
+            for (let k = -1; k <= 1; k++)
+              dot(xAt(spring.y) + k * age * 32, spring.y - age * (32 - 10 * k * k), 1.5, '#ffedc6', 6);
+            ctx.restore();
+          }
+          if (distance === 0 && welcome < 1.4) {
+            const py = y0 + (y1 - y0) * Math.min(1, welcome);
+            ctx.save();
+            ctx.globalAlpha = 1 - welcome / 1.4;
+            ctx.beginPath();
+            ctx.arc(xAt(y0), y0, 4 + welcome * Math.min(108, spacing * 1.6), 0, Math.PI * 2);
+            ctx.strokeStyle = '#ffe5a4';
+            ctx.stroke();
+            dot(xAt(py), py, 5, '#fff4c8', 18);
+            ctx.restore();
+          }
+          if (pulse && !ended && (pulse.ids.length ? pulse.ids.includes(p.id) : p.self || (!people.some(m => m.self) && !index))) {
+            const py = y0 + (y1 - y0) * Math.min(1, bounce / 1.5);
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, (1.9 - bounce) * 2.5);
+            for (let k = 0; k < 8; k++) {
+              const y = Math.min(y0, py + k * 3);
+              dot(xAt(y), y, 4 - k * 0.45, '#ffda86', 10);
+              ctx.globalAlpha *= 0.78;
+            }
+            ctx.restore();
+          }
+        });
+
+        const self = [...tracks.values()].find(t => t.p.self);
+        for (const [year, group] of byYear) {
+          if (year < lo || year > cursorYear) continue;
+          const y = yForYear(year);
+          const visible = t => t && t.p.startYear <= year && year <= t.end;
+          const nodes = new Set();
+          for (const [a, b] of group.pairs.values()) {
+            const left = tracks.get(a), right = tracks.get(b);
+            if (!visible(left) || !visible(right)) continue;
+            const x = left.xAt(y), z = right.xAt(y);
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.quadraticCurveTo((x + z) / 2, y - Math.min(46, Math.abs(z - x) * 0.36), z, y);
+            ctx.strokeStyle = fullscreen ? 'rgba(140,232,244,.6)' : 'rgba(140,232,244,.24)';
+            ctx.shadowColor = '#70eaff';
+            ctx.shadowBlur = fullscreen ? 6 : 0;
+            ctx.stroke();
+            ctx.restore();
+            nodes.add(left);
+            nodes.add(right);
+          }
+          if (!nodes.size || group.entries.some(e => !e.pair?.length)) nodes.add(visible(self) ? self : null);
+          for (const t of nodes) {
+            const x = t ? t.xAt(y) : w - 26;
+            const entries = group.entries.filter(e => {
+              if (e.pair?.length && e.pair.every(id => visible(tracks.get(id)))) return t && e.pair.includes(t.id);
+              return t === self || !t;
+            });
+            // Offset a star beside a coincident head so both remain independently tappable.
+            const sx = t && Math.abs(y - t.y1) < 14 ? x + Math.min(19, spacing * 0.39) : x;
+            ctx.save();
+            if (t) {
+              ctx.beginPath();
+              ctx.moveTo(t.xAt(Math.min(t.y0, y + 8)), Math.min(t.y0, y + 8));
+              ctx.lineTo(x, y);
+              ctx.lineTo(sx, y);
+              ctx.strokeStyle = t.color;
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+            dot(sx, y, (year === selectedYear ? 5.6 : 3.8) * scale, '#89eeff', 10 * scale);
+            if (fullscreen) {
+              const lesson = role === 'child' ? null : entries.find(e => e.chapter === 'lesson');
+              if (lesson) {
+                ctx.beginPath();
+                ctx.ellipse(sx, y, 9, 5, -0.65, 0, Math.PI * 2);
+                ctx.strokeStyle = '#ffc977';
+                ctx.lineWidth = 1.6;
+                ctx.stroke();
+              }
+              if (entries.some(e => e.chapter === 'joy' || e.chapter === 'win')) {
+                for (let k = 0; k < 2; k++) {
+                  const f = (elapsed * 0.36 + 0.5 * k + 0.2) % 1;
+                  ctx.globalAlpha = 1 - f * 0.8;
+                  dot(sx + (k ? -4 : 4), y - 5 - f * 14, 1.6, '#ffcf79', 5);
+                }
+              }
+              hitStars.push({ year, x: sx, y, lesson });
+            }
+            ctx.restore();
+          }
+        }
+        for (const t of tracks.values()) {
+          drawHead(t, scale);
+          if (!fullscreen) continue;
+          const narrow = spacing < 110 && people.length > 1;
+          ctx.font = (t.p.self ? '600 ' : '500 ') + (narrow ? '11px' : '12px') + ' system-ui,sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = t.p.self ? '#ffe5aa' : '#deebff';
+          const width = Math.max(24, Math.min(pad * 1.65, spacing * (narrow ? 1.7 : 0.94)));
+          let name = t.p.label;
+          if (ctx.measureText(name).width > width) {
+            const chars = Array.from(name);
+            while (chars.length > 1 && ctx.measureText(chars.join('') + '…').width > width) chars.pop();
+            name = chars.join('');
+          }
+          if (!narrow || spacing >= 24 || hoverThread?.id === t.id)
+            ctx.fillText(name === t.p.label ? name : name + '…', t.x, t.y1 - (narrow && t.index % 2 ? 32 : 16));
+        }
+      }
+
       const minYear = () => {
         const years = people.map((p) => p.startYear).filter(Number.isFinite);
-        return Math.min(nowYear - 10, years.length ? Math.min(...years) : nowYear - 30);
+        return Math.min(nowYear - 10, ...years, ...byYear.keys());
       };
 
       function ensureCanvas() {
@@ -81,7 +344,23 @@
         // Insert cleanly behind the shell without referencing parent-only DOM IDs.
         document.body.prepend(skyCanvas);
         ctx = skyCanvas.getContext('2d');
-        window.addEventListener('resize', () => { resize(); wake(); });
+        const refreshSize = () => { resize(); wake(); };
+        window.addEventListener('resize', refreshSize);
+        window.visualViewport?.addEventListener('resize', refreshSize);
+        window.visualViewport?.addEventListener('scroll', refreshSize);
+        const motionChanged = () => {
+          if (stillSky()) {
+            playing = false;
+            springs.clear();
+            arrival = pulse = null;
+          }
+          syncYear();
+          wake();
+        };
+        reduce.addEventListener?.('change', motionChanged);
+        new MutationObserver(motionChanged).observe(document.documentElement, {
+          attributes: true, attributeFilter: ['data-gt-motion']
+        });
         document.addEventListener('visibilitychange', () => { lastMs = 0; wake(); });
         document.addEventListener('keydown', (e) => {
           if (e.key === 'Escape' && fullscreen) setFullscreen(false);
@@ -92,8 +371,16 @@
 
       function resize() {
         if (!skyCanvas || !ctx) return;
-        const w = Math.max(1, window.innerWidth);
-        const h = Math.max(1, window.innerHeight);
+        const view = fullscreen && window.visualViewport;
+        const w = Math.max(1, view?.width || window.innerWidth);
+        const h = Math.max(1, view?.height || window.innerHeight);
+        for (const node of [skyCanvas, overlay]) {
+          if (!node) continue;
+          Object.assign(node.style, {
+            width: w + 'px', height: h + 'px',
+            left: (view?.offsetLeft || 0) + 'px', top: (view?.offsetTop || 0) + 'px'
+          });
+        }
         const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
         skyCanvas.width = Math.ceil(w * dpr);
         skyCanvas.height = Math.ceil(h * dpr);
@@ -105,19 +392,28 @@
         if (!ctx || document.hidden) return;
         const dt = Math.min(0.05, lastMs ? (ms - lastMs) / 1000 : 0.016);
         lastMs = ms;
-        const still = reduce.matches;
+        const still = stillSky();
         if (!still) elapsed += dt;
 
         const lo = minYear();
         if (playing) {
           const f = Math.min(1, (ms - playStart) / 9000);
-          cursorYear = Math.round(lo + (nowYear - lo) * f);
+          const next = Math.round(lo + (nowYear - lo) * f);
           if (f >= 1) playing = false;
-          onChange.forEach((fn) => fn());
+          if (cursorYear !== next || !playing) {
+            if (next !== cursorYear) {
+              const index = people.findIndex(p => p.startYear === next);
+              if (index >= 0) arrival = { index, time: elapsed };
+              const entry = byYear.get(next)?.entries.find(recovery);
+              if (entry) pulse = { time: elapsed, ids: entry.pair || [] };
+            }
+            cursorYear = next;
+            syncYear();
+          }
         }
 
-        const w = window.innerWidth;
-        const h = window.innerHeight;
+        const w = skyCanvas.clientWidth;
+        const h = skyCanvas.clientHeight;
         ctx.clearRect(0, 0, w, h);
 
         if (fullscreen) {
@@ -137,15 +433,16 @@
           }
         }
 
-        const topY = fullscreen ? Math.max(96, h * 0.14) : 28;
-        const botY = fullscreen ? h - Math.max(122, h * 0.18) : h - 18;
+        const topY = fullscreen ? Math.max(headerHeight + 45, h * 0.19) : 28;
+        const botY = fullscreen ? Math.max(topY + 12, h - footerHeight - 28) : h - 18;
         const span = Math.max(1, nowYear - lo);
         const yForYear = (y) => botY - ((y - lo) / span) * (botY - topY);
 
         if (fullscreen) {
           ctx.font = '11px ui-monospace, SFMono-Regular, monospace';
           ctx.fillStyle = 'rgba(184,206,236,.48)';
-          const step = span > 28 ? 10 : 5;
+          const step = Math.max(span > 28 ? 10 : 5, Math.ceil(22 * span / (botY - topY)));
+          ctx.textAlign = 'left';
           for (let y = Math.ceil(lo / step) * step; y <= nowYear; y += step) {
             const py = yForYear(y);
             ctx.fillRect(Math.max(14, w * 0.03), py, 7, 1);
@@ -153,101 +450,7 @@
           }
         }
 
-        const padX = fullscreen ? Math.max(54, w * 0.12) : Math.max(36, w * 0.08);
-        const usableW = Math.max(80, w - padX * 2);
-        const selfIdx = Math.max(0, people.findIndex((p) => p.self));
-        const isChild = role === 'child';
-        const memYears = new Set(
-          moments.map((e) => Number(String(e.date || '').slice(0, 4))).filter((n) => n >= lo && n <= cursorYear)
-        );
-        const compact = w < 640;
-        if (fullscreen) { hitThreads = []; hitStars = []; }
-
-        people.forEach((p, i) => {
-          if (cursorYear < p.startYear) return;
-          const frac = people.length === 1 ? 0.5 : i / (people.length - 1);
-          const baseX = padX + frac * usableW;
-          const endYear = !isChild && p.memoryYear && p.memoryYear < cursorYear ? p.memoryYear : cursorYear;
-          const ended = !isChild && p.memoryYear && p.memoryYear < cursorYear;
-          const y0 = yForYear(p.startYear);
-          const y1 = yForYear(endYear);
-          const hue = p.self ? 40 : p.role === 'Friend' ? 196 : p.role === 'Mentor' ? 265 : 210;
-          const isHover = fullscreen && hoverThread && hoverThread.id === p.id;
-          const alphaScale = fullscreen ? 1 : 0.42;
-          const strokeAlpha = Math.min(1, (p.self ? 0.96 : ended ? 0.36 : 0.72) * alphaScale + (isHover ? 0.25 : 0));
-
-          ctx.save();
-          const hasHex = p.color && /^#[0-9a-f]{6}$/i.test(p.color);
-          if (hasHex && !ended) {
-            ctx.globalAlpha = strokeAlpha;
-            ctx.strokeStyle = p.color;
-          } else {
-            ctx.strokeStyle = p.self
-              ? 'rgba(244,203,128,' + strokeAlpha + ')'
-              : 'hsla(' + hue + ',76%,86%,' + strokeAlpha + ')';
-          }
-          ctx.lineWidth = p.self ? (fullscreen ? 2.6 : 2.15) : (fullscreen ? (isHover ? 2.4 : 1.5) : 1.25);
-          if (p.self || isHover) {
-            ctx.shadowColor = p.self
-              ? 'rgba(244,203,128,' + (fullscreen ? 0.78 : 0.38) + ')'
-              : 'hsla(' + hue + ',80%,76%,.72)';
-            ctx.shadowBlur = fullscreen ? 18 : 5;
-          }
-          ctx.beginPath();
-          const segs = 32;
-          let headX = baseX;
-          for (let k = 0; k <= segs; k++) {
-            const f = k / segs;
-            const py = y0 + (y1 - y0) * f;
-            const joinPull = p.startYear > lo ? Math.exp(-f * 4.2) * (i < selfIdx ? -36 : 36) : 0;
-            const weave = Math.sin(f * 5.2 + i * 1.9 + elapsed * 0.42) * (fullscreen ? 6 : 4);
-            const px = baseX + joinPull + weave;
-            if (k === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-            if (k === segs) headX = px;
-          }
-          ctx.stroke();
-
-          if (fullscreen) {
-            hitThreads.push({
-              id: p.id, label: p.label, role: p.role, startYear: p.startYear,
-              memoryYear: isChild ? null : p.memoryYear, self: p.self,
-              x: headX, y0, y1
-            });
-          }
-
-          // Thread head star
-          ctx.beginPath();
-          ctx.arc(headX, y1, p.self ? (fullscreen ? 5 : 3.2) : ended ? 2.6 : (fullscreen ? (isHover ? 4.8 : 3.5) : 2.1), 0, Math.PI * 2);
-          ctx.fillStyle = p.self ? '#ffebb8' : ended ? 'rgba(190,214,244,.52)' : '#eef5ff';
-          ctx.fill();
-
-          // Shared_Moments glowing memory stars along Self thread (clickable in fullscreen)
-          if (p.self) {
-            for (const my of memYears) {
-              const py = yForYear(my);
-              ctx.beginPath();
-              ctx.arc(headX, py, fullscreen ? (selectedYear === my ? 7.5 : 5.6) : 3.4, 0, Math.PI * 2);
-              ctx.fillStyle = 'rgba(122,232,255,' + (fullscreen ? 0.92 : 0.55) + ')';
-              ctx.shadowColor = '#7ae8ff';
-              ctx.shadowBlur = fullscreen ? 16 : 8;
-              ctx.fill();
-              if (fullscreen) hitStars.push({ year: my, x: headX, y: py });
-            }
-          }
-
-          // Labels appear cleanly ONLY in full-screen Zen view (zero clutter behind UI cards).
-          if (fullscreen) {
-            ctx.shadowBlur = 0;
-            ctx.font = (p.self ? '600 ' : '500 ') + (compact ? '10px' : '12px') + ' system-ui,sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillStyle = p.self ? '#ffe5aa' : ended ? 'rgba(182,202,230,.58)' : 'rgba(234,243,255,.9)';
-            // Stagger slightly on narrow phone screens to prevent label collisions.
-            const yOffset = compact && i % 2 === 1 ? -24 : -11;
-            ctx.fillText(p.label, headX, Math.max(58, y1 + yOffset));
-          }
-          ctx.restore();
-        });
+        drawThreads(w, lo, yForYear);
 
         if (!document.hidden && (!still || playing)) raf = requestAnimationFrame(draw);
       }
@@ -262,20 +465,20 @@
         overlay.id = 'gt-life-threads-overlay';
         overlay.hidden = true;
         overlay.style.cssText =
-          'position:fixed;inset:0;z-index:9999;display:none;flex-direction:column;justify-content:space-between;padding:max(20px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left));pointer-events:none;color:#eef4ff;font:14px/1.45 system-ui,-apple-system,sans-serif;';
+          'position:fixed;inset:0;z-index:9999;display:none;flex-direction:column;justify-content:space-between;box-sizing:border-box;padding:calc(16px + env(safe-area-inset-top,0px)) calc(18px + env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) calc(18px + env(safe-area-inset-left,0px));pointer-events:none;color:#eef4ff;font:14px/1.45 system-ui,-apple-system,sans-serif;';
         const sr = overlay.attachShadow({ mode: 'open' });
         sr.innerHTML = `
           <style>
             *{box-sizing:border-box}
-            .top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;pointer-events:auto}
-            h2{margin:0;font:normal clamp(22px,3vw,30px) Georgia,serif;color:#fff8ea;letter-spacing:.01em;text-shadow:0 4px 20px rgba(0,0,0,.6)}
-            .sub{margin:4px 0 0;font-size:12px;color:#b2c8e2}
+            .top{display:flex;flex:none;align-items:flex-start;justify-content:space-between;gap:12px;pointer-events:auto}
+            h2{margin:0;line-height:1.25;font:normal clamp(22px,3vw,30px)/1.25 Georgia,serif;color:#fff8ea;letter-spacing:.01em;text-shadow:0 4px 20px rgba(0,0,0,.6)}
+            .sub{margin:4px 0 0;overflow-wrap:anywhere;font-size:12px;color:#b2c8e2}
             button{font:inherit;font-size:12.5px;min-height:38px;padding:7px 15px;border-radius:999px;border:1px solid rgba(232,240,255,.22);background:rgba(8,14,30,.72);color:#eef4ff;cursor:pointer;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
             button:hover{border-color:rgba(242,203,130,.65)}
             button.primary{border-color:rgba(242,203,130,.55);background:rgba(242,203,130,.18);color:#fff8ea}
             .bottom{display:grid;gap:10px;pointer-events:auto;max-width:860px;width:100%;margin:0 auto}
             .bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;border-radius:18px;border:1px solid rgba(232,240,255,.14);background:rgba(6,11,24,.72);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
-            .bar input[type=range]{flex:1;min-width:140px;accent-color:#f2cb82}
+            .bar input[type=range]{flex:1;min-width:64px;accent-color:#f2cb82}
             .yr{font:600 12.5px/1 ui-monospace,SFMono-Regular,monospace;color:#f2cb82;min-width:44px;text-align:right}
             .note{margin:0 auto;width:fit-content;max-width:92%;text-align:center;font-size:12px;line-height:1.4;color:rgba(232,240,255,.92);padding:5px 14px;border-radius:999px;background:rgba(5,9,20,.68);border:1px solid rgba(255,255,255,.08);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);text-shadow:0 2px 10px rgba(0,0,0,.7)}
             details{border-radius:16px;border:1px solid rgba(232,240,255,.14);background:rgba(6,11,24,.84);backdrop-filter:blur(18px);padding:8px 14px;max-height:42vh;overflow:auto}
@@ -283,18 +486,40 @@
             .rows{display:grid;gap:6px;margin:8px 0}
             .row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.04);font-size:12.5px}
             .row small{color:#9eb6d4}
-            .add{display:grid;grid-template-columns:1.35fr .75fr .65fr .65fr 40px auto;gap:8px;margin-top:8px;align-items:center}
+            .add{display:grid;grid-template-columns:1.2fr 1fr 1fr .8fr .8fr 40px auto;gap:8px;margin-top:8px;align-items:center}
             .add input[type=color]{padding:2px;height:36px;width:40px;cursor:pointer;border-radius:10px}
-            @media(max-width:640px){.add{grid-template-columns:1fr 1fr;gap:6px}.add #in-label{grid-column:1 / -1}}
+            @media(max-width:780px){.add{grid-template-columns:1fr 1fr;gap:6px}.add #in-label{grid-column:1 / -1}}
             .add input,.add select{font:inherit;font-size:12.5px;padding:7px 9px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:#0c1529;color:#eef4ff;min-width:0}
-            .tip{position:fixed;pointer-events:none;padding:7px 12px;border-radius:12px;background:rgba(7,12,26,.9);border:1px solid rgba(242,203,130,.36);font-size:11.5px;color:#eef4ff;box-shadow:0 8px 26px rgba(0,0,0,.55);transform:translate(-50%,-120%);white-space:nowrap}
-            .mem-pop{position:fixed;right:max(22px,env(safe-area-inset-right));top:76px;width:min(320px,calc(100vw - 44px));max-height:46vh;overflow:auto;padding:14px 16px;border-radius:16px;background:rgba(7,12,26,.92);border:1px solid rgba(122,232,255,.38);backdrop-filter:blur(18px);pointer-events:auto;box-shadow:0 16px 46px rgba(0,0,0,.6)}
+            .tip{position:absolute;pointer-events:none;padding:7px 12px;border-radius:12px;background:rgba(7,12,26,.9);border:1px solid rgba(242,203,130,.36);font-size:11.5px;color:#eef4ff;box-shadow:0 8px 26px rgba(0,0,0,.55);transform:translate(-50%,-120%);max-width:min(310px,90%);overflow-wrap:anywhere;width:max-content}
+            .mem-pop{position:absolute;right:6%;top:22%;width:min(320px,88%);max-height:46vh;overflow:auto;padding:14px 16px;border-radius:16px;background:rgba(7,12,26,.92);border:1px solid rgba(122,232,255,.38);backdrop-filter:blur(18px);pointer-events:auto;box-shadow:0 16px 46px rgba(0,0,0,.6)}
             .mem-pop h4{margin:0 0 8px;font:normal 16px Georgia,serif;color:#b8f2ff;display:flex;justify-content:space-between;align-items:center}
             .mem-pop article{padding:8px 0;border-top:1px solid rgba(255,255,255,.08);font-size:12.5px}
             .mem-pop small{color:#9ebad8;display:block;font-size:11px}
             @media(max-width:640px){.add{grid-template-columns:1fr 1fr}.add button{grid-column:1/-1}}
+            .top button{flex:none}
+            .row{flex-wrap:wrap;overflow-wrap:anywhere}.row span{flex:1;min-width:86px}
+            select{font:inherit;font-size:12px;background:#0d1930;color:#d3ecff;border:1px solid #465574;border-radius:12px;min-height:36px;padding:4px;max-width:100%}
+            #explore{max-width:135px}
+            #cfg{position:absolute;inset:auto 5% 4%;max-height:75%;background:#081226;z-index:2}
+            .mem-pop{z-index:3;overflow-wrap:anywhere}
+            .bottom{flex:none}
+            .bar{justify-content:center}
+            #error{color:#ffdfa9}
+            @media(max-width:560px){
+              .bar{gap:6px;padding:7px}.bar button,.top button{padding:5px 10px}
+              #scrub{flex-basis:calc(100% - 136px)}
+              #explore{flex:1;max-width:48%}
+              .note{font-size:11px}
+            }
+            @media(max-height:500px){
+              .note{display:none}
+              .sub{font-size:10px;margin:0}
+              .bar{padding:4px;gap:4px}
+              .bar button{padding:3px 7px;min-height:32px}
+              h2{font-size:18px}
+            }
           </style>
-          <div class="tip" id="tip" hidden></div>
+          <div role="status" class="tip" id="tip" hidden></div>
           <div class="mem-pop" id="mem-pop" hidden></div>
           <div class="top">
             <div>
@@ -309,16 +534,21 @@
               <button id="play" class="primary">Replay</button>
               <input id="scrub" type="range" step="1" aria-label="Timeline year" />
               <span class="yr" id="yr"></span>
+              <select id="explore" aria-label="Explore a person or a year"></select>
               <button id="toggle-cfg">Configure</button>
             </div>
             <details id="cfg" hidden>
               <summary>Your circle</summary>
+              <button type="button" id="done">Done</button>
+              <span id="error" role="status"></span>
               <div class="rows" id="rows"></div>
               <form class="add" id="add">
                 <input id="in-label" placeholder="Name or role" maxlength="28" required />
                 <select id="in-role" aria-label="Relationship">
-                  <option>Family</option><option>Friend</option><option>Mentor</option><option>Colleague</option>
+                  <option value="relative">Family</option><option>Parent</option><option>Grandparent</option>
+                  <option>Child</option><option>Partner</option><option>Friend</option><option>Mentor</option><option>Colleague</option>
                 </select>
+                <select id="in-mood" aria-label="Thread temperament"></select>
                 <input id="in-start" type="number" placeholder="Joined yr" aria-label="Start year" required />
                 <input id="in-mem" type="number" placeholder="Memory yr" aria-label="Optional memory year" />
                 <input id="in-color" type="color" value="#9fd2ff" aria-label="Thread color" title="Thread color" />
@@ -328,155 +558,210 @@
             </details>
           </div>`;
         const $ = (s) => sr.querySelector(s);
-        const sync = () => {
-          const lo = minYear();
+        const tip = $('#tip');
+        const memPop = $('#mem-pop');
+        const explore = $('#explore');
+        const cfg = $('#cfg');
+        const options = (select, value) => {
+          select.replaceChildren(new Option('Role default', ''), ...Object.keys(moods).map(m => new Option(m, m)));
+          select.value = value || '';
+        };
+        options($('#in-mood'));
+        $('#in-start').min = '1900';
+        $('#in-start').max = nowYear;
+        $('#in-mem').max = nowYear;
+        const measure = () => {
+          if (!fullscreen) return;
+          headerHeight = $('.top').getBoundingClientRect().bottom - overlay.getBoundingClientRect().top;
+          footerHeight = overlay.getBoundingClientRect().bottom - $('.bottom').getBoundingClientRect().top;
+          wake();
+        };
+        const observer = new ResizeObserver(measure);
+        observer.observe($('.top'));
+        observer.observe($('.bottom'));
+        dismiss = () => {
+          hoverThread = selectedYear = null;
+          tip.hidden = memPop.hidden = true;
+          tip.textContent = '';
+          memPop.replaceChildren();
+          skyCanvas.style.cursor = '';
+          wake();
+        };
+        syncYear = () => {
           const scrub = $('#scrub');
-          scrub.min = String(lo);
+          scrub.min = String(minYear());
           scrub.max = String(nowYear);
-          cursorYear = Math.max(lo, Math.min(nowYear, cursorYear));
           scrub.value = String(cursorYear);
           $('#yr').textContent = String(cursorYear);
-          const isChild = role === 'child';
-          $('#toggle-cfg').hidden = isChild;
-          if (isChild) $('#cfg').hidden = true;
-          $('#in-mem').hidden = isChild;
-          $('#sub').textContent = isChild
-            ? 'Our family sky · shared moments'
-            : demo
-              ? 'Fictional sample · press Configure to edit your circle'
-              : sheetSynced
-                ? 'Synced with FAMILY_MEMBERS sheet · no predicted end dates'
-                : 'Stored on this device · Add a member to create FAMILY_MEMBERS sheet';
-          $('#note').textContent = isChild
-            ? 'Growing side by side — every shared moment shines along our threads.'
-            : 'Time together is finite. Be grateful, stay curious, and keep learning with intention.';
+          $('#play').hidden = stillSky();
+          $('#play').textContent = playing ? 'Pause' : 'Replay';
+          $('#note').textContent = (byYear.has(cursorYear) ? '' : 'Quiet year · ') +
+            (role === 'child' ? 'Growing side by side — every shared moment shines along our threads.'
+              : 'Pluck a thread, tap a light or explore a year.');
+        };
+        let saving = false;
+        const change = async (action, member) => {
+          if (saving || role === 'child') return;
+          saving = true;
+          const current = ++revision;
+          $('#error').textContent = '';
+          try {
+            if (!demo && (sheetSynced || action === 'add')) {
+              const res = action === 'remove' ? await call('archiveFamilyMember', member.id)
+                : action === 'edit' ? await call('setFamilyTemperament', member.id, member.temperament)
+                : await call('saveFamilyMember', member);
+              if (current !== revision || role === 'child') return;
+              if (!Array.isArray(res?.members) || !(res.saved || res.archived)) throw Error();
+              people = res.members;
+              sheetSynced = true;
+            } else {
+              if (action === 'remove') people = people.filter(p => p.id !== member.id);
+              else if (action === 'add') people.push(member);
+              else people = people.map(p => p.id === member.id ? member : p);
+              safeSave(people);
+            }
+            if (action === 'add') {
+              $('#add').reset();
+              cfg.hidden = true;
+              cursorYear = nowYear;
+              playing = false;
+              if (!stillSky()) arrival = { index: people.findIndex(p => p.id === member.id), time: elapsed };
+            }
+            document.dispatchEvent(new Event('gt-circle-change'));
+          } catch (_) {
+            $('#error').textContent = 'Could not confirm this change. Refresh Our moments to check.';
+          } finally {
+            saving = false;
+            sync();
+            wake();
+          }
+        };
+        const sync = () => {
+          cursorYear = Math.max(minYear(), Math.min(nowYear, cursorYear));
+          syncYear();
+          const child = role === 'child';
+          $('#toggle-cfg').hidden = child;
+          $('#in-mem').hidden = child;
+          $('#reset').hidden = sheetSynced || child;
+          $('#sub').textContent = child ? 'Our family sky · shared moments'
+            : demo ? 'Fictional sample · configure your circle'
+            : sheetSynced ? 'Your family circle' : 'Configure your circle to get started';
+          explore.replaceChildren(new Option('Explore…', ''));
+          for (const year of [...byYear.keys()].sort((a,b) => b - a))
+            explore.add(new Option('Moments · ' + year, 'y' + year));
+          people.forEach((p, i) => explore.add(new Option(p.label, 'p' + i)));
           const rows = $('#rows');
           rows.replaceChildren();
-          people.forEach((p, idx) => {
-            const r = document.createElement('div');
-            r.className = 'row';
+          if (child) {
+            cfg.hidden = true;
+            $('#add').reset();
+            return;
+          }
+          people.forEach(p => {
+            const row = document.createElement('div');
+            row.className = 'row';
             const left = document.createElement('span');
-            const st = document.createElement('strong');
-            st.textContent = p.label;
-            if (p.self) st.style.color = '#f2cb82';
-            const sm = document.createElement('small');
-            const memTxt = !isChild && p.memoryYear ? ' – ' + p.memoryYear + ' (remembered)' : ' – present';
-            sm.textContent = '  ' + p.role + ' · ' + p.startYear + memTxt;
-            left.append(st, sm);
-            r.append(left);
+            const name = document.createElement('strong');
+            name.textContent = p.label;
+            const dates = document.createElement('small');
+            dates.textContent = ' · ' + p.role + ' · ' + p.startYear + ' – ' + (p.memoryYear || 'present');
+            left.append(name, dates);
+            const select = document.createElement('select');
+            select.setAttribute('aria-label', p.label + ' temperament');
+            options(select, p.temperament);
+            select.onchange = () => change('edit', { ...p, temperament: select.value });
+            row.append(left, select);
             if (!p.self) {
               const del = document.createElement('button');
-              del.type = 'button';
               del.textContent = sheetSynced ? 'Archive' : 'Remove';
-              del.onclick = () => {
-                if (!demo && sheetSynced) {
-                  call('archiveFamilyMember', p.id)
-                    .then((res) => {
-                      if (res && Array.isArray(res.members)) { people = res.members; sync(); wake(); }
-                    })
-                    .catch(() => {});
-                  return;
-                }
-                people.splice(idx, 1);
-                safeSave(people);
-                sync();
-                wake();
-              };
-              r.append(del);
+              del.onclick = () => change('remove', p);
+              row.append(del);
             }
-            rows.append(r);
+            rows.append(row);
           });
         };
         onChange.push(sync);
         $('#close').onclick = () => setFullscreen(false);
         $('#play').onclick = () => {
-          playing = true;
-          playStart = performance.now();
-          cursorYear = minYear();
-          sync();
-          wake();
+          if (stillSky()) return;
+          dismiss();
+          playing = !playing;
+          if (playing) {
+            playStart = performance.now();
+            cursorYear = minYear();
+          }
+          syncYear();
         };
-        $('#scrub').oninput = (e) => {
+        $('#scrub').oninput = e => {
           playing = false;
           cursorYear = Number(e.target.value);
-          $('#yr').textContent = String(cursorYear);
-          wake();
+          dismiss();
+          syncYear();
         };
         $('#toggle-cfg').onclick = () => {
-          const cfg = $('#cfg');
+          if (role === 'child') return;
+          dismiss();
+          playing = false;
+          syncYear();
           cfg.hidden = !cfg.hidden;
           cfg.open = !cfg.hidden;
+          if (!cfg.hidden) $('#done').focus();
         };
-        $('#add').onsubmit = (e) => {
+        $('#done').onclick = () => {
+          cfg.hidden = true;
+          $('#toggle-cfg').focus();
+        };
+        $('#add').onsubmit = e => {
           e.preventDefault();
           const label = $('#in-label').value.trim();
           const startYear = Number($('#in-start').value);
-          const memRaw = $('#in-mem').value.trim();
-          const memoryYear = memRaw && role !== 'child' ? Number(memRaw) : null;
-          if (!label || !Number.isInteger(startYear) || startYear < 1900 || startYear > nowYear) return;
-          if (memoryYear !== null && (!Number.isInteger(memoryYear) || memoryYear < startYear || memoryYear > nowYear)) return;
-          const rawColor = ($('#in-color') && $('#in-color').value || '').trim();
-          const color = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : '';
-          const newMember = {
-            id: 'm_' + Date.now().toString(36),
-            label,
-            role: $('#in-role').value.toLowerCase(),
-            startYear,
-            memoryYear,
-            color,
-            self: false
-          };
-          if (!demo) {
-            call('saveFamilyMember', newMember)
-              .then((res) => {
-                if (res && Array.isArray(res.members) && res.members.length) {
-                  sheetSynced = true;
-                  people = res.members;
-                  e.target.reset();
-                  sync();
-                  wake();
-                  return;
-                }
-                people.push({ ...newMember, role: $('#in-role').value });
-                safeSave(people);
-                e.target.reset();
-                sync();
-                wake();
-              })
-              .catch(() => {
-                people.push({ ...newMember, role: $('#in-role').value });
-                safeSave(people);
-                e.target.reset();
-                sync();
-                wake();
-              });
+          const memoryYear = $('#in-mem').value ? Number($('#in-mem').value) : null;
+          if (!label || /^[=+@-]/.test(label) || (memoryYear && memoryYear < startYear)) {
+            $('#error').textContent = 'Check the name and years.';
             return;
           }
-          people.push({ ...newMember, role: $('#in-role').value });
-          safeSave(people);
-          e.target.reset();
-          sync();
-          wake();
+          change('add', {
+            id: 'm_' + Date.now().toString(36), label, startYear, memoryYear,
+            role: $('#in-role').value.toLowerCase(), color: $('#in-color').value,
+            temperament: $('#in-mood').value, self: false
+          });
         };
         $('#reset').onclick = () => {
+          if (sheetSynced || role === 'child') return;
           people = samplePeople();
           safeSave(people);
           sync();
+          document.dispatchEvent(new Event('gt-circle-change'));
           wake();
         };
         document.body.append(overlay);
-        const tip = $('#tip');
-        const memPop = $('#mem-pop');
+        const trace = p => {
+          const end = role === 'child' ? cursorYear : Math.min(cursorYear, p.memoryYear || cursorYear);
+          const entry = moments.find(e => yearOf(e) <= end && yearOf(e) >= p.startYear &&
+            (e.pair?.includes(p.id) || (p.self && !e.pair?.length)));
+          return entry ? 'Last shared moment · ' + entry.date + ' · ' + (entry.note || labels.get(entry.key))
+            : 'No linked moment in this view';
+        };
+        const showTip = (x, y, content) => {
+          tip.textContent = content;
+          tip.hidden = false;
+          const pad = tip.offsetWidth / 2 + 6;
+          tip.style.left = Math.max(pad, Math.min(skyCanvas.clientWidth - pad, x)) + 'px';
+          tip.style.top = Math.max(tip.offsetHeight * 1.2 + 4, y) + 'px';
+        };
         const showMemoriesForYear = (yr) => {
+          playing = false;
+          syncYear();
           selectedYear = yr;
           tip.hidden = true;
-          const hits = moments.filter((e) => Number(String(e.date || '').slice(0, 4)) === yr);
+          const hits = byYear.get(yr)?.entries || [];
           memPop.replaceChildren();
           const h = document.createElement('h4');
           h.textContent = 'Shared moments · ' + yr;
           const x = document.createElement('button');
           x.type = 'button';
           x.textContent = '×';
+          x.setAttribute('aria-label', 'Close moments');
           x.style.cssText = 'min-height:28px;padding:2px 9px';
           x.onclick = () => { selectedYear = null; memPop.hidden = true; wake(); };
           h.append(x);
@@ -490,56 +775,146 @@
               const a = document.createElement('article');
               const sm = document.createElement('small');
               sm.textContent = (e.date || '') + ' · ' + (e.author || 'family');
+              sm.textContent += ' · ' + labels.get(e.key) + (e.chapter ? ' · ' + e.chapter : '');
               a.append(sm);
+              if (e.pair?.length) {
+                const names = e.pair.map(id => people.find(p => p.id === id)?.label);
+                if (names.every(Boolean)) {
+                  const link = document.createElement('small');
+                  link.textContent = names.join(' · ');
+                  a.append(link);
+                }
+              }
               if (e.note) {
                 const p = document.createElement('div');
                 p.textContent = e.note;
                 a.append(p);
               }
+              if (role === 'parent' && e.takeaway) {
+                const takeaway = document.createElement('p');
+                takeaway.textContent = 'Takeaway · ' + e.takeaway;
+                a.append(takeaway);
+              }
               memPop.append(a);
             });
           }
           memPop.hidden = false;
+          x.focus();
           wake();
         };
-        const findPointerTarget = (cx, cy) => {
-          const star = hitStars.find((s) => Math.hypot(cx - s.x, cy - s.y) < 16);
-          if (star) return { star };
-          const thread = hitThreads.find(
-            (t) => Math.abs(cx - t.x) < 20 && cy >= t.y1 - 22 && cy <= t.y0 + 10
-          );
-          return thread ? { thread } : {};
+        const selectPerson = p => {
+          playing = false;
+          cursorYear = Math.max(p.startYear, cursorYear);
+          syncYear();
+          dismiss();
+          const heading = document.createElement('h4');
+          heading.textContent = p.label;
+          const close = document.createElement('button');
+          close.textContent = 'Close';
+          close.onclick = dismiss;
+          heading.append(close);
+          const line = document.createElement('article');
+          line.textContent = trace(p);
+          memPop.append(heading, line);
+          memPop.hidden = false;
+          close.focus();
         };
-        overlay.style.pointerEvents = 'none';
-        window.addEventListener('pointermove', (e) => {
-          if (!fullscreen) return;
-          const hit = findPointerTarget(e.clientX, e.clientY);
-          if (hit.star) {
-            hoverThread = null;
-            tip.hidden = false;
-            tip.textContent = hit.star.year + ' · Click to view shared moments';
-            tip.style.left = hit.star.x + 'px';
-            tip.style.top = hit.star.y + 'px';
-            skyCanvas.style.cursor = 'pointer';
-          } else if (hit.thread) {
-            hoverThread = hit.thread;
-            tip.hidden = false;
-            const memTxt = hit.thread.memoryYear ? ' – ' + hit.thread.memoryYear : ' – present';
-            tip.textContent = hit.thread.label + ' · ' + hit.thread.role + ' (' + hit.thread.startYear + memTxt + ')';
-            tip.style.left = e.clientX + 'px';
-            tip.style.top = e.clientY + 'px';
-            skyCanvas.style.cursor = 'pointer';
-          } else {
-            hoverThread = null;
-            tip.hidden = true;
-            skyCanvas.style.cursor = '';
+        explore.onchange = () => {
+          const value = explore.value;
+          explore.value = '';
+          if (!value) return;
+          const n = Number(value.slice(1));
+          if (value[0] === 'p') selectPerson(people[n]);
+          else {
+            cursorYear = n;
+            syncYear();
+            showMemoriesForYear(n);
           }
+        };
+        function target(x, y) {
+          let best = 17, hit = {};
+          for (const star of hitStars) {
+            const d = Math.hypot(x - star.x, y - star.y);
+            if (d < best) { best = d; hit = { star }; }
+          }
+          for (const t of hitThreads) {
+            const d = Math.hypot(x - t.x, y - t.y1);
+            if (d < best) { best = d; hit = { thread: t, head: true }; }
+          }
+          if (!hit.star && !hit.head) {
+            for (const t of hitThreads) {
+              const d = Math.abs(x - t.xAt(y));
+              if (y >= t.y1 && y <= t.y0 + 8 && d < best) { best = d; hit = { thread: t }; }
+            }
+          }
+          return hit;
+        }
+        const position = e => {
+          const rect = skyCanvas.getBoundingClientRect();
+          return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        };
+        let drag = null;
+        skyCanvas.style.touchAction = 'none';
+        skyCanvas.addEventListener('pointerdown', e => {
+          if (!fullscreen || !e.isPrimary || e.button !== 0) return;
+          dismiss();
+          cfg.hidden = true;
+          const { x, y } = position(e);
+          const hit = target(x, y);
+          drag = { id: e.pointerId, x, y, hit, moved: false, touched: new Set() };
+          skyCanvas.setPointerCapture(e.pointerId);
+          if (hit.thread) {
+            pluck(hit.thread, y, 1);
+            drag.touched.add(hit.thread.id);
+          }
+        });
+        skyCanvas.addEventListener('pointermove', e => {
+          if (!fullscreen || !e.isPrimary) return;
+          const { x, y } = position(e);
+          if (drag) {
+            if (Math.hypot(x - drag.x, y - drag.y) < 4) return;
+            drag.moved = true;
+            // Test the swept segment too, so fast swipes pluck every crossed string.
+            for (const t of hitThreads) {
+              if (drag.touched.has(t.id)) continue;
+              const a = drag.x - t.xAt(drag.y), b = x - t.xAt(y);
+              const py = drag.y + (y - drag.y) * (a === b ? 1 : Math.min(1, Math.max(0, a / (a - b))));
+              if ((a * b <= 0 || Math.abs(b) < 5) && py >= t.y1 - 6 && py <= t.y0 + 6) {
+                pluck(t, py, x > drag.x ? 1 : -1);
+                drag.touched.add(t.id);
+              }
+            }
+            drag.x = x;
+            drag.y = y;
+            return;
+          }
+          const { thread, star } = target(x, y);
+          hoverThread = thread;
+          skyCanvas.style.cursor = thread || star ? 'pointer' : '';
+          if (star) {
+            const lesson = star.lesson;
+            showTip(x, y, lesson ? [lesson.note, lesson.takeaway].filter(Boolean).join(' · ') || 'Lesson'
+              : star.year + ' · View shared moments');
+          } else if (thread) {
+            const p = thread.p;
+            const end = role === 'child' ? 'present' : p.memoryYear || 'present';
+            showTip(x, y, p.label + ' · ' + p.role + ' (' + p.startYear + ' – ' + end + ')');
+          } else tip.hidden = true;
           wake();
-        }, { passive: true });
-        skyCanvas.addEventListener('click', (e) => {
-          if (!fullscreen) return;
-          const hit = findPointerTarget(e.clientX, e.clientY);
+        });
+        skyCanvas.addEventListener('pointerleave', () => {
+          hoverThread = null;
+          tip.hidden = true;
+          wake();
+        });
+        skyCanvas.addEventListener('lostpointercapture', () => { drag = null; });
+        skyCanvas.addEventListener('pointerup', e => {
+          if (!fullscreen || drag?.id !== e.pointerId) return;
+          const { hit, moved } = drag;
+          drag = null;
+          if (moved) return;
           if (hit.star) showMemoriesForYear(hit.star.year);
+          else if (hit.head) selectPerson(hit.thread.p);
         });
         sync();
         return overlay;
@@ -548,7 +923,13 @@
       function setFullscreen(open) {
         ensureCanvas();
         const ov = buildOverlay();
+        if (fullscreen === Boolean(open)) return;
+        if (open) {
+          lastFocus = document.activeElement?.shadowRoot?.activeElement || document.activeElement;
+          previousOverflow = document.documentElement.style.overflow;
+        }
         fullscreen = Boolean(open);
+        resize();
         ov.hidden = !fullscreen;
         ov.style.display = fullscreen ? 'flex' : 'none';
         skyCanvas.style.transition = fullscreen ? 'none' : 'opacity 420ms ease,filter 420ms ease';
@@ -559,46 +940,55 @@
         const ambientMask = 'radial-gradient(ellipse 84% 78% at 50% 50%,rgba(0,0,0,0.12) 0%,rgba(0,0,0,0.85) 100%)';
         skyCanvas.style.webkitMaskImage = fullscreen ? 'none' : ambientMask;
         skyCanvas.style.maskImage = fullscreen ? 'none' : ambientMask;
-        if (!fullscreen && ov.shadowRoot) {
-          hoverThread = null;
-          selectedYear = null;
-          const tEl = ov.shadowRoot.querySelector('#tip');
-          const mEl = ov.shadowRoot.querySelector('#mem-pop');
-          if (tEl) tEl.hidden = true;
-          if (mEl) mEl.hidden = true;
+        if (!fullscreen) {
+          dismiss();
+          springs.clear();
+          playing = false;
+          cursorYear = nowYear;
+          ov.shadowRoot.querySelector('#cfg').hidden = true;
         }
-        document.documentElement.style.overflow = fullscreen ? 'hidden' : '';
+        document.documentElement.style.overflow = fullscreen ? 'hidden' : previousOverflow;
         if (fullscreen) {
           onChange.forEach((fn) => fn());
           ov.shadowRoot.querySelector('#close')?.focus();
-        }
+        } else lastFocus?.focus?.();
         wake();
       }
 
-      function syncFromSheet() {
-        if (demo) return;
-        call('readFamilyMembers')
-          .then((res) => {
-            if (res && res.configured && Array.isArray(res.members) && res.members.length) {
-              sheetSynced = true;
-              people = res.members;
-              onChange.forEach((fn) => fn());
-              wake();
-            }
-          })
-          .catch(() => {});
-      }
-
-      function update(nextRole, entries) {
+      function update(data, older, saved) {
         ensureCanvas();
-        role = nextRole === 'child' ? 'child' : 'parent';
-        moments = Array.isArray(entries) ? entries : [];
-        onChange.forEach((fn) => fn());
-        syncFromSheet();
+        if (!older) {
+          revision++;
+          dismiss();
+          role = data.role === 'parent' ? 'parent' : 'child';
+          labels = new Map(data.choices.map(c => [c.key, c.label]));
+          if (!demo) {
+            sheetSynced = !!data.circle?.configured;
+            people = sheetSynced ? data.circle.members
+              : !data.circle || role === 'child' || data.circle.hidden ? [] : safeLoad();
+          }
+          if (!people.length && !data.circle?.hidden && !sheetSynced) {
+            people = [{ id: 'self', label: 'You', role: role === 'child' ? 'Child' : 'Self',
+              self: true, startYear: nowYear - 10 }];
+          }
+          if (role === 'child') {
+            people = people.map(({ id, label, role, color, startYear, self, temperament }) =>
+              ({ id, label, role, color, startYear, self, temperament }));
+            arrival = pulse = null;
+            springs.clear();
+          } else if (demo) people = safeLoad();
+          moments = [];
+        }
+        moments.push(...data.entries);
+        indexMoments(moments);
+        if (saved && recovery(saved) && !stillSky()) {
+          pulse = { time: elapsed, ids: saved.pair || [] };
+        }
+        onChange.forEach(fn => fn());
         wake();
       }
 
-      return { ensureCanvas, update, setFullscreen, count: () => people.length };
+      return { ensureCanvas, update, setFullscreen, circle: () => demo || sheetSynced ? people : [] };
     })();
 
     // Mount ambient Life Threads sky immediately so it lives gently behind the whole app.
@@ -606,8 +996,14 @@
     else document.addEventListener('DOMContentLoaded', () => lifeThreadsEngine.ensureCanvas(), { once: true });
 
     class FamilyJournal extends HTMLElement {
+      disconnectedCallback() {
+        document.removeEventListener('gt-circle-change', this.circleOptions);
+      }
       connectedCallback() {
-        if (this.shadowRoot) return;
+        if (this.shadowRoot) {
+          document.addEventListener('gt-circle-change', this.circleOptions);
+          return;
+        }
         const root = this.attachShadow({ mode: 'open' });
         root.innerHTML = `
       <style>
@@ -638,11 +1034,29 @@
             <strong>Life Threads sky</strong>
             <small>Living softly behind this universe · expand for full view</small>
           </div>
-          <button id="open-threads" type="button">Full screen</button>
+          <button id="open-threads" disabled type="button">Full screen</button>
         </div>
         <form hidden style="display:none">
           <label>What happened?<select required></select></label>
           <label>In your words · optional<input maxlength="240" autocomplete="off"></label>
+          <details>
+            <summary>Link people or mark a chapter</summary>
+            <div id="pair" hidden>
+              <small>Choose both people to draw a shared bridge.</small>
+              <select id="first" aria-label="First person"></select>
+              <select id="second" aria-label="Second person"></select>
+            </div>
+            <label>Chapter
+              <select id="chapter">
+                <option value="">No mark</option><option value="joy">Joy</option>
+                <option value="comeback">Comeback</option><option value="restart">Restart</option>
+                <option value="win">Win</option>
+              </select>
+            </label>
+            <label id="reflection" hidden>Takeaway · parents only
+              <input id="takeaway" maxlength="240" autocomplete="off">
+            </label>
+          </details>
           <small id="notice"></small>
           <button>Share with family</button>
         </form>
@@ -669,6 +1083,24 @@
           add.textContent = open ? 'Cancel' : 'Add a moment';
           if (open) el('select').focus();
         };
+        const chapter = el('#chapter');
+        const reflection = el('#reflection');
+        chapter.onchange = () => {
+          reflection.hidden = chapter.value !== 'lesson';
+          if (reflection.hidden) el('#takeaway').value = '';
+        };
+        const circleOptions = () => {
+          const people = lifeThreadsEngine.circle();
+          el('#pair').hidden = people.length < 2;
+          for (const id of ['#first', '#second']) {
+            const select = el(id);
+            const last = select.value;
+            select.replaceChildren(new Option('Choose a person…', ''), ...people.map(p => new Option(p.label, p.id)));
+            if (people.some(p => p.id === last)) select.value = last;
+          }
+        };
+        this.circleOptions = circleOptions;
+        document.addEventListener('gt-circle-change', circleOptions);
         let before = 0,
           choices = [],
           pending = false;
@@ -685,9 +1117,15 @@
             pending = false;
           }
         };
-        async function load(older = false) {
+        const load = async (older = false, saved = null) => {
           const data = await call('readFamilyJournal', older ? before : 0);
+          if (!this.isConnected) return;
           if (!older) {
+            if (!demo) data.circle = await call('readFamilyMembers').catch(() => null);
+            if (!this.isConnected) return;
+            chapter.querySelector('[value=lesson]')?.remove();
+            if (data.role === 'parent') chapter.add(new Option('Setback / Lesson', 'lesson'));
+            chapter.onchange();
             choices = data.choices;
             add.hidden = false;
             el('select').replaceChildren(...choices.map((p) => new Option(p.label, p.key)));
@@ -723,8 +1161,10 @@
               ? 'Our story · ' + data.entries[0].date
               : 'Our story';
             if (!data.entries.length) put(list, 'p', 'Your first moment will appear here.');
-            lifeThreadsEngine.update(data.role, data.entries);
           }
+          lifeThreadsEngine.update(data, older, saved);
+          circleOptions();
+          el('#open-threads').disabled = false;
           data.entries.forEach((e) => {
             const row = put(list, 'article', '');
             put(
@@ -732,7 +1172,9 @@
               'small',
               e.date + ' · ' + e.author + ' · ' + choices.find((p) => p.key === e.key).label
             );
+            if (e.chapter) put(row, 'small', ' · ' + e.chapter);
             if (e.note) put(row, 'p', e.note);
+            if (data.role === 'parent' && e.takeaway) put(row, 'p', 'Takeaway · ' + e.takeaway);
           });
           before = data.before;
           el('#more').hidden = !before;
@@ -759,10 +1201,21 @@
               status.textContent = 'Start your note with a word.';
               return;
             }
-            await call('recordFamilyMoment', key, note, crypto.randomUUID());
+            const pair = [el('#first').value, el('#second').value].filter(Boolean);
+            if (pair.length && (pair.length !== 2 || pair[0] === pair[1])) {
+              status.textContent = 'Choose two different people or clear both choices.';
+              return;
+            }
+            const details = { pair, chapter: chapter.value, takeaway: el('#takeaway').value.trim() };
+            if (/^[=+@-]/.test(details.takeaway)) {
+              status.textContent = 'Start your takeaway with a word.';
+              return;
+            }
+            const result = await call('recordFamilyMoment', key, note, crypto.randomUUID(), details);
+            if (!result?.saved) throw Error('Unconfirmed share');
             form.reset();
             toggle(false);
-            await load();
+            await load(false, { key, ...details });
             el('#history').open = true;
             status.textContent = demo ? 'Added to this preview.' : 'Shared with family.';
           });

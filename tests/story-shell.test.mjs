@@ -72,4 +72,82 @@ try{
   await page.close();
   console.log('[PASS] Story shell '+width+'px');
  }
+ // Exercise the same journal partial in isolation, including the public session adapter.
+ const journal = (await read('Journal.html')).replace(/\bwindow\.localStorage\b/g, 'window.GT_DEMO_STORAGE');
+ assert.doesNotMatch(journal, /app-frame|living-universe|getInitialAppData|askCompanionAdvisor/);
+ const adapter = await readFile(new URL('../scripts/demo-adapter.js', import.meta.url), 'utf8');
+ const page = await browser.newPage({ viewport: { width: 320, height: 680 }, reducedMotion: 'reduce' });
+ const errors = [];
+ page.on('pageerror', error => errors.push(error.message));
+ await page.route('https://threads.test/**', route => route.fulfill({
+   contentType: 'text/html',
+   body: `<!doctype html><body><script>
+     window.__GT_SESSION_TICKET__ = 'public-demo-no-auth';
+     window.demoPrinciples = [{key:'try',label:'I tried',action:'Listen'}, {key:'play',label:'I played'}];
+     const proto = CanvasRenderingContext2D.prototype;
+     window.bridges = [];
+     window.knots = 0;
+     for (const name of ['quadraticCurveTo', 'ellipse']) {
+       const original = proto[name];
+       proto[name] = function(...args) {
+         if (name === 'ellipse') window.knots++;
+         else window.bridges.push(args);
+         return original.apply(this, args);
+       };
+     }
+     ${adapter}
+   </script>${journal}<family-journal></family-journal></body>`
+ }));
+ await page.goto('https://threads.test/');
+ page.setDefaultTimeout(6000);
+ const home = page.locator('family-journal');
+ const overlay = page.locator('#gt-life-threads-overlay');
+ const open = home.locator('#open-threads');
+ await open.click();
+ await overlay.locator('#sub').waitFor();
+ const title = await overlay.locator('h2').boundingBox();
+ assert.ok(title.x >= 12 && title.y >= 12);
+ assert.equal(await overlay.locator('#play').isVisible(), false);
+ assert.ok(await overlay.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+ await overlay.locator('#toggle-cfg').click();
+ await overlay.locator('#in-label').fill('Test friend');
+ await overlay.locator('#in-role').selectOption({label:'Friend'});
+ await overlay.locator('#in-start').fill('2020');
+ await overlay.locator('#in-mood').selectOption('Adventurer');
+ await overlay.locator('button[type=submit]').click();
+ await overlay.locator('#cfg').waitFor({state:'hidden'});
+ assert.match(await page.evaluate(() => window.GT_DEMO_STORAGE.getItem('gt.lifeThreads.v1')), /Adventurer/);
+ await page.keyboard.press('Escape');
+ await home.locator('#add').click();
+ await home.locator('form summary').click();
+ await home.locator('#first').selectOption('self');
+ await home.locator('#second').selectOption('kid');
+ await home.locator('#chapter').selectOption('lesson');
+ await home.locator('#takeaway').fill('Parent reflection only');
+ await home.locator('form button').click();
+ await home.getByText('Added to this preview.').waitFor();
+ await open.click();
+ await page.waitForFunction(() => window.knots > 0 && window.bridges.length > 0);
+ await overlay.locator('#explore').selectOption('p2');
+ assert.match(await overlay.locator('#mem-pop').innerText(), /Last shared moment/);
+ await page.keyboard.press('Escape');
+ await home.getByText('Try child view').click();
+ await home.getByText('Try parent view').waitFor();
+ assert.doesNotMatch(await home.evaluate(el => el.shadowRoot.textContent), /Parent reflection only|Setback/);
+ await page.evaluate(() => { window.knots = 0; window.bridges.length = 0; });
+ await open.click();
+ await page.waitForFunction(() => window.bridges.length > 0);
+ assert.equal(await overlay.locator('#toggle-cfg').isVisible(), false);
+ assert.equal(await page.evaluate(() => window.knots), 0);
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await overlay.locator('#play').waitFor();
+ await page.mouse.move(26, 380);
+ await page.mouse.down();
+ await page.mouse.move(290, 380, {steps:5});
+ await page.mouse.up();
+ await page.keyboard.press('Escape');
+ await overlay.waitFor({state:'hidden'});
+ assert.deepEqual(errors, []);
+ await page.close();
+ console.log('[PASS] Living Human Threads, parent and child in Chrome');
 }finally{await browser.close();}

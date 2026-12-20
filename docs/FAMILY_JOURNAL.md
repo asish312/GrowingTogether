@@ -12,10 +12,24 @@ Try **Our moments → Try child view** in the [fictional preview](https://asish3
 4. Test with fictional records. The checked-in manifest permits only the owner. For separate accounts you need a signed-in deployment where Apps Script can verify the active email while the child has **no direct access to the workbook or script**. A managed Workspace domain may support this with execution as the deployer. Verify with each account. Personal Google accounts may return a blank email and will be denied. In that case keep the deployment private and record moments together from the parent account. Never enable anonymous access or grant the child spreadsheet access to work around identity checks.
 5. Verify the child sees only Our moments, can add one entry, and cannot request the dashboard or advisor. Open the parent dashboard and tap Refresh in Our moments. The new entry should appear under Our story. The family lens on a parent's device is a display preference. Use separate signed-in accounts for privacy.
 
+## Living Human Threads
+
+Open **Our moments → Life Threads sky → Full screen**. Drag across the threads, tap a head for its latest linked moment, or open a year from **Explore**. **Earlier moments** adds the next journal page to the sky. The sky describes the loaded pages only. Reduced motion keeps the slider, stars and Explore available.
+
+Parents can use **Configure** to add people and change their motion. A temperament is a visual choice. It never evaluates anyone. Choose **Role default** to undo an override. In the private app, add people to the registry before linking them. The sample circle in the preview is fictional.
+
+In **Add a moment**, open **Link people or mark a chapter**. Choose two different people to draw a bridge. A note or the author's role alone never creates a connection. Without a pair, the star stays on the personal thread or at the edge of the sky. Archived or absent people do not get substitute connections.
+
+The ordinary note and the two selected people are shared. Joy, Comeback, Restart and Win are shared choices too. Only parents can mark **Setback / Lesson** and read the separate takeaway. Put adult reflections only in the takeaway field. Workbook editors can still read that column. The child receives the original shared activity and shared note.
+
+### Workbook compatibility
+
+Install the frontend and backend together. Existing five-column **Shared_Moments** and nine-column **FAMILY_MEMBERS** tabs still work. A read never migrates them. The first linked or marked save appends headers F–I (`thread_a`, `thread_b`, `chapter`, `parent_takeaway`). The first custom motion adds J (`temperament`) to the registry. Keep the existing order and reserve those columns. Other layouts are rejected. Older deployments that demand exact legacy headers must be retired before using these options. No identifiers, chapters or takeaways go to the world bridge or AI.
+
 ## What informs a suggestion
 
 The newest shared activity within seven days selects a practice. Otherwise the family focus applies. An attempt invites encouragement, a worry invites listening, and a discovery invites the child to teach. Baby guidance follows the child's cues. No streak, comparison or score is calculated. The stars represent up to twelve recent entries, gold for the child and blue for adults.
 
-**Shared_Moments** is append-only through the app. It stores a timestamp, verified role, category, shared note and deduplication token. Both sides can see the first four fields. Protect the underlying workbook and set an appropriate retention policy. Shared privacy mode disables this journal.
+**Shared_Moments** is append-only through the app. Its first five fields store a timestamp, verified role, category, shared note and deduplication token. Both sides can see the first four fields. Protect the underlying workbook and set an appropriate retention policy. Shared privacy mode disables this journal.
 
 The guide works locally. See [AI settings](AI_INTEGRATION.md) for optional Gemini. Only an authorized adult using the existing [UniverseSky bridge](https://github.com/asish312/YUTORI/blob/main/docs/WORLDS.md) can use a same-day personal routine signal. To include dates of moments explicitly marked **A memory** in that bridge, also set `SHARE_MOMENT_DATES=TRUE`. Dates update on the next parent dashboard sync. Other categories and notes stay out of the bridge. Turning off sync stops future publication. Clear existing dates in the bridge separately if necessary.

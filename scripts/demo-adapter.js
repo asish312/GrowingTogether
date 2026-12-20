@@ -22,18 +22,22 @@
   payloads.JOURNAL.sections=[section('demo-journal','Moments to remember',[['A quiet morning','A fictional memory of reading together','Completed'],['Little kindness','An example of gratitude','Completed']])];
   payloads.ROADMAP.roadmap={currentIndex:1,eras:[{title:'First moments',eraTag:'Past',emoji:'✧',ageRange:'Early days',status:'past',facts:['Celebrate the small beginnings.'],screenKey:'JOURNAL',actionLabel:'Memories'},{title:'Together today',eraTag:'Present',emoji:'🌱',ageRange:'Now',status:'current',facts:['Make room for care, play and connection.'],screenKey:'HOME',actionLabel:'Together'},{title:'Growing gently',eraTag:'Future',emoji:'✦',ageRange:'Ahead',status:'future',facts:['Build habits that support curiosity and belonging.'],screenKey:'FUTURE',actionLabel:'Future'}]};
   const initial=()=>({familyJournal:true,settings,viewerLabel:'Demo Parent',childDisplayName:'Demo Child',screens,forms:[],initialScreenKey:'HOME',initialScreen:payloads.HOME,allScreens:payloads,aiStatus:{configured:false,enabled:false}});
-  const moments=[{key:'try',author:'child',date:'2026-01-08',note:'I tried balancing on a line.'},{key:'play',author:'parent',date:'2026-01-07',note:'We followed shadows in the park.'}];
+  const moments=[{key:'try',pair:['self','kid'],author:'child',date:'2026-01-08',note:'I tried balancing on a line.'},{key:'play',pair:['mom','kid'],author:'parent',date:'2026-01-07',note:'We followed shadows in the park.'}];
   let demoRole='parent';
   const demoActions={
     switchDemoJournal:()=>demoRole=demoRole==='parent'?'child':'parent',
     readFamilyJournal:()=>{
       const principles=root.demoPrinciples;
       const pick=principles.find(p=>p.key===moments[0].key);
-      return {role:demoRole,choices:principles,entries:moments,before:0,guide:demoRole==='child'?null:{principles,why:'From “'+pick.label+'” · sample',action:pick.action}};
+      return {role:demoRole,choices:principles,entries:moments.map(({chapter,takeaway,...entry})=>{
+        if(demoRole==='child' && chapter==='lesson')return entry;
+        return {...entry,chapter,...(demoRole==='parent' && takeaway ? {takeaway} : {})};
+      }),before:0,guide:demoRole==='child'?null:{principles,why:'From “'+pick.label+'” · sample',action:pick.action}};
     },
-    recordFamilyMoment:(key,note)=>{
+    recordFamilyMoment:(key,note,requestId,{pair,chapter,takeaway}={})=>{
+      if(demoRole==='child' && (chapter==='lesson'||takeaway))throw Error('Parent only');
       if(!root.demoPrinciples.some(p=>p.key===key))throw Error('Unknown activity');
-      moments.unshift({key,note,author:demoRole,date:new Date().toISOString().slice(0,10)});
+      moments.unshift({key,note,pair,chapter,takeaway,author:demoRole,date:new Date().toISOString().slice(0,10)});
       return {saved:true};
     },
     getInitialAppData:initial,refreshAppData:initial,getScreenData:key=>payloads[key],

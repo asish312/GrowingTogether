@@ -678,5 +678,5 @@ function familyPrinciples_() {
 }
 
 function isJournalSheet_(name) {
-  return /^(Child_Guide|Shared_Moments)$/i.test(name);
+  return /^(Child_Guide|Shared_Moments|FAMILY_MEMBERS)$/i.test(name);
 }

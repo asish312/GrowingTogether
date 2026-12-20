@@ -192,3 +192,66 @@ const first = read();
 assert.equal(first.entries.length, 25);
 assert.equal(context.readFamilyJournal(first.before, adult).entries.length, 4);
 assert.throws(() => context.readFamilyJournal(-1, adult));
+
+// Phase 1.5. Legacy layouts stay intact through reads and unmarked writes.
+const registry = sheets.FAMILY_MEMBERS.rows;
+const journal = sheets.Shared_Moments.rows;
+assert.equal(registry[0].length, 9);
+assert.equal(journal[0].length, 5);
+assert.ok(context.isJournalSheet_('FAMILY_MEMBERS'));
+const profile = { id: 'friend', label: 'Alex', role: 'friend', startYear: 2016 };
+assert.throws(() => context.saveFamilyMember({ ...profile, temperament: 'Fast' }, adult));
+assert.equal(registry[0].length, 9);
+context.saveFamilyMember({ ...profile, temperament: 'Curious' }, adult);
+assert.equal(registry[0][9], 'temperament');
+context.saveFamilyMember(profile, adult);
+assert.equal(context.readFamilyMembers(adult).members.find(m => m.id === profile.id).temperament, 'Curious');
+const oldFields = registry[1].slice(0, 9);
+context.setFamilyTemperament('self', 'Calm', adult);
+assert.deepEqual(registry[1].slice(0, 9), oldFields);
+assert.equal(registry[1][9], 'Calm');
+assert.throws(() => context.setFamilyTemperament('grandma', 'Steady', adult));
+assert.throws(() => context.setFamilyTemperament('self', 'Fast', adult));
+const details = { pair: ['self', 'friend'], chapter: 'lesson', takeaway: 'PARENT_ONLY' };
+for (const [i, invalid] of [
+  { pair: ['kid1', 'kid1'] }, { pair: ['kid1', 'grandma'] }, { pair: ['unknown', 'self'] },
+  { pair: ['kid1'] }, { chapter: 'guess' }, { takeaway: 'no chapter' },
+  { ...details, takeaway: ' =IMPORTDATA()' }, { ...details, takeaway: 'x'.repeat(241) }
+].entries()) {
+  assert.throws(() => context.recordFamilyMoment('learn', '', 'invalid-' + i, invalid, adult));
+}
+assert.equal(journal[0].length, 5);
+context.recordFamilyMoment('learn', 'A shared note', 'new-lesson', details, adult);
+assert.equal(journal[0].length, 9);
+assert.equal(read().entries[0].takeaway, 'PARENT_ONLY');
+assert.equal(read().entries[0].chapter, 'lesson');
+assert.equal(read().entries[1].pair, undefined);
+context.setupFamilyJournal_();
+cache.delete('submit_tok_new-lesson');
+const length = journal.length;
+context.recordFamilyMoment('learn', 'A shared note', 'new-lesson', details, adult);
+assert.equal(journal.length, length);
+email = child;
+assert.throws(() => context.setFamilyTemperament('friend', 'Calm', kid));
+assert.throws(() => context.recordFamilyMoment('learn', '', 'kid-lesson', details, kid));
+assert.throws(() => context.recordFamilyMoment('try', '', 'kid-private', {takeaway:'private'}, kid));
+assert.equal(context.readFamilyMembers(kid).members.find(m => m.id === 'friend').temperament, 'Curious');
+const safe = context.readFamilyJournal(0, kid);
+assert.equal(safe.entries[0].note, 'A shared note');
+assert.equal(safe.entries[0].pair.join(','), 'self,friend');
+assert.equal(safe.entries[0].chapter, undefined);
+assert.doesNotMatch(JSON.stringify(safe), /PARENT_ONLY|takeaway|new-lesson/);
+for (const chapter of ['joy', 'comeback', 'win', 'restart']) {
+  context.recordFamilyMoment('try', '', 'chapter-' + chapter, { chapter, pair: ['kid1', 'self'] }, kid);
+  assert.equal(context.readFamilyJournal(0, kid).entries[0].chapter, chapter);
+}
+email = parent;
+context.recordFamilyMoment('play', 'Legacy client', 'old-client', adult);
+assert.equal(read().entries[0].note, 'Legacy client');
+assert.equal(context.sharedMemoryDates_('UTC').length, 1);
+assert.doesNotMatch(JSON.stringify(calls), /PARENT_ONLY|A shared note/);
+journal[0][8] = 'unexpected';
+assert.throws(read, /setup/);
+registry[0][9] = 'unexpected';
+assert.throws(() => context.readFamilyMembers(adult), /headers/);
+console.log('Living Human Threads compatibility, privacy and replay checks passed.');

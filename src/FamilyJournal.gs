@@ -4,6 +4,17 @@ const JOURNAL_HEADERS_ = {
   Shared_Moments: ['recorded_at', 'author', 'activity', 'shared_note', 'request_id']
 };
 
+// Legacy prefixes stay valid. Extend only on explicit writes that need the extra fields.
+const MOMENT_EXTRA_ = ['thread_a', 'thread_b', 'chapter', 'parent_takeaway'];
+const MOMENT_CHAPTERS_ = ['joy', 'lesson', 'comeback', 'restart', 'win'];
+
+function matchesJournalHeaders_(sheet, headers, extra) {
+  const width = sheet.getLastColumn();
+  const expected = width === headers.length ? headers : headers.concat(extra);
+  return width === expected.length && sheet.getRange(1, 1, 1, width).getValues()[0]
+    .every((v, i) => v === expected[i]);
+}
+
 function journalSheet_(book, name, create) {
   const headers = JOURNAL_HEADERS_[name];
   let sheet = book.getSheetByName(name);
@@ -17,14 +28,8 @@ function journalSheet_(book, name, create) {
     sheet.getRange(1, 1, rows.length, headers.length).setValues(rows);
     sheet.setFrozenRows(1);
   }
-  if (
-    !sheet ||
-    sheet.getLastColumn() !== headers.length ||
-    sheet
-      .getRange(1, 1, 1, headers.length)
-      .getValues()[0]
-      .some((v, i) => v !== headers[i])
-  )
+  const extra = name === 'Shared_Moments' ? MOMENT_EXTRA_ : [];
+  if (!sheet || !matchesJournalHeaders_(sheet, headers, extra))
     throw Error('Check the family journal setup.');
   return sheet;
 }
@@ -61,8 +66,32 @@ function journalSession_(ticket) {
   return { role, settings, book, sheet: journalSheet_(book, 'Shared_Moments') };
 }
 
-function recordFamilyMoment(activity, note, requestId, ticket) {
-  const { role, sheet } = journalSession_(ticket);
+function momentFields_(details, role, book) {
+  if (!details || typeof details !== 'object' || Array.isArray(details))
+    throw Error('Invalid moment details.');
+  const { chapter = '', takeaway = '', pair = [] } = details;
+  if ((chapter !== '' && !MOMENT_CHAPTERS_.includes(chapter)) ||
+      (chapter === 'lesson' && role !== 'parent') ||
+      typeof takeaway !== 'string' || takeaway.length > 240 || /[\u0000-\u001f]/.test(takeaway) ||
+      /^[=+@-]/.test(takeaway.trim()) || (takeaway && chapter !== 'lesson'))
+    throw Error('Check your chapter and reflection.');
+  if (!Array.isArray(pair) || (pair.length && (pair.length !== 2 || pair[0] === pair[1])))
+    throw Error('Choose two different threads.');
+  if (pair.length) {
+    const members = readFamilyMemberRows_(familyMembersSheet_(book, false), role);
+    if (!pair.every(id => typeof id === 'string' && /^[a-z0-9_][a-z0-9_-]{0,31}$/i.test(id) &&
+      members.some(m => m.id === id))) throw Error('Check the selected family members.');
+  }
+  return [pair[0] || '', pair[1] || '', chapter, Security.sanitizeInput_(takeaway)];
+}
+
+function recordFamilyMoment(activity, note, requestId, details, ticket) {
+  // Previously deployed clients send their session ticket as argument four.
+  if (arguments.length === 4) {
+    ticket = details;
+    details = {};
+  }
+  const { role, sheet, book } = journalSession_(ticket);
   if (
     !familyPrinciples_().some((p) => p.key === activity) ||
     typeof note !== 'string' ||
@@ -73,6 +102,7 @@ function recordFamilyMoment(activity, note, requestId, ticket) {
     throw Error('Choose an activity and use a short plain text note.');
   Security.checkAndRecordSubmissionToken_(requestId);
   journalLock_(() => {
+    const fields = momentFields_(details, role, book);
     // A retry after cache expiry must not duplicate a keepsake.
     const n = sheet.getLastRow();
     if (
@@ -84,7 +114,14 @@ function recordFamilyMoment(activity, note, requestId, ticket) {
         .findNext()
     )
       return;
-    sheet.appendRow([new Date(), role, activity, Security.sanitizeInput_(note), requestId]);
+    const row = [new Date(), role, activity, Security.sanitizeInput_(note), requestId];
+    if (fields.some(Boolean)) {
+      const width = JOURNAL_HEADERS_.Shared_Moments.length;
+      if (sheet.getLastColumn() === width)
+        sheet.getRange(1, width + 1, 1, MOMENT_EXTRA_.length).setValues([MOMENT_EXTRA_]);
+      row.push(...fields);
+    }
+    sheet.appendRow(row);
     SpreadsheetApp.flush();
   });
   return { saved: true };
@@ -98,11 +135,12 @@ function readFamilyJournal(before, ticket) {
   const items = familyPrinciples_();
   const zone = book.getSpreadsheetTimeZone();
   const day = (d) => Utilities.formatDate(d, zone, 'yyyy-MM-dd');
+  const extended = sheet.getLastColumn() > JOURNAL_HEADERS_.Shared_Moments.length;
   const entries =
     end < 2
       ? []
       : sheet
-          .getRange(start, 1, end - start + 1, 4)
+          .getRange(start, 1, end - start + 1, extended ? (role === 'parent' ? 9 : 8) : 4)
           .getValues()
           .reverse()
           .filter(
@@ -111,12 +149,15 @@ function readFamilyJournal(before, ticket) {
               ['child', 'parent'].includes(author) &&
               items.some((p) => p.key === key)
           )
-          .map(([date, author, key, note]) => ({
-            date: day(date),
-            author,
-            key,
-            note: String(note).slice(0, 240)
-          }));
+          .map(([date, author, key, note, , a, b, chapter, takeaway]) => {
+            const entry = { date: day(date), author, key, note: String(note).slice(0, 240) };
+            if (a && b && a !== b) entry.pair = [String(a), String(b)];
+            if (MOMENT_CHAPTERS_.includes(chapter) && (chapter !== 'lesson' || role === 'parent'))
+              entry.chapter = chapter;
+            if (role === 'parent' && entry.chapter === 'lesson' && takeaway)
+              entry.takeaway = String(takeaway).slice(0, 240);
+            return entry;
+          });
   const page = {
     role,
     entries,
@@ -193,9 +234,11 @@ const FAMILY_MEMBERS_HEADERS_ = [
   'can_see_finora',
   'active'
 ];
+const TEMPERAMENTS_ = ['Calm', 'Playful', 'Curious', 'Steady', 'Adventurer'];
 const FAMILY_MEMBER_ROLES_ = [
   'self',
   'parent',
+  'partner',
   'grandparent',
   'child',
   'friend',
@@ -213,13 +256,7 @@ function familyMembersSheet_(book, create) {
     sheet.setFrozenRows(1);
     return sheet;
   }
-  if (
-    sheet.getLastColumn() !== FAMILY_MEMBERS_HEADERS_.length ||
-    sheet
-      .getRange(1, 1, 1, FAMILY_MEMBERS_HEADERS_.length)
-      .getValues()[0]
-      .some((v, i) => String(v).trim() !== FAMILY_MEMBERS_HEADERS_[i])
-  ) {
+  if (!matchesJournalHeaders_(sheet, FAMILY_MEMBERS_HEADERS_, ['temperament'])) {
     throw Error('Check the FAMILY_MEMBERS sheet headers.');
   }
   return sheet;
@@ -229,7 +266,7 @@ function readFamilyMemberRows_(sheet, role) {
   if (!sheet) return [];
   const last = sheet.getLastRow();
   if (last < 2) return [];
-  const values = sheet.getRange(2, 1, last - 1, FAMILY_MEMBERS_HEADERS_.length).getValues();
+  const values = sheet.getRange(2, 1, last - 1, sheet.getLastColumn()).getValues();
   const isChild = role === 'child';
   return values
     .map((r, idx) => ({
@@ -244,9 +281,11 @@ function readFamilyMemberRows_(sheet, role) {
       color: /^#[0-9a-f]{6}$/i.test(String(r[5] || '').trim()) ? String(r[5]).trim() : '',
       canSeeYutori: r[6] === true || String(r[6]).toUpperCase() === 'TRUE',
       canSeeFinora: r[7] === true || String(r[7]).toUpperCase() === 'TRUE',
+      temperament: TEMPERAMENTS_.includes(r[9]) ? r[9] : '',
       active: !(r[8] === false || String(r[8]).toUpperCase() === 'FALSE')
     }))
-    .filter((m) => m.id && m.label && Number.isInteger(m.startYear) && m.active)
+    .filter((m) => m.id && m.label && Number.isInteger(m.startYear) && m.startYear >= 1900 &&
+      m.startYear <= new Date().getUTCFullYear() && m.active)
     .map((m) =>
       isChild
         ? {
@@ -256,6 +295,7 @@ function readFamilyMemberRows_(sheet, role) {
             startYear: m.startYear,
             memoryYear: null,
             color: m.color,
+            temperament: m.temperament,
             self: m.role === 'self'
           }
         : {
@@ -263,8 +303,10 @@ function readFamilyMemberRows_(sheet, role) {
             label: m.label,
             role: m.role,
             startYear: m.startYear,
-            memoryYear: m.memoryYear && Number.isInteger(m.memoryYear) ? m.memoryYear : null,
+            memoryYear: Number.isInteger(m.memoryYear) && m.memoryYear >= m.startYear &&
+              m.memoryYear <= new Date().getUTCFullYear() ? m.memoryYear : null,
             color: m.color,
+            temperament: m.temperament,
             canSeeYutori: m.canSeeYutori,
             canSeeFinora: m.canSeeFinora,
             self: m.role === 'self'
@@ -316,6 +358,9 @@ function saveFamilyMember(member, ticket) {
     throw Error('Memory year must be between start year and ' + nowYear + '.');
   }
   if (color && !/^#[0-9a-f]{6}$/i.test(color)) throw Error('Color must be #RRGGBB hex.');
+  const temperament = member.temperament;
+  if (temperament !== undefined && temperament !== '' && !TEMPERAMENTS_.includes(temperament))
+    throw Error('Invalid temperament.');
   const rawId = String(member.id || '')
     .trim()
     .toLowerCase()
@@ -328,6 +373,8 @@ function saveFamilyMember(member, ticket) {
   return journalLock_(() => {
     const book = SpreadsheetRepository.getSpreadsheet_();
     const sheet = familyMembersSheet_(book, true);
+    if (temperament && sheet.getLastColumn() === FAMILY_MEMBERS_HEADERS_.length)
+      sheet.getRange(1, 10, 1, 1).setValues([['temperament']]);
     const rowValues = [
       id,
       Security.sanitizeInput_(label),
@@ -340,12 +387,14 @@ function saveFamilyMember(member, ticket) {
       true
     ];
     const last = sheet.getLastRow();
+    // A legacy edit must leave an existing preference intact.
+    if (temperament !== undefined && sheet.getLastColumn() === 10) rowValues.push(temperament);
     let updated = false;
     if (last >= 2) {
       const ids = sheet.getRange(2, 1, last - 1, 1).getValues();
       for (let i = 0; i < ids.length; i++) {
         if (String(ids[i][0] || '').trim() === id) {
-          sheet.getRange(i + 2, 1, 1, FAMILY_MEMBERS_HEADERS_.length).setValues([rowValues]);
+          sheet.getRange(i + 2, 1, 1, rowValues.length).setValues([rowValues]);
           updated = true;
           break;
         }
@@ -354,6 +403,28 @@ function saveFamilyMember(member, ticket) {
     if (!updated) sheet.appendRow(rowValues);
     SpreadsheetApp.flush();
     return { saved: true, id, members: readFamilyMemberRows_(sheet, role) };
+  });
+}
+
+// Change only column J. Do not overwrite dates, role, permissions or a concurrent archive.
+function setFamilyTemperament(id, temperament, ticket) {
+  const role = Security.verifyWebRequest_(null, ticket, true, false);
+  if (role !== 'parent') throw Error('Parent access required.');
+  if (AppUtils.parseBoolean_(AppConfig.loadConfiguration_().settings.HIDE_PERSONAL_DATA, false))
+    throw Error('Journal hidden.');
+  if (temperament !== '' && !TEMPERAMENTS_.includes(temperament))
+    throw Error('Invalid temperament.');
+  return journalLock_(() => {
+    const sheet = familyMembersSheet_(SpreadsheetRepository.getSpreadsheet_(), false);
+    const members = readFamilyMemberRows_(sheet, role);
+    if (!members.some(m => m.id === id)) throw Error('Unknown member.');
+    const ids = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues();
+    const row = ids.findIndex(([value]) => String(value).trim() === id) + 2;
+    if (sheet.getLastColumn() === FAMILY_MEMBERS_HEADERS_.length)
+      sheet.getRange(1, 10, 1, 1).setValues([['temperament']]);
+    sheet.getRange(row, 10, 1, 1).setValues([[temperament]]);
+    SpreadsheetApp.flush();
+    return { saved: true, members: readFamilyMemberRows_(sheet, role) };
   });
 }
 
