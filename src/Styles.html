@@ -3066,6 +3066,26 @@
   @keyframes gtLumiDot{0%,80%,100%{transform:scale(.6);opacity:.38;}40%{transform:scale(1.25);opacity:1;}}
   [data-gt-motion="off"] #floating-lumi-dock::before,[data-gt-motion="off"] #floating-lumi-dock::after,[data-gt-motion="off"] .gt-lumi-welcome-star,[data-gt-motion="off"] .gt-lumi-welcome-star::after,[data-gt-motion="off"] .gt-lumi-dots i{animation:none !important;}
   @media(prefers-reduced-motion:reduce){#floating-lumi-dock::before,#floating-lumi-dock::after,.gt-lumi-welcome-star,.gt-lumi-welcome-star::after,.gt-lumi-dots i{animation:none !important;}}
+  .gt-chapter-copy{flex:1;min-width:0;}
+  .gt-chapter-lumi-btn{
+    flex-shrink:0;display:inline-flex;align-items:center;gap:6px;
+    padding:8px 15px;border-radius:999px;font-size:.76rem;font-weight:700;cursor:pointer;
+    border:1px solid rgba(var(--gt-chapter-rgb),.52);
+    background:linear-gradient(135deg,rgba(var(--gt-chapter-rgb),.18),rgba(255,255,255,.04));
+    color:#fff8ea;
+    box-shadow:0 0 20px rgba(var(--gt-chapter-rgb),.18);
+    transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .22s,border-color .22s;
+  }
+  .gt-chapter-lumi-btn:hover{transform:translateY(-1px);box-shadow:0 0 26px rgba(var(--gt-chapter-rgb),.36);border-color:rgba(var(--gt-chapter-rgb),.85);}
+  .gt-sec-lumi-btn{
+    margin-left:auto;padding:4px 11px;border-radius:999px;font-size:.72rem;font-weight:700;cursor:pointer;
+    border:1px solid rgba(245,200,107,.42);
+    background:rgba(245,200,107,.10);
+    color:#ffe8b3;
+    transition:transform .18s,background-color .2s,border-color .2s;
+  }
+  .gt-sec-lumi-btn:hover{transform:translateY(-1px);background:rgba(245,200,107,.20);border-color:rgba(245,200,107,.75);}
+  @media(max-width:640px){.gt-chapter-intro{flex-wrap:wrap;}.gt-sec-lumi-btn{margin-left:0;}}
   /* Ensure floating bottom pill dock hides gracefully when loading screen or modals show */
   body:has(#app-frame[data-gt-loading="startup"]) .desktop-sidebar{visibility:hidden !important;pointer-events:none !important;}
   /* Make active dot pop inside floating dock */

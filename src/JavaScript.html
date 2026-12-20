@@ -1228,7 +1228,48 @@
         ROADMAP:['05 · Journey','Every chapter has its own time','Seasons unfold — never a race or checklist.']
       };
       var c=chapters[key];if(!c)return '';
-      return '<section class="gt-chapter-intro"><div class="gt-chapter-symbol" aria-hidden="true">✦</div><div class="gt-chapter-copy"><div class="gt-chapter-kicker">'+escapeHtml(c[0].split(' · ')[0]+' · '+currentExperienceName(key))+'</div><h2>'+escapeHtml(c[1])+'</h2><p class="gt-chapter-goal">'+escapeHtml(c[2])+'</p></div></section>';
+      var lumiBtn = (!state.privacyMode && companionAllowed())
+        ? '<button type="button" class="gt-chapter-lumi-btn" onclick="App.askLumiForChapter(\'' + escapeHtml(key) + '\')" title="Ask Lumi to spot blind spots &amp; hidden patterns in this chapter">✦ Ask Lumi</button>'
+        : '';
+      return '<section class="gt-chapter-intro"><div class="gt-chapter-symbol" aria-hidden="true">✦</div><div class="gt-chapter-copy"><div class="gt-chapter-kicker">'+escapeHtml(c[0].split(' · ')[0]+' · '+currentExperienceName(key))+'</div><h2>'+escapeHtml(c[1])+'</h2><p class="gt-chapter-goal">'+escapeHtml(c[2])+'</p></div>'+lumiBtn+'</section>';
+    }
+
+    function askLumiForChapter(key) {
+      var k = String(key || state.activeScreen || 'HOME').toUpperCase();
+      var prompts = {
+        CARE: 'Beyond the vaccine and checkup formulas, what subtle health patterns, comfort cues, or smart questions should we prepare for the next pediatric visit?',
+        EXPLORE: 'Looking beyond activity checklists, how can we notice genuine curiosity, overstimulation, or a low-cost play shift worth trying this week?',
+        FUTURE: 'Beyond the timeline counts and projections, what hidden bottlenecks, assumptions, or timing trade-offs should parents rethink — and what is one 15-minute next step?',
+        JOURNAL: 'Looking beyond the number of memories saved, what quiet ordinary moments or family patterns might we be overlooking worth preserving this week?',
+        ROADMAP: 'Beyond the milestone statuses, what transition friction or emotional energy shifts should we prepare gently for in the upcoming chapter?'
+      };
+      openContextualLumi(prompts[k] || 'Beyond the numbers on this page, what hidden pattern, blind spot, or gentle next step should I notice?', currentExperienceName(k));
+    }
+
+    function askLumiForSection(sourceKey) {
+      var payload = state.screenCache[state.activeScreen] || {};
+      var sec = (payload.sections || []).filter(function(s) { return s.sourceKey === sourceKey; })[0];
+      if (!sec) { askLumiForChapter(state.activeScreen); return; }
+      var stats = sectionStatusStats(sec);
+      var countCtx = '';
+      if (stats && stats.total > 0) {
+        countCtx = ' (' + stats.done + ' done, ' + stats.overdue + ' due now, ' + stats.soon + ' soon, ' + sec.rows.length + ' total)';
+      } else {
+        countCtx = ' (' + (sec.rows ? sec.rows.length : 0) + ' rows)';
+      }
+      var keyUpper = String((sec.sourceKey || '') + ' ' + (sec.title || '')).toUpperCase();
+      var q = /IMMUN|VACCIN/.test(keyUpper)
+        ? 'For "' + sec.title + '"' + countCtx + ', what preparation tips, spacing questions, or hidden documentation gaps should we check with the pediatrician?'
+        : /TIMELINE|MILESTONE/.test(keyUpper)
+          ? 'For "' + sec.title + '"' + countCtx + ', what dependencies, paperwork delays, or realistic rescheduling options could help us finish the next item without stress?'
+          : /DOC|IDENTITY|LEGAL|AADHAAR|PASSPORT/.test(keyUpper)
+            ? 'For "' + sec.title + '"' + countCtx + ', what renewal risks, prerequisite documents, or hidden sequencing traps should we check before the next step?'
+            : /FINAN|INVEST|SSY|SIP|PROJECTION|PLAN/.test(keyUpper)
+              ? 'For "' + sec.title + '"' + countCtx + ', what real-world assumptions (inflation, irregular cash flow, flexibility, fees) should we question beyond simple spreadsheet formulas?'
+              : /MEMOR|JOURNAL|MOMENT/.test(keyUpper)
+                ? 'For "' + sec.title + '"' + countCtx + ', what meaningful everyday story or lesson might be missing from our entries, and what short prompt could capture it?'
+                : 'For "' + sec.title + '"' + countCtx + ', what hidden blind spots, missing links, or one practical 15-minute action go beyond what spreadsheet formulas show?';
+      openContextualLumi(q, sec.title || sourceKey);
     }
 
     function getIstHour() {
@@ -3047,6 +3088,7 @@
         var urgent=alerts.filter(function(a){return a.severity==='urgent';}).length;
         add('Review what needs attention',q.length+' next action'+(q.length===1?'':'s')+' · '+urgent+' urgent reminder'+(urgent===1?'':'s')+' in loaded records.','Help me prioritize family commitments by urgency, preparation time and what can safely wait.');
       }
+      add('Look beyond formulas','Spot blind spots, hidden delays & trade-offs formulas miss.','Beyond the deterministic counts and dates on this page, what hidden bottleneck, blind spot, or gentle 15-minute next step should I look at?');
       (map[k]||map.HOME).forEach(function(v){add(v[0],v[1],v[2]);});
       if(!state.privacyMode&&k==='JOURNAL'&&p.storyChronicle&&Array.isArray(p.storyChronicle.entries)&&p.storyChronicle.entries.length===0)add('Start a memory','No entries in the loaded chronicle.','Give me a simple prompt for capturing one family memory in two sentences.');
       return suggestions.slice(0,4);
@@ -4809,6 +4851,9 @@
           else if (stats.done > 0 && stats.done === stats.total) accentClass = ' gt-sec-card-done';
         }
 
+        var secLumiBtn = (!state.privacyMode && companionAllowed())
+          ? '<button type="button" class="gt-sec-lumi-btn" onclick="App.askLumiForSection(\'' + escapeHtml(sec.sourceKey) + '\')" title="Ask Lumi for patterns &amp; insights beyond formulas">✦ Ask Lumi</button>'
+          : '';
         var filterBarHtml = '';
         if (stats && stats.total > 0 && !query) {
           var nextCount = stats.overdue + stats.soon + stats.open;
@@ -4816,7 +4861,10 @@
             '<button type="button" class="gt-sec-filter-btn" aria-pressed="' + String(activeFilter === 'all') + '" onclick="App.setSectionStatusFilter(\'' + escapeHtml(sec.sourceKey) + '\', \'all\')">All (' + sec.rows.length + ')</button>' +
             '<button type="button" class="gt-sec-filter-btn" aria-pressed="' + String(activeFilter === 'next') + '" onclick="App.setSectionStatusFilter(\'' + escapeHtml(sec.sourceKey) + '\', \'next\')">Next / Open (' + nextCount + ')</button>' +
             '<button type="button" class="gt-sec-filter-btn" aria-pressed="' + String(activeFilter === 'done') + '" onclick="App.setSectionStatusFilter(\'' + escapeHtml(sec.sourceKey) + '\', \'done\')">Completed (' + stats.done + ')</button>' +
+            secLumiBtn +
           '</div>';
+        } else if (secLumiBtn && !query) {
+          filterBarHtml = '<div class="gt-sec-filters">' + secLumiBtn + '</div>';
         }
 
         var html = '<div class="card' + accentClass + collapsedClass + '">' +
@@ -5722,6 +5770,8 @@
       openInlineEdit: openInlineEdit,
       openQuickAdd: openQuickAdd,
       setSectionStatusFilter: setSectionStatusFilter,
+      askLumiForChapter: askLumiForChapter,
+      askLumiForSection: askLumiForSection,
       openLifeThreadsFromMenu: openLifeThreadsFromMenu,
       selectForm: selectForm,
       closeModal: closeModal,
