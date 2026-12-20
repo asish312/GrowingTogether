@@ -2988,7 +2988,7 @@
         journalHtml = state.openThreads ? '<family-journal data-open-threads></family-journal>' : '<family-journal></family-journal>';
         state.openThreads = false;
       }
-      if (role.key !== 'parent' && !hidePersonal && !memberChosen) {
+      if (role.key !== 'parent' && !hidePersonal && !memberChosen && !(state.appearance && state.appearance.familyMemberName)) {
         var roleTips = {
           mother: 'Maternal care rhythm, feeding & comfort notes, and gentle daily priorities.',
           father: 'Vaccine logistics, clinic dates, SSY/SIP timing, and family presence.',
