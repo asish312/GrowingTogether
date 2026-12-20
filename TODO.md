@@ -18,23 +18,22 @@ Read this alongside [FAMILY_UNIVERSE_EXPERIENCE.md](docs/FAMILY_UNIVERSE_EXPERIE
 
 Inspired by parallel rising light-threads in cosmic time — **rebuilt procedurally** so every person logged in can appreciate how limited and interconnected our time together is, and choose gratitude, kindness, and presence while we have the light.
 
-- [ ] **Configuration-driven relationship registry** (no hardcoded family tree or gender/structure assumptions):
-  - Support any configured life shape (e.g., grandparents, parents, siblings, childhood friends, best friend, partner/spouse, children, mentors, colleagues).
-  - Fields: stable ID, display label/role, optional join year / start date, optional preserved-memory year/date, optional shared-moment link, visibility scope (`owner` vs. `family`), active/archived state.
-  - Works equally well for a single person, a couple, or a multi-generation family (e.g., parents → daughter/son → spouse → grandchildren).
-- [ ] **Procedural WebGL2 / Canvas "Life Threads" renderer** (shared core with `YUTORI/universe/`):
-  - Vertical upward flow of cosmic time; the signed-in person (`You`) travels as a quiet warm-gold thread.
-  - Each configured relationship enters at its real configured start year, gently weaves alongside in curved harmonic arcs, and continues upward through the present.
-  - Past/concluded relationships remain softly preserved below as gentle fading starlight traces — honoring memory with warmth and dignity.
-  - Distant background stars drift slowly with living time regardless of interaction; scrubbing the timeline moves smoothly across years/ages without freezing ambient stars.
-- [ ] **Ethical & child-safety guardrails:**
-  - **Never** predict, estimate, or display death dates or fake remaining lifespans.
-  - Future time is represented strictly as open, unscripted possibility (or an optional, clearly labeled reflective perspective for adults only).
-  - Hide reflective mortality framing in child-safe views; keep child views focused on warm `Shared_Moments` memories and care.
-- [ ] **Interactive depth:**
-  - Hover/focus any thread to highlight its connected `Shared_Moments` memories and dates.
-  - Click a glowing memory node on a thread to open the actual journal entry directly (never duplicate notes into graphics buffers).
-  - Pair with quiet, optional gratitude prompts (*"Who would you like to thank or spend real time with today?"*).
+- [x] **Configuration-driven relationship registry** (no hardcoded family tree or gender/structure assumptions):
+  - Implemented inside `<life-threads>` (`src/Journal.html`): add/remove/restore any circle member (`label`, `role`, `startYear`, optional `memoryYear` adult-only, protected `You` thread). Stored in `localStorage` (`GT_DEMO_STORAGE` in public demo; no unrequested Sheet writes).
+  - Works equally well for a single person, a couple, or a multi-generation family.
+- [x] **Procedural Canvas "Life Threads" renderer** (implemented inside `src/Journal.html`, verified live `0` console errors at `1280×800`):
+  - Vertical upward flow of cosmic time; signed-in person (`You`) travels as a warm-gold thread.
+  - Each configured relationship enters at its real `startYear`, gently weaves alongside with harmonic arcs, and continues upward through the present year.
+  - Past/concluded relationships (explicitly entered `memoryYear`, adult view only) remain softly preserved below as quiet starlight traces.
+  - Distant background stars drift slowly with living time regardless of scrubber/pause; `Replay` button + year scrubber verified live.
+- [x] **Ethical & child-safety guardrails (verified live):**
+  - **Zero** predicted/estimated death dates or fake remaining lifespans.
+  - `Try child view` hides `Configure threads`, hides `memoryYear` input, suppresses concluded/mortality framing, and switches to warm child-safe caption (`"Growing side by side — every shared moment shines along our threads."`).
+- [ ] **Remaining interactive polish for Life Threads:**
+  - Click a glowing `Shared_Moments` star node on the thread to scroll directly to / highlight that exact journal entry (dates currently render as cyan stars on `You` thread).
+  - Add hover/focus tooltip per thread showing exact joined year & linked memory count.
+  - Optional sheet-backed persistence once an explicit workbook schema change is approved.
+  - Shared WebGL2 renderer unification once `YUTORI/universe/continuum-core.js` replaces `src/Galaxy.html`.
 
 ## Phase 2 — Ecosystem Connection & Visual Upgrade
 - [ ] Upgrade `src/Galaxy.html` from its basic 112-star 2D canvas backdrop to the shared lean procedural WebGL2 nebula + particle layer from `YUTORI/universe/` (soft blue-universe palette, adaptive DPR, mobile safe).
