@@ -81,7 +81,7 @@ try{
  page.on('pageerror', error => errors.push(error.message));
  await page.route('https://threads.test/**', route => route.fulfill({
    contentType: 'text/html',
-   body: `<!doctype html><body><script>
+   body: `<!doctype html><meta charset="utf-8"><body><script>
      window.__GT_SESSION_TICKET__ = 'public-demo-no-auth';
      window.demoPrinciples = [{key:'try',label:'I tried',action:'Listen'}, {key:'play',label:'I played'}];
      const proto = CanvasRenderingContext2D.prototype;
@@ -195,7 +195,7 @@ try{
  await home.locator('#shared-note').fill('Thanks for listening');
  await home.locator('form:not(#period-editor) button').click();
  await home.getByText('Added to this preview.').waitFor();
- await home.getByText(/Thank you · Childhood friend/).waitFor();
+ assert.match(await home.locator('#list article').first().innerText(), /Thank you · Childhood friend/);
  await open.click();
  await overlay.locator('#explore').selectOption('p4');
  assert.match(await overlay.locator('#mem-pop').innerText(), /Thanks for listening/);
