@@ -518,7 +518,7 @@
       renderNavigation(state.screens);
 
       var fab = document.getElementById('fab-quick-add');
-      if (state.forms.length > 0) {
+      if (state.forms.length > 0 || state.familyJournal || state.spreadsheetUrl) {
         fab.classList.remove('hidden');
       } else {
         fab.classList.add('hidden');
@@ -4880,26 +4880,112 @@
       renderFormFields(updateForm, targetRow);
     }
 
+    function readConfiguredWorldLinks() {
+      if (currentFamilyRole().key === 'child') return {};
+      try {
+        var el = document.getElementById('living-universe');
+        var raw = el && el.getAttribute('data-links');
+        if (!raw) return {};
+        var parsed = JSON.parse(decodeURIComponent(raw));
+        var safe = {};
+        ['yutori', 'finora'].forEach(function(k) {
+          var v = String((parsed && parsed[k]) || '').trim();
+          if (/^https:\/\//i.test(v)) safe[k] = v;
+        });
+        return safe;
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function openLifeThreadsFromMenu() {
+      closeModal();
+      var host = document.querySelector('family-journal');
+      var btn = host && host.shadowRoot && host.shadowRoot.getElementById('open-threads');
+      if (btn) { btn.click(); return; }
+      if (state.activeScreen !== 'HOME') navigate('HOME');
+      setTimeout(function() {
+        var h = document.querySelector('family-journal');
+        var b = h && h.shadowRoot && h.shadowRoot.getElementById('open-threads');
+        if (b) b.click();
+      }, 180);
+    }
+
+    function isChildSafeForm(f) {
+      var k = String((f && (f.formKey || '') + ' ' + (f.sourceKey || '') + ' ' + (f.screenKey || '') + ' ' + (f.title || ''))).toUpperCase();
+      if (/FINAN|LEDGER|INVEST|CORPUS|SSY|SIP|TAX|VACCIN|IMMUN|MEDICAL|GROWTH|WEIGHT|HEIGHT|APPOINT|CLINIC|TASK|AUDIT|CONFIG/.test(k)) return false;
+      return /MEMOR|MOMENT|STAR|JOURNAL|STORY|EXPLORE|BLESS|GRATITUDE|PRAISE|DRAW/.test(k);
+    }
+
+    function formRowHtml(f) {
+      var sKey = String(f.sourceKey || f.formKey || '').toUpperCase();
+      var icon = /IMMUN|VACCIN/.test(sKey) ? '💉'
+        : /GROWTH|HEALTH|CHECKUP/.test(sKey) ? '🩺'
+        : /MEMOR|MOMENT|JOURNAL/.test(sKey) ? '📸'
+        : /STAR|PRACTICE|HABIT/.test(sKey) ? '⭐'
+        : /FINAN|SIP|SSY|CONTRIB/.test(sKey) ? '🌱'
+        : /TIMELINE|MILESTONE/.test(sKey) ? '🗓️' : '📝';
+      return '<div class="card" style="cursor:pointer;margin-bottom:8px;" onclick="App.selectForm(\'' + escapeHtml(f.formKey) + '\')">' +
+        '<div class="item-main">' + icon + ' ' + escapeHtml(f.title) + '</div>' +
+        (f.description ? '<div class="item-sub">' + escapeHtml(f.description) + '</div>' : '') +
+        '</div>';
+    }
+
     function openQuickAdd() {
       if (!state.hasInitialized || state.loadingKind==='refresh') return;
-      var modal = document.getElementById('modal-backdrop');
       var body = document.getElementById('modal-body');
-      document.getElementById('modal-title').textContent = '✦ Quick Add';
+      var role = currentFamilyRole();
+      var isChild = role.key === 'child';
+      document.getElementById('modal-title').textContent = isChild ? '✦ Add a Moment' : '✦ Family Log';
 
-      var forms = state.forms.filter(function(f) { return f.screenKey === state.activeScreen; });
-      if (forms.length === 0) forms = state.forms;
+      var allForms = (state.forms || []).filter(function(f) {
+        return !isChild || isChildSafeForm(f);
+      });
+      var hereForms = allForms.filter(function(f) { return f.screenKey === state.activeScreen; });
+      var otherForms = allForms.filter(function(f) { return f.screenKey !== state.activeScreen; });
 
-      if (forms.length === 0) {
-        body.innerHTML = '<p class="item-sub">No quick-entry forms are configured in APP CONFIG.</p>';
-      } else if (forms.length === 1) {
-        renderFormFields(forms[0]);
+      var html = '';
+      if (allForms.length === 0) {
+        html += '<p class="item-sub" style="margin-bottom:8px;">' +
+          (isChild
+            ? 'No moment forms are enabled yet.'
+            : 'No quick-entry forms are configured yet. Quick family shortcuts remain ready below.') +
+          '</p>';
+      } else if (hereForms.length > 0) {
+        html += hereForms.map(formRowHtml).join('');
       } else {
-        body.innerHTML = forms.map(function(f) {
-          return '<div class="card" style="cursor:pointer;" onclick="App.selectForm(\'' + escapeHtml(f.formKey) + '\')">' +
-            '<div class="item-main">📝 ' + escapeHtml(f.title) + '</div>' +
-            '<div class="item-sub">' + escapeHtml(f.description || '') + '</div></div>';
-        }).join('');
+        html += allForms.slice(0, 4).map(formRowHtml).join('');
+        otherForms = allForms.slice(4);
       }
+
+      if (otherForms.length > 0) {
+        html += '<details class="gt-log-more" style="margin-top:8px;">' +
+          '<summary class="item-sub" style="cursor:pointer;padding:6px 2px;font-weight:600;">All family logs (' + otherForms.length + ' more)</summary>' +
+          '<div style="margin-top:8px;">' + otherForms.map(formRowHtml).join('') + '</div>' +
+          '</details>';
+      }
+
+      if (!isChild) {
+        var links = readConfiguredWorldLinks();
+        var actions = [];
+        actions.push('<button type="button" class="btn-secondary" onclick="App.openLifeThreadsFromMenu()">✦ Life Threads</button>');
+        actions.push('<button type="button" class="btn-secondary" onclick="App.openFamilyRoleModal()">Switch view (' + escapeHtml(role.label) + ')</button>');
+        if (state.spreadsheetUrl) {
+          actions.push('<a class="btn-secondary" href="' + escapeHtml(state.spreadsheetUrl) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-flex;align-items:center;">Open Sheet ↗</a>');
+        }
+        if (links.yutori) {
+          actions.push('<a class="btn-secondary" href="' + escapeHtml(links.yutori) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-flex;align-items:center;">YUTORI ↗</a>');
+        }
+        if (links.finora) {
+          actions.push('<a class="btn-secondary" href="' + escapeHtml(links.finora) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-flex;align-items:center;">FINORA ↗</a>');
+        }
+        html += '<div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.12);">' +
+          '<div class="item-sub" style="margin-bottom:8px;font-weight:600;">One Family Home</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:8px;">' + actions.join('') + '</div>' +
+          '</div>';
+      }
+
+      body.innerHTML = html;
       openDialog('modal-backdrop');
     }
 
@@ -5486,6 +5572,7 @@
       openActionItem: openActionItem,
       openInlineEdit: openInlineEdit,
       openQuickAdd: openQuickAdd,
+      openLifeThreadsFromMenu: openLifeThreadsFromMenu,
       selectForm: selectForm,
       closeModal: closeModal,
       onSearch: onSearch,

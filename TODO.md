@@ -43,9 +43,13 @@ Inspired by parallel rising light-threads in cosmic time — **rebuilt procedura
   - Enforces strict child isolation: `child` throws on `saveFamilyMember` / `archiveFamilyMember`, and `readFamilyMembers` strips `memory_year`, `can_see_yutori`, and `can_see_finora`. `can_see_finora` is forced `false` for `child` rows even if passed by caller.
   - Wired `<life-threads>` (`src/Journal.html`) to sync directly with `FAMILY_MEMBERS` (plus custom hex `thread_color` support) while keeping seamless `localStorage` fallback in demo/unconfigured mode.
   - Verified with automated tests in `tests/journal.test.cjs` + `companion.test.js` + `public-demo.test.mjs` + `validate.mjs` + `build-demo.mjs` (`EXIT=0`).
+- [x] **One Family Home Unified `+ Log` Drawer (Step B — role-scoped + all tabs + ecosystem links):**
+  - Upgraded `openQuickAdd()` inside `src/JavaScript.html` so **`+ Add`** becomes a unified role-scoped **Family Log** drawer: current screen's forms first, collapsible **`All family logs (N more)`** across every configured `APP CONFIG` tab, and adult-only **One Family Home** footer (`✦ Life Threads`, `Switch view`, `Open Sheet ↗`, and HTTPS-validated `YUTORI ↗` / `FINORA ↗` links read strictly from `#living-universe[data-links]`, never hardcoded).
+  - Strictly child-safe: `child` view filters forms via `isChildSafeForm()` (blocks financial/medical/vaccine/config forms) and hides external world links and spreadsheet shortcuts.
+- [x] **Owner-Only Family Life Pulse Publisher (Step C):**
+  - Added `worldPulse_(world, collect)` in `src/Security.gs` (gated strictly by `WORLD_SYNC_EMAIL`) and wired `worldPulse_('family', () => ({ careDueSoon }))` in `src/DataService.gs` using verified `immOverdue` / `immSummary` (zero child names, notes, or medical details).
+  - Verified with automated unit tests in `tests/companion.test.js` (`testOneFamilyHomeLogDrawerAndPulse`) alongside `journal.test.cjs`, `public-demo.test.mjs`, `validate.mjs`, and `build-demo.mjs` (`EXIT=0`).
 - [ ] **Remaining Multi-Family Milestones:**
-  - Step B: Unified role-scoped **`+ Log`** drawer (`Moment` · `Care/Vaccine` · `Family Task` · `Member` + role-gated `YUTORI` / `FINORA` links from `APP CONFIG`).
-  - Step C: Emit `worldPulse_('family', () => ({ careDueSoon }))` from `GrowingTogether` to `YUTORI` for owner account only (strictly gated by `WORLD_SYNC_EMAIL`).
   - Shared WebGL2 renderer unification once `YUTORI/universe/continuum-core.js` replaces `src/Galaxy.html`.
 
 ## Phase 2 — Ecosystem Connection & Visual Upgrade

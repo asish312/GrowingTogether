@@ -964,3 +964,43 @@ function testHybridSyncQuickCompleteAndFamilyRoles(){
   console.log('[PASS] Hybrid vaccine sync, 1-tap undo, clinic visit bundle, visual stepper/jar, data-driven Galaxy & family roles');
 }
 testHybridSyncQuickCompleteAndFamilyRoles();
+
+function testOneFamilyHomeLogDrawerAndPulse() {
+  const js = read('src/JavaScript.html');
+  assert.ok(js.includes('function readConfiguredWorldLinks()'), 'World links helper must exist');
+  assert.ok(js.includes('function isChildSafeForm(f)'), 'Child-safe form filter must exist');
+  assert.ok(js.includes('function openLifeThreadsFromMenu()'), 'Life Threads menu shortcut must exist');
+  assert.ok(js.includes('openLifeThreadsFromMenu: openLifeThreadsFromMenu'), 'App must export openLifeThreadsFromMenu');
+  assert.ok(js.includes("if (currentFamilyRole().key === 'child') return {};"), 'Child view must never read external world links');
+  assert.ok(js.includes('/^https:\\/\\//i.test(v)'), 'World links must allow only HTTPS URLs');
+  assert.ok(js.includes('All family logs ('), 'Unified + Log drawer must group all configured forms across tabs');
+  assert.ok(js.includes('One Family Home'), 'Adult + Log drawer must show One Family Home section');
+  assert.ok(js.includes('if (!isChild) {'), 'External links & sheet shortcut must be gated to non-child view');
+
+  // Verify worldPulse_ isolation in Security.gs
+  let published = null;
+  let activeEmail = 'owner@example.test';
+  const secSandbox = {
+    console: { warn: () => {} },
+    Session: { getActiveUser: () => ({ getEmail: () => activeEmail }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => k === 'WORLD_SYNC_EMAIL' ? 'owner@example.test' : '' }) },
+    UniverseSky: { publishPulse: (w, p) => { published = { w, p }; } }
+  };
+  vm.createContext(secSandbox);
+  vm.runInContext(read('src/Security.gs'), secSandbox);
+  assert.equal(secSandbox.worldPulse_('family', () => ({ careDueSoon: true })), true);
+  assert.equal(published.w, 'family');
+  assert.equal(published.p.careDueSoon, true);
+  published = null;
+  activeEmail = 'other@example.test';
+  assert.equal(secSandbox.worldPulse_('family', () => ({ careDueSoon: true })), false);
+  assert.equal(published, null);
+  secSandbox.UniverseSky = undefined;
+  activeEmail = 'owner@example.test';
+  assert.equal(secSandbox.worldPulse_('family', () => ({ careDueSoon: true })), false);
+
+  // Verify DataService.gs uses immOverdue / immSummary (never undeclared immOv)
+  assert.ok(!read('src/DataService.gs').includes('immOv '), 'DataService.gs must not reference undeclared immOv');
+  console.log('[PASS] One Family Home unified +Log drawer, child-safe form gating & owner-only worldPulse_');
+}
+testOneFamilyHomeLogDrawerAndPulse();
