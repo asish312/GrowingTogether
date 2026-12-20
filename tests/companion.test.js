@@ -1001,6 +1001,12 @@ function testOneFamilyHomeLogDrawerAndPulse() {
 
   // Verify DataService.gs uses immOverdue / immSummary (never undeclared immOv)
   assert.ok(!read('src/DataService.gs').includes('immOv '), 'DataService.gs must not reference undeclared immOv');
+
+  // Verify allowlisted deep-link intent routing + synced Rewind timeline in Index.html
+  assert.ok(js.includes('function resolveInitialIntent(screens)'), 'Intent router must exist');
+  assert.ok(js.includes("role.key === 'child'") && js.includes("memories: 'JOURNAL'"), 'Intent router must stay child-safe');
+  const idxHtml = read('src/Index.html');
+  assert.ok(idxHtml.includes('id="timeline"') && idxHtml.includes('Rewind your year'), 'Synced universe must include Rewind multi-world timeline');
   console.log('[PASS] One Family Home unified +Log drawer, child-safe form gating & owner-only worldPulse_');
 }
 testOneFamilyHomeLogDrawerAndPulse();

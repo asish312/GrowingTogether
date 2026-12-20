@@ -54,8 +54,8 @@ Inspired by parallel rising light-threads in cosmic time — **rebuilt procedura
 
 ## Phase 2 — Ecosystem Connection & Visual Upgrade
 - [ ] Upgrade `src/Galaxy.html` from its basic 112-star 2D canvas backdrop to the shared lean procedural WebGL2 nebula + particle layer from `YUTORI/universe/` (soft blue-universe palette, adaptive DPR, mobile safe).
-- [ ] Extend the optional **owner-only** `UniverseSky` bridge emission (`memoryDates[]` + privacy-safe `careDueSoon: boolean` — **zero** child names, notes, or medical text) so `YUTORI`'s daily pulse reflects family presence cleanly.
-- [ ] Support allowlisted read-only deep-link intents from `YUTORI` (e.g., opening `Memories` or creating a new `Shared_Moments` draft for a date) while preserving GrowingTogether's own auth checks.
+- [x] Extended the optional **owner-only** `UniverseSky` bridge emission (`memoryDates[]` + privacy-safe `careDueSoon: boolean` — **zero** child names, notes, or medical text) in `src/Security.gs` + `src/DataService.gs` (`86068e7`).
+- [x] Added allowlisted `?intent=` deep-link routing (`memories` → `JOURNAL`, `care` → `CARE`, `review`/`future` → `FUTURE`, `explore` → `EXPLORE`, `roadmap` → `ROADMAP`, child-safe restricted) and synced upgraded multi-world **Rewind** SVG timeline (`Habit` / `Memory` / `Win` lanes) into `src/Index.html` (leaving `FINORA` untouched behind Gate 0).
 - [ ] Keep `Ask Lumi` / future Gemini assistance optional, evidence-grounded, approval-gated, and supportive of real-world learning and kindness — never replacing human connection.
 
 ## Phase 3 — Open Release & Verification Gates (Carried Forward)
