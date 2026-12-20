@@ -6,7 +6,7 @@ const JOURNAL_HEADERS_ = {
 
 // Legacy prefixes stay valid. Extend only on explicit writes that need the extra fields.
 const MOMENT_EXTRA_ = ['thread_a', 'thread_b', 'chapter', 'parent_takeaway'];
-const MOMENT_CHAPTERS_ = ['joy', 'lesson', 'comeback', 'restart', 'win'];
+const MOMENT_CHAPTERS_ = ['joy', 'lesson', 'comeback', 'restart', 'win', 'gratitude'];
 
 function matchesJournalHeaders_(sheet, headers, extra) {
   const width = sheet.getLastColumn();
@@ -69,7 +69,7 @@ function journalSession_(ticket) {
 function momentFields_(details, role, book) {
   if (!details || typeof details !== 'object' || Array.isArray(details))
     throw Error('Invalid moment details.');
-  const { chapter = '', takeaway = '', pair = [] } = details;
+  const { chapter = '', takeaway = '', pair = [], thanksTo = '' } = details;
   if ((chapter !== '' && !MOMENT_CHAPTERS_.includes(chapter)) ||
       (chapter === 'lesson' && role !== 'parent') ||
       typeof takeaway !== 'string' || takeaway.length > 240 || /[\u0000-\u001f]/.test(takeaway) ||
@@ -77,12 +77,17 @@ function momentFields_(details, role, book) {
     throw Error('Check your chapter and reflection.');
   if (!Array.isArray(pair) || (pair.length && (pair.length !== 2 || pair[0] === pair[1])))
     throw Error('Choose two different threads.');
-  if (pair.length) {
+  const gratitude = chapter === 'gratitude';
+  if (gratitude ? !thanksTo || pair.length : thanksTo !== '')
+    throw Error('Choose one person to thank.');
+  const ids = gratitude ? [thanksTo] : pair;
+  if (ids.length) {
     const members = readFamilyMemberRows_(familyMembersSheet_(book, false), role);
-    if (!pair.every(id => typeof id === 'string' && /^[a-z0-9_][a-z0-9_-]{0,31}$/i.test(id) &&
+    if (!ids.every(id => typeof id === 'string' && /^[a-z0-9_][a-z0-9_-]{0,31}$/i.test(id) &&
       members.some(m => m.id === id))) throw Error('Check the selected family members.');
   }
-  return [pair[0] || '', pair[1] || '', chapter, Security.sanitizeInput_(takeaway)];
+  // A single recipient in thread_b never creates a two-person bridge.
+  return [pair[0] || '', thanksTo || pair[1] || '', chapter, Security.sanitizeInput_(takeaway)];
 }
 
 function recordFamilyMoment(activity, note, requestId, details, ticket) {
@@ -96,6 +101,7 @@ function recordFamilyMoment(activity, note, requestId, details, ticket) {
     !familyPrinciples_().some((p) => p.key === activity) ||
     typeof note !== 'string' ||
     note.length > 240 ||
+    (details && details.chapter === 'gratitude' && !note.trim()) ||
     /[\u0000-\u001f]/.test(note) ||
     /^[=+@-]/.test(note.trim())
   )
@@ -144,6 +150,7 @@ function journalEntries_(sheet, start, end, role, day, items) {
         )
         .map(([date, author, key, note, , a, b, chapter, takeaway]) => {
           const entry = { date: day(date), author, key, note: String(note).slice(0, 240) };
+          if (chapter === 'gratitude' && b && !a) entry.thanksTo = String(b);
           if (a && b && a !== b) entry.pair = [String(a), String(b)];
           if (MOMENT_CHAPTERS_.includes(chapter) && (chapter !== 'lesson' || role === 'parent'))
             entry.chapter = chapter;

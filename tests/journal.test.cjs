@@ -251,6 +251,21 @@ context.recordFamilyMoment('play', 'Legacy client', 'old-client', adult);
 assert.equal(read().entries[0].note, 'Legacy client');
 assert.equal(context.sharedMemoryDates_('UTC').length, 1);
 assert.doesNotMatch(JSON.stringify(calls), /PARENT_ONLY|A shared note/);
+const thanks = { chapter: 'gratitude', thanksTo: 'friend' };
+for (const [i, invalid] of [{chapter:'gratitude'}, {...thanks, thanksTo:'grandma'},
+  {...thanks, pair:['self','friend']}, {...thanks,chapter:'joy'}].entries())
+  assert.throws(() => context.recordFamilyMoment('connect','Thank you', 'bad-thanks-' + i, invalid, adult));
+assert.throws(() => context.recordFamilyMoment('connect','   ', 'blank-gratitude', thanks, adult));
+email = child;
+context.recordFamilyMoment('connect','Thanks for listening', 'kid-thanks', thanks, kid);
+const light = context.readFamilyJournal(0, kid).entries[0];
+assert.equal(light.thanksTo, 'friend');
+assert.equal(light.pair, undefined);
+assert.equal(light.chapter, 'gratitude');
+email = parent;
+assert.equal(read().entries[0].thanksTo, 'friend');
+assert.doesNotMatch(JSON.stringify(calls), /Thanks for listening/);
+
 // A named chapter is a shared date filter. Neither it nor recall changes the journal.
 const period = {id:'c_firstyear', title:'A year together', start:'2020-01-01', end:'2020-12-31'};
 assert.equal(read().periods.length, 0);

@@ -22,6 +22,10 @@ In **Add a moment**, open **Link people or mark a chapter**. Choose two differen
 
 The ordinary note and the two selected people are shared. Joy, Comeback, Restart and Win are shared choices too. Only parents can mark **Setback / Lesson** and read the separate takeaway. Put adult reflections only in the takeaway field. Workbook editors can still read that column. The child receives the original shared activity and shared note.
 
+### Gratitude lights
+
+Use **Thank someone** to choose a recipient and write a short shared note. It appears in the family journal and as a gold light on their thread. Everyone with journal access can read the note. The app sends no message or notification outside the journal. A gratitude mark stores a single member ID in thread_b, leaves thread_a empty and creates no pair. Archived recipients leave their original notes in the journal.
+
 ### Life chapters and recall
 
 In **Our moments → Life chapters & a day like today**, choose a date range or **A day like today** and press **Find moments**. The latter looks for earlier years on the same month and day in the spreadsheet time zone. February 29 matches February 29 only. The public demo uses UTC. Each request checks up to 250 rows. **Check earlier moments** extends the search. **Show in sky** uses only the results found so far.

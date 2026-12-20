@@ -52,10 +52,11 @@
         e.date<today() && e.date.slice(5)===today().slice(5));
       return {role:demoRole,entries,before:0};
     },
-    recordFamilyMoment:(key,note,requestId,{pair,chapter,takeaway}={})=>{
+    recordFamilyMoment:(key,note,requestId,{pair,chapter,takeaway,thanksTo}={})=>{
       if(demoRole==='child' && (chapter==='lesson'||takeaway))throw Error('Parent only');
       if(!root.demoPrinciples.some(p=>p.key===key))throw Error('Unknown activity');
-      moments.unshift({key,note,pair,chapter,takeaway,author:demoRole,date:new Date().toISOString().slice(0,10)});
+      if(chapter==='gratitude' && (!thanksTo || pair?.length || !note.trim()))throw Error('Check gratitude');
+      moments.unshift({key,note,pair,chapter,takeaway,thanksTo,author:demoRole,date:new Date().toISOString().slice(0,10)});
       return {saved:true};
     },
     getInitialAppData:initial,refreshAppData:initial,getScreenData:key=>payloads[key],

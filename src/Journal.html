@@ -75,7 +75,7 @@
       const defaults = { child: 'Playful', parent: 'Steady', grandparent: 'Steady', friend: 'Curious', partner: 'Steady' };
       const moodOf = p => Object.hasOwn(moods, p.temperament) ? p.temperament : defaults[String(p.role).toLowerCase()] || 'Calm';
       const yearOf = e => Number(String(e.date).slice(0, 4));
-      const recovery = e => ['try', 'comeback', 'restart', 'win'].some(k => e.key === k || e.chapter === k);
+      const recovery = e => !e.thanksTo && ['try', 'comeback', 'restart', 'win'].some(k => e.key === k || e.chapter === k);
       const stillSky = () => reduce.matches || document.documentElement.dataset.gtMotion === 'off';
       const springs = new Map();
       let arrival = null;
@@ -90,7 +90,8 @@
         const year = yearOf(entry);
         return perspective.every(p =>
           year >= p.startYear && (role === 'child' || !p.memoryYear || year <= p.memoryYear) &&
-          (entry.pair?.includes(p.id) || (perspective.length === 1 && p.self && !entry.pair?.length))
+          (entry.pair?.includes(p.id) || (perspective.length === 1 &&
+            (entry.thanksTo ? entry.thanksTo === p.id : p.self && !entry.pair?.length)))
         );
       }
 
@@ -121,6 +122,7 @@
           if (!byYear.has(year)) byYear.set(year, { entries: [], pairs: new Map(), ids: new Set() });
           const group = byYear.get(year);
           group.entries.push(entry);
+          if (entry.thanksTo) group.ids.add(entry.thanksTo);
           if (entry.pair?.length === 2 && entry.pair[0] !== entry.pair[1]) {
             const ids = [...entry.pair].sort();
             group.pairs.set(JSON.stringify(ids), ids);
@@ -312,10 +314,18 @@
             nodes.add(left);
             nodes.add(right);
           }
-          if (!nodes.size || group.entries.some(e => !e.pair?.length)) nodes.add(visible(self) ? self : null);
+          for (const e of group.entries) {
+            if (e.thanksTo) {
+              const target = tracks.get(e.thanksTo);
+              nodes.add(visible(target) ? target : null);
+            } else if (!e.pair?.length || !e.pair.every(id => visible(tracks.get(id)))) {
+              nodes.add(visible(self) ? self : null);
+            }
+          }
           for (const t of nodes) {
             const x = t ? t.xAt(y) : w - 26;
             const entries = group.entries.filter(e => {
+              if (e.thanksTo) return t ? t.id === e.thanksTo : !visible(tracks.get(e.thanksTo));
               if (e.pair?.length && e.pair.every(id => visible(tracks.get(id)))) return t && e.pair.includes(t.id);
               return t === self || !t;
             });
@@ -331,7 +341,20 @@
               ctx.lineWidth = 2;
               ctx.stroke();
             }
-            dot(sx, y, (year === selectedYear ? 5.6 : 3.8) * scale, '#89eeff', 10 * scale);
+            const thanks = entries.find(e => e.thanksTo);
+            if (thanks) {
+              const radius = (8 + Math.sin(elapsed * 1.45) * 1.2) * scale;
+              ctx.beginPath();
+              for (let k = 0; k < 8; k++) {
+                const r = k % 2 ? radius * 0.48 : radius;
+                const a = Math.PI * k / 4;
+                ctx.lineTo(sx + Math.cos(a) * r, y + Math.sin(a) * r);
+              }
+              ctx.closePath();
+              ctx.strokeStyle = '#ffcb79';
+              ctx.stroke();
+            }
+            dot(sx, y, (year === selectedYear ? 5.6 : 3.8) * scale, thanks ? '#ffdb8c' : '#89eeff', 10 * scale);
             if (fullscreen) {
               const lesson = role === 'child' ? null : entries.find(e => e.chapter === 'lesson');
               if (lesson) {
@@ -348,7 +371,7 @@
                   dot(sx + (k ? -4 : 4), y - 5 - f * 14, 1.6, '#ffcf79', 5);
                 }
               }
-              hitStars.push({ year, x: sx, y, lesson });
+              hitStars.push({ year, x: sx, y, lesson, thanks });
             }
             ctx.restore();
           }
@@ -837,6 +860,11 @@
               sm.textContent = (e.date || '') + ' · ' + (e.author || 'family');
               sm.textContent += ' · ' + labels.get(e.key) + (e.chapter ? ' · ' + e.chapter : '');
               a.append(sm);
+              if (e.thanksTo) {
+                const line = document.createElement('small');
+                line.textContent = gratitudeLabel(e);
+                a.append(line);
+              }
               if (e.pair?.length) {
                 const names = e.pair.map(id => people.find(p => p.id === id)?.label);
                 if (names.every(Boolean)) {
@@ -1002,7 +1030,7 @@
           if (star) {
             const lesson = star.lesson;
             showTip(x, y, lesson ? [lesson.note, lesson.takeaway].filter(Boolean).join(' · ') || 'Lesson'
-              : star.year + ' · View shared moments');
+              : star.thanks ? gratitudeLabel(star.thanks) : star.year + ' · View shared moments');
           } else if (thread) {
             const p = thread.p;
             const end = role === 'child' ? 'present' : p.memoryYear || 'present';
@@ -1115,6 +1143,11 @@
     if (document.body) lifeThreadsEngine.ensureCanvas();
     else document.addEventListener('DOMContentLoaded', () => lifeThreadsEngine.ensureCanvas(), { once: true });
 
+    const gratitudeLabel = entry => {
+      const person = lifeThreadsEngine.circle().find(p => p.id === entry.thanksTo);
+      return person ? 'Thank you · ' + person.label : 'A thank-you';
+    };
+
     class FamilyJournal extends HTMLElement {
       disconnectedCallback() {
         document.removeEventListener('gt-circle-change', this.circleOptions);
@@ -1154,7 +1187,7 @@
         <h2>Our moments</h2>
         <div id="sky" aria-hidden="true"></div>
         <div id="guide"></div>
-        <nav><button id="add" hidden>Add a moment</button><button id="refresh">Refresh</button></nav>
+        <nav><button id="add" hidden>Add a moment</button><button id="thank" hidden>Thank someone</button><button id="refresh">Refresh</button></nav>
         <div class="threads-strip">
           <div>
             <strong>Life Threads sky</strong>
@@ -1164,7 +1197,8 @@
         </div>
         <form hidden style="display:none">
           <label>What happened?<select required></select></label>
-          <label>In your words · optional<input maxlength="240" autocomplete="off"></label>
+          <label><span id="note-label">In your words · optional</span><input id="shared-note" maxlength="240" autocomplete="off"></label>
+          <label id="recipient" hidden>Thank you to<select id="thanks-to"></select></label>
           <details>
             <summary>Link people or mark a chapter</summary>
             <div id="pair" hidden>
@@ -1176,7 +1210,7 @@
               <select id="chapter">
                 <option value="">No mark</option><option value="joy">Joy</option>
                 <option value="comeback">Comeback</option><option value="restart">Restart</option>
-                <option value="win">Win</option>
+                <option value="win">Win</option><option value="gratitude">Gratitude</option>
               </select>
             </label>
             <label id="reflection" hidden>Takeaway · parents only
@@ -1237,13 +1271,22 @@
         const chapter = el('#chapter');
         const reflection = el('#reflection');
         chapter.onchange = () => {
+          const thanking = chapter.value === 'gratitude';
+          el('#recipient').hidden = !thanking;
+          el('#thanks-to').required = thanking;
+          el('#shared-note').required = thanking;
+          el('#note-label').textContent = thanking ? 'What would you like to thank them for?' : 'In your words · optional';
+          el('#pair').hidden = thanking || lifeThreadsEngine.circle().length < 2;
           reflection.hidden = chapter.value !== 'lesson';
           if (reflection.hidden) el('#takeaway').value = '';
         };
         const circleOptions = () => {
           const people = lifeThreadsEngine.circle();
-          el('#pair').hidden = people.length < 2;
-          for (const id of ['#first', '#second']) {
+          el('#thank').hidden = !people.length;
+          chapter.querySelector('[value=gratitude]').disabled = !people.length;
+          if (!people.length && chapter.value === 'gratitude') chapter.value = '';
+          chapter.onchange();
+          for (const id of ['#first', '#second', '#thanks-to']) {
             const select = el(id);
             const last = select.value;
             select.replaceChildren(new Option('Choose a person…', ''), ...people.map(p => new Option(p.label, p.id)));
@@ -1338,6 +1381,7 @@
               const row = put(periodList, 'article', '');
               put(row, 'small', entry.date + ' · ' + entry.author + ' · ' +
                 choices.find(choice => choice.key === entry.key).label);
+              if (entry.thanksTo) put(row, 'small', gratitudeLabel(entry));
               if (entry.note) put(row, 'p', entry.note);
             }
             el('#older-period').hidden = !revisitBefore;
@@ -1408,7 +1452,7 @@
               'small',
               e.date + ' · ' + e.author + ' · ' + choices.find((p) => p.key === e.key).label
             );
-            if (e.chapter) put(row, 'small', ' · ' + e.chapter);
+            if (e.chapter) put(row, 'small', ' · ' + (e.thanksTo ? gratitudeLabel(e) : e.chapter));
             if (e.note) put(row, 'p', e.note);
             if (data.role === 'parent' && e.takeaway) put(row, 'p', 'Takeaway · ' + e.takeaway);
           });
@@ -1426,6 +1470,13 @@
             });
         }
         add.onclick = () => toggle(form.hidden);
+        el('#thank').onclick = () => {
+          if (choices.some(c => c.key === 'connect')) el('select').value = 'connect';
+          chapter.value = 'gratitude';
+          chapter.onchange();
+          toggle(true);
+          el('#thanks-to').focus();
+        };
         el('#more').onclick = () => run(() => load(true));
         el('#refresh').onclick = () => run(() => load());
         form.onsubmit = (e) => {
@@ -1437,12 +1488,17 @@
               status.textContent = 'Start your note with a word.';
               return;
             }
-            const pair = [el('#first').value, el('#second').value].filter(Boolean);
+            const thanksTo = chapter.value === 'gratitude' ? el('#thanks-to').value : '';
+            if (chapter.value === 'gratitude' && (!thanksTo || !note)) {
+              status.textContent = 'Choose a person and add a thank-you.';
+              return;
+            }
+            const pair = thanksTo ? [] : [el('#first').value, el('#second').value].filter(Boolean);
             if (pair.length && (pair.length !== 2 || pair[0] === pair[1])) {
               status.textContent = 'Choose two different people or clear both choices.';
               return;
             }
-            const details = { pair, chapter: chapter.value, takeaway: el('#takeaway').value.trim() };
+            const details = { pair, thanksTo, chapter: chapter.value, takeaway: el('#takeaway').value.trim() };
             if (/^[=+@-]/.test(details.takeaway)) {
               status.textContent = 'Start your takeaway with a word.';
               return;
