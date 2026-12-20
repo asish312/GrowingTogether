@@ -175,14 +175,8 @@ var GTGalaxy = (function () {
       ctx.globalAlpha=a*.85;ctx.fillStyle='#FFF2D2';ctx.fillRect(m.x,m.y,1.5,1.5);
     }
     function paintAtmosphere(clock, power) {
-      if(settings.startupBurst && settings.theme!=='light'){
-        var pulseA = .06 + .04 * Math.sin(clock * 1.4);
-        ctx.globalAlpha = power * pulseA;
-        ctx.fillStyle = '#E8B85C';
-        ctx.beginPath(); ctx.ellipse(w*.5, h*.36, Math.min(w,h)*.34, Math.min(w,h)*.18, -.2, 0, TAU); ctx.fill();
-        ctx.globalAlpha = power * (pulseA * .75);
-        ctx.fillStyle = '#34F5C5';
-        ctx.beginPath(); ctx.ellipse(w*.5, h*.36, Math.min(w,h)*.24, Math.min(w,h)*.12, .4, 0, TAU); ctx.fill();
+      if(false && settings.startupBurst){
+        /* Solid flat ellipses removed — star warp & meteors provide clean cinematic startup depth. */
       }
       if((mode==='fluid'||mode==='aurora') && !gl){
         var bands=mode==='aurora'?4:3;

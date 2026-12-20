@@ -2788,9 +2788,9 @@
     }
     #gt-header-nav{display:none !important;}
     #content-container{
-      max-width:1040px !important;
+      max-width:min(1480px, 94vw) !important;
       margin:0 auto !important;
-      padding:28px clamp(20px,5vw,44px) 128px !important;
+      padding:28px clamp(24px,4vw,56px) 128px !important;
     }
     .floating-lumi-dock{bottom:22px !important;right:24px !important;}
   }
@@ -2873,7 +2873,9 @@
     background:linear-gradient(90deg, rgba(var(--gt-chapter-rgb),.055), transparent 72%) !important;
     border-bottom-color:rgba(var(--gt-chapter-rgb),.34) !important;
   }
-  [data-theme="dark"] #screen-container .card-title{font-size:1.06rem !important;letter-spacing:.005em;}
+  [data-theme="dark"] #screen-container .card-title{font-size:1.06rem !important;letter-spacing:.005em;display:flex;align-items:center;justify-content:space-between;gap:12px;}
+  [data-theme="dark"] #screen-container .card-title > span:first-child{min-width:0;overflow-wrap:anywhere;}
+  [data-theme="dark"] #screen-container .card-title-right{flex-shrink:0;display:inline-flex;align-items:center;gap:8px;}
   [data-theme="dark"] #screen-container .card-title.is-collapsible{padding:4px 0 !important;}
   [data-theme="dark"] #screen-container .item-row,
   [data-theme="dark"] #screen-container .gt-imm-dose,
@@ -2973,8 +2975,8 @@
     gap:10px;padding:24px 16px;text-align:center;
     background:transparent !important;border:0 !important;box-shadow:none !important;backdrop-filter:none !important;
   }
-  .gt-bp-stage{position:relative;width:min(540px,96vw);aspect-ratio:2 / 1;display:grid;place-items:center;}
-  .gt-bp-svg{width:100%;height:100%;overflow:visible;}
+  .gt-bp-stage{position:relative;width:min(700px,94vw);aspect-ratio:2 / 1;display:grid;place-items:center;}
+  .gt-bp-svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 24px rgba(245,200,107,.16));}
   .gt-bp-orb-anchor{position:absolute;width:1px;height:1px;pointer-events:none;}
   .gt-bp-ring{transform-box:fill-box;transform-origin:center;animation:gtBpSpin 28s linear infinite;}
   .gt-bp-ring.r2{animation-duration:18s;animation-direction:reverse;}
