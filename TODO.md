@@ -2,7 +2,7 @@
 
 > **START HERE (Fresh Session Handoff — no chat history needed)**
 > - **Current work on `main`** · [Phase 1.5 progress and verification](#living-human-threads). This is the single progress log for Living Human Threads across GrowingTogether and YUTORI.
-> - **Next** · Check the automated run, then use separate parent and child accounts on a private staging copy. The public demo uses fictional records. A push does not deploy the private Apps Script app.
+> - **Next** · Use separate parent and child accounts on a private staging copy. The public demo uses fictional records. A push does not deploy the private Apps Script app.
 > - **Verify locally (no `node_modules` needed):** `node scripts/build-demo.mjs && node scripts/validate.mjs && node tests/journal.test.cjs && node tests/companion.test.js && node tests/public-demo.test.mjs`
 > - **Do NOT:** touch `FINORA-Living-World` (frozen `v1.0.0` behind Gate 0), add cartoons/scores/rankings/death dates, break `child` isolation (`Journal.html` must never reference `app-frame`, `living-universe`, `getInitialAppData`, or `askCompanionAdvisor`), or hardcode URLs/workbook IDs.
 
@@ -65,7 +65,11 @@ Inspired by parallel rising light-threads in cosmic time — **rebuilt procedura
 <a id="living-human-threads"></a>
 ## Phase 1.5 — Living Human Threads
 
-**2026-12-20 · Implementation complete · Private rollout pending**
+**2026-12-20 · All 7 implementation items complete · Public demo deployed · 2 manual checks open**
+
+[Try the fictional demo](https://asish312.github.io/GrowingTogether/) · [Feature commit](https://github.com/asish312/GrowingTogether/commit/10c7ce75187a1194a2ca8320f2f4966f1bc74743) · [Unlinked pulse fix](https://github.com/asish312/GrowingTogether/commit/59fe1eee6cbfc479ecda2fd3aec9a90063a72695) · [YUTORI handoff](https://github.com/asish312/YUTORI/commit/747452165d1455c57f337b69ce7c5a03592d742a)
+
+Open **Our moments → Full screen**. Try a drag across the sky or select a year from **Explore**. For a new bridge, use **Add a moment → Link people or mark a chapter** and choose both people.
 
 GrowingTogether owns the family journal and visualization. YUTORI links here for progress and continues to receive only the existing consented signals. FINORA stays frozen. [Usage and workbook compatibility](docs/FAMILY_JOURNAL.md#living-human-threads).
 
@@ -74,7 +78,7 @@ GrowingTogether owns the family journal and visualization. YUTORI links here for
 - [x] **Fullscreen layout** uses the visible viewport, safe-area insets and measured header and footer space. The title and fictional sample notice have room to wrap. Configure scrolls independently.
 - [x] **Motion** includes five optional temperaments, role defaults, orbiting sparks, warm lanterns, friend drift, adult-only resting lights and hover dust. Tap or sweep to pluck a string. Motion follows both device and app preferences. No audio was added.
 - [x] **Real connections** use an explicitly chosen pair of active members on a shared moment. One arc per pair per year. Unlinked history remains visible without guessing who participated. Earlier pages join the sky as they load.
-- [x] **Arrival and recovery** use an expanding wave on joining and a warm pulse on confirmed attempts, comebacks, restarts and wins. Replay follows recorded years. Quiet years stay soft.
+- [x] **Arrival and recovery** use an expanding wave on joining and a warm pulse on confirmed attempts, comebacks, restarts and wins. Replay follows recorded years. Quiet years stay soft. Without a personal thread, unlinked pulses stay on the shared star so no one is credited by position.
 - [x] **Optional chapters** add joy sparks and gold lesson loops. The shared note remains shared. Only parents can write and receive lesson marks and takeaways. Child accounts keep the playful interactions.
 - [x] **Explore** opens a year or person by keyboard or touch. A head tap shows the latest applicable entry in the loaded pages. No synthetic memories, scores or inferred outcomes.
 - [x] **Storage** accepts both legacy sheet layouts. Only an explicit annotated save extends Shared_Moments with F–I. A custom temperament adds J to FAMILY_MEMBERS. The registry is excluded from dashboard sources. The public adapter keeps demo edits in memory.
@@ -82,7 +86,7 @@ GrowingTogether owns the family journal and visualization. YUTORI links here for
 ### Verification and handoff
 
 - [x] Checked the assembled inline scripts and ran companion and journal assertions in a V8 harness. Added regression cases for old clients, header changes, invalid pairs, archived people, formula input, retries and child redaction.
-- [ ] Verify the Node suites, validation, public build and Chrome tests in GitHub Actions. The new narrow-screen test covers the heading, motion preference, saved temperament, journal form, bridge and lesson rendering, child switch and drag.
+- [x] [GitHub Actions](https://github.com/asish312/GrowingTogether/actions/runs/50641212643) passed the companion, journal and public adapter suites, validation, demo build, Chrome tests and GitHub Pages deployment. The story shell ran at 320, 390, 1024 and 1440 px. The 320 px thread test covered the heading, reduced motion, saved temperament, journal form, bridges, lesson privacy, child switch, drag and the unlinked pulse.
 - [ ] Verify on a private staging workbook with separate parent and child accounts. Check the optional columns, parent-only takeaway, a retry and the existing owner-only bridge. Leave production untouched until verified.
 - [ ] Check pinch zoom, notches, touch targets, reduced motion and sustained frame pacing on physical phones.
 
