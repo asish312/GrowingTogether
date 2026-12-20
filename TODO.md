@@ -51,6 +51,8 @@ Inspired by parallel rising light-threads in cosmic time — **rebuilt procedura
   - Verified with automated unit tests in `tests/companion.test.js` (`testOneFamilyHomeLogDrawerAndPulse`) alongside `journal.test.cjs`, `public-demo.test.mjs`, `validate.mjs`, and `build-demo.mjs` (`EXIT=0`).
 - [x] **Per-member `Life Threads` color picker (`src/Journal.html`):**
   - Added `<input id="in-color" type="color">` inside `Configure → Add` so every person can choose a distinct hex thread color stored in `FAMILY_MEMBERS` (or `localStorage` fallback). Verified live (`"Aunt Mira"` `#f59e0b`, `0` console errors).
+- [x] **Ambient background readability & mobile nav polish (`81eb4af`):**
+  - Calmed ambient `Life Threads` sky behind cards (`opacity: 0.22`, `alphaScale: 0.42`, radial edge mask), kept full vivid brightness + instant opaque `#02040a` backdrop in **Full screen**, solidified dark card surfaces (`rgba(10, 16, 30, 0.88)` / `starlight: 0.90`), suppressed overlapping 2D aurora ribbons when WebGL2 is active, fixed preview `Source` link contrast, and stopped `"Possibilities"` from wrapping in the mobile bottom bar. Verified live at `430×900` (`0` console errors).
 - [ ] **Remaining Multi-Family Milestones:**
   - Verify live parent/child Google accounts on private staging workbook and confirm `FAMILY_MEMBERS` tab creation & sync.
 
