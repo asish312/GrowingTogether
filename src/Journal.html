@@ -1548,6 +1548,10 @@
           lifeThreadsEngine.update(data, older, saved);
           circleOptions();
           el('#open-threads').disabled = false;
+          if (this.hasAttribute('data-open-threads') && !older) {
+            this.removeAttribute('data-open-threads');
+            if (data.role === 'parent') lifeThreadsEngine.setFullscreen(true);
+          }
           data.entries.forEach((e) => {
             const row = put(list, 'article', '');
             put(

@@ -34,9 +34,13 @@ function doGet(e) {
     // include_ validates each raw partial when the parent template evaluates it.
     // Avoid reading every large HTML fragment twice on the same request.
     stage = 'session';
-    template.worldLinks = worldLinks_();
+    // HtmlService runs in a frame whose location can differ from the launch URL.
+    var candidate = String(e && e.parameter && e.parameter.intent || '').trim().toLowerCase();
+    var intent = ['home','memories','journal','care','review','future','explore','roadmap','threads'].includes(candidate) ? candidate : '';
+    template.worldLinks = worldLinks_(AppUtils.parseBoolean_(settings.HIDE_PERSONAL_DATA, false));
     template.sessionTicket = Security.issueSessionTicket_();
     template.bootConfigJson = JSON.stringify({
+      intent: intent,
       defaultTheme: defaultTheme,
       aiConfigured: aiConfigured,
       ambientSkyEnabled: ambientSkyEnabled

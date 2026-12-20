@@ -533,7 +533,8 @@
       if (data.initialScreen && data.initialScreenKey) {
         state.screenCache[data.initialScreenKey] = data.initialScreen;
         setLoading(false);
-        var intentTarget = resolveInitialIntent(state.screens);
+        var intentTarget = state.launchHandled ? '' : resolveInitialIntent(state.screens);
+        state.launchHandled = true;
         var target = state.refreshTarget && state.screens.some(function(s){return s.key===state.refreshTarget;})
           ? state.refreshTarget
           : (intentTarget || data.initialScreenKey);
@@ -556,9 +557,13 @@
     function resolveInitialIntent(screens) {
       try {
         var params = new URLSearchParams(window.location.search || '');
-        var raw = String(params.get('intent') || '').trim().toLowerCase();
+        var raw = String(bootCfg.intent || params.get('intent') || '').trim().toLowerCase();
         if (!raw) return '';
         var role = currentFamilyRole();
+        if (raw === 'threads' && role.key !== 'child' && !state.privacyMode && state.familyJournal) {
+          state.openThreads = true;
+          raw = 'home';
+        }
         var map = role.key === 'child'
           ? { memories: 'JOURNAL', journal: 'JOURNAL', explore: 'EXPLORE', home: 'HOME' }
           : { memories: 'JOURNAL', journal: 'JOURNAL', care: 'CARE', review: 'FUTURE', future: 'FUTURE', explore: 'EXPLORE', roadmap: 'ROADMAP', home: 'HOME' };
@@ -2928,8 +2933,10 @@
             '<button type="button" class="quote-refresh-btn" onclick="try{window.localStorage.setItem(\'gt.memberChosen.v1\',\'1\');}catch(e){} this.closest(\'.gt-role-banner\').remove();">Dismiss</button>' +
           '</div></div>';
       }
-      if (state.familyJournal && !hidePersonal && role.key !== 'child')
-        html += '<family-journal></family-journal>';
+      if (state.familyJournal && !hidePersonal && role.key !== 'child') {
+        html += state.openThreads ? '<family-journal data-open-threads></family-journal>' : '<family-journal></family-journal>';
+        state.openThreads = false;
+      }
       if (role.key !== 'parent' && !hidePersonal) {
         var roleTips = {
           mother: 'Maternal care rhythm, feeding & comfort notes, and gentle daily priorities.',

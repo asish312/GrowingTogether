@@ -72,6 +72,36 @@ try{
   await page.close();
   console.log('[PASS] Story shell '+width+'px');
  }
+ // Exercise the assembled app. HtmlService passes its outer query via boot config.
+ const demo = name => readFile(new URL('../dist/growing-together-demo/'+name,import.meta.url),'utf8');
+ const built = await demo('index.html');
+ const builtAdapter = await demo('demo-adapter.js');
+ const launch = await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+ const launchErrors = [];
+ launch.on('pageerror', error => launchErrors.push(error.message));
+ await launch.route('**/*', route => {
+   const url = new URL(route.request().url());
+   if(url.origin !== 'https://launch.test') return route.abort();
+   if(url.pathname === '/demo-adapter.js') return route.fulfill({body:builtAdapter,contentType:'text/javascript'});
+   const body = url.pathname === '/frame'
+     ? built.replace('{"defaultTheme":"dark","ambientSkyEnabled":true}', '{"defaultTheme":"dark","ambientSkyEnabled":true,"intent":"threads"}')
+     : built;
+   return route.fulfill({body,contentType:'text/html'});
+ });
+ for(const path of ['/?intent=threads','/frame']){
+   await launch.goto('https://launch.test'+path);
+   const threads = launch.locator('#gt-life-threads-overlay');
+   await threads.waitFor();
+   await launch.keyboard.press('Escape');
+   await threads.waitFor({state:'hidden'});
+   assert.equal(await launch.locator('family-journal[data-open-threads]').count(),0);
+ }
+ await launch.goto('https://launch.test/?intent=unknown');
+ await launch.locator('family-journal #open-threads:enabled').waitFor({state:'attached'});
+ assert.equal(await launch.locator('#gt-life-threads-overlay').isVisible(),false);
+ assert.deepEqual(launchErrors, []);
+ await launch.close();
+ console.log('[PASS] Life Threads launch from a public URL and a framed boot config');
  // Exercise the same journal partial in isolation, including the public session adapter.
  const journal = (await read('Journal.html')).replace(/\bwindow\.localStorage\b/g, 'window.GT_DEMO_STORAGE');
  assert.doesNotMatch(journal, /app-frame|living-universe|getInitialAppData|askCompanionAdvisor/);
