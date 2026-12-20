@@ -96,6 +96,20 @@ try{
        };
      }
      ${adapter}
+     if (location.search === '?single') {
+       // A registry with no personal thread. This person is not part of the log.
+       window.GT_DEMO_STORAGE.setItem('gt.lifeThreads.v1', JSON.stringify([
+         {id:'friend',label:'Test friend',role:'friend',startYear:2020}
+       ]));
+       window.pulseX = [];
+       let x;
+       const arc = proto.arc, fill = proto.fill;
+       proto.arc = function(...args) { x = args[0]; return arc.apply(this, args); };
+       proto.fill = function(...args) {
+         if (this.fillStyle === '#ffda86') window.pulseX.push(x);
+         return fill.apply(this, args);
+       };
+     }
    </script>${journal}<family-journal></family-journal></body>`
  }));
  await page.goto('https://threads.test/');
@@ -147,6 +161,13 @@ try{
  await page.mouse.up();
  await page.keyboard.press('Escape');
  await overlay.waitFor({state:'hidden'});
+ await page.goto('https://threads.test/?single');
+ await home.locator('#add').click();
+ await home.locator('form button').click();
+ await home.getByText('Added to this preview.').waitFor();
+ await page.waitForFunction(() => window.pulseX.length > 0);
+ const xs = await page.evaluate(() => window.pulseX);
+ assert.ok(xs.every(x => x > 260), 'An unlinked attempt stays on the shared star, clear of the centered friend');
  assert.deepEqual(errors, []);
  await page.close();
  console.log('[PASS] Living Human Threads, parent and child in Chrome');

@@ -233,7 +233,18 @@
             dot(xAt(py), py, 5, '#fff4c8', 18);
             ctx.restore();
           }
-          if (pulse && !ended && (pulse.ids.length ? pulse.ids.includes(p.id) : p.self || (!people.some(m => m.self) && !index))) {
+        });
+
+        const self = [...tracks.values()].find(t => t.p.self);
+        if (pulse) {
+          // Without a personal thread, unlinked entries belong to the shared star.
+          const targets = (pulse.ids.length ? pulse.ids.map(id => tracks.get(id)) : [self])
+            .filter(t => t && !t.ended);
+          if (!targets.length) {
+            const y = yForYear(cursorYear);
+            targets.push({ y0: Math.min(yForYear(lo), y + 72), y1: y, xAt: () => w - 26 });
+          }
+          for (const { y0, y1, xAt } of targets) {
             const py = y0 + (y1 - y0) * Math.min(1, bounce / 1.5);
             ctx.save();
             ctx.globalAlpha = Math.min(1, (1.9 - bounce) * 2.5);
@@ -244,9 +255,7 @@
             }
             ctx.restore();
           }
-        });
-
-        const self = [...tracks.values()].find(t => t.p.self);
+        }
         for (const [year, group] of byYear) {
           if (year < lo || year > cursorYear) continue;
           const y = yForYear(year);
@@ -755,6 +764,8 @@
           selectedYear = yr;
           tip.hidden = true;
           const hits = byYear.get(yr)?.entries || [];
+          const attempt = hits.find(recovery);
+          if (attempt && !stillSky()) pulse = { time: elapsed, ids: attempt.pair || [] };
           memPop.replaceChildren();
           const h = document.createElement('h4');
           h.textContent = 'Shared moments · ' + yr;
@@ -898,7 +909,8 @@
           } else if (thread) {
             const p = thread.p;
             const end = role === 'child' ? 'present' : p.memoryYear || 'present';
-            showTip(x, y, p.label + ' · ' + p.role + ' (' + p.startYear + ' – ' + end + ')');
+            showTip(x, y, !demo && !sheetSynced && role === 'child' ? p.label
+              : p.label + ' · ' + p.role + ' (' + p.startYear + ' – ' + end + ')');
           } else tip.hidden = true;
           wake();
         });
@@ -966,10 +978,9 @@
             sheetSynced = !!data.circle?.configured;
             people = sheetSynced ? data.circle.members
               : !data.circle || role === 'child' || data.circle.hidden ? [] : safeLoad();
-          }
-          if (!people.length && !data.circle?.hidden && !sheetSynced) {
-            people = [{ id: 'self', label: 'You', role: role === 'child' ? 'Child' : 'Self',
-              self: true, startYear: nowYear - 10 }];
+            // A child without a registry sees only the shared journal, never an adult's device circle.
+            if (!sheetSynced && role === 'child' && data.circle && !data.circle.hidden)
+              people = [{ id: 'self', label: 'Our moments', role: 'Child', self: true, startYear: nowYear }];
           }
           if (role === 'child') {
             people = people.map(({ id, label, role, color, startYear, self, temperament }) =>
@@ -981,6 +992,8 @@
         }
         moments.push(...data.entries);
         indexMoments(moments);
+        if (!demo && !sheetSynced && role === 'child' && people.length)
+          people[0].startYear = Math.min(nowYear, ...byYear.keys());
         if (saved && recovery(saved) && !stillSky()) {
           pulse = { time: elapsed, ids: saved.pair || [] };
         }
