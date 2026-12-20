@@ -13,6 +13,7 @@
   <body data-theme="dark" data-gt-palette="starlight" data-gt-glass="on">
     <!-- Shared adaptive Living Universe canvas -->
     <canvas id="livingSkyCanvas" aria-hidden="true"></canvas>
+    <div class="gt-magic-field" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
 
     <div id="app-frame" class="app-frame sidebar-collapsed" data-gt-ready="false" data-gt-loading="startup">
       <!-- Desktop Persistent Sidebar (>= 1024px) -->
@@ -91,41 +92,54 @@
         <div id="diagnostic-banner" class="banner hidden"></div>
 
         <main id="content-container">
-          <section id="loading-state" class="state-card loader-hero-card awakening" data-loading-kind="startup" aria-labelledby="loading-title">
-            <div class="awakening-scene" aria-hidden="true">
-              <svg class="awakening-constellation" viewBox="0 0 420 240" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <ellipse cx="210" cy="120" rx="164" ry="74" transform="rotate(-14 210 120)" stroke="currentColor" stroke-opacity=".22" stroke-dasharray="4 4"/>
-                <ellipse cx="210" cy="120" rx="134" ry="96" transform="rotate(24 210 120)" stroke="currentColor" stroke-opacity=".16"/>
-                <ellipse cx="210" cy="120" rx="92" ry="92" stroke="var(--gold)" stroke-opacity=".16" stroke-dasharray="2 6"/>
-                <g class="awakening-lines" stroke="currentColor" stroke-opacity=".28" stroke-width=".85">
-                  <path d="M58 92 210 120 356 64 M210 120 364 166 M210 120 68 176"/>
-                </g>
+          <section id="loading-state" class="state-card loader-hero-card awakening gt-bp-loader" data-loading-kind="startup" aria-labelledby="loading-title">
+            <div class="gt-bp-stage" aria-hidden="true">
+              <svg class="awakening-constellation gt-bp-svg" viewBox="0 0 560 280" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <pattern id="gt-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(42)">
+                    <line x1="0" y1="0" x2="0" y2="7" stroke="rgba(255,244,218,0.34)" stroke-width="1"/>
+                  </pattern>
+                  <radialGradient id="gt-star-glow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="rgba(255,236,184,0.65)"/>
+                    <stop offset="55%" stop-color="rgba(245,200,107,0.16)"/>
+                    <stop offset="100%" stop-color="rgba(245,200,107,0)"/>
+                  </radialGradient>
+                  <linearGradient id="gt-comet" x1="0%" y1="50%" x2="100%" y2="50%">
+                    <stop offset="0%" stop-color="rgba(255,238,200,0.08)"/>
+                    <stop offset="72%" stop-color="rgba(255,242,212,0.58)"/>
+                    <stop offset="100%" stop-color="rgba(255,250,236,0.92)"/>
+                  </linearGradient>
+                </defs>
+                <!-- Soft ambient radial glow behind star focal point -->
+                <circle cx="332" cy="146" r="88" fill="url(#gt-star-glow)" class="gt-bp-glow"/>
+                <!-- Construction axes -->
+                <line x1="92" y1="146" x2="468" y2="146" stroke="rgba(226,236,252,0.22)" stroke-width="1" stroke-dasharray="4 5" class="gt-bp-axis"/>
+                <line x1="292" y1="258" x2="386" y2="28" stroke="rgba(226,236,252,0.24)" stroke-width="1" stroke-dasharray="4 5" class="gt-bp-axis gt-bp-axis-diag"/>
+                <!-- Geometric construction circles (dashed, rotating subtly) -->
+                <circle cx="196" cy="168" r="46" stroke="rgba(226,236,252,0.22)" stroke-width="1" stroke-dasharray="4 5" class="gt-bp-ring r1"/>
+                <circle cx="212" cy="108" r="24" stroke="rgba(226,236,252,0.20)" stroke-width="1" stroke-dasharray="3 4" class="gt-bp-ring r2"/>
+                <circle cx="280" cy="124" r="62" stroke="rgba(245,200,107,0.26)" stroke-width="1" stroke-dasharray="4 6" class="gt-bp-ring r3"/>
+                <circle cx="336" cy="146" r="48" stroke="rgba(226,236,252,0.28)" stroke-width="1" stroke-dasharray="4 5" class="gt-bp-ring r4"/>
+                <!-- Sweeping 4-point hatched comet star -->
+                <path class="gt-bp-star" d="M196 146 L312 137 C322 136 328 128 336 105 C339 98 342 98 343 106 C345 129 351 139 368 143 C374 144.5 374 148 368 149.5 C350 153 343 161 334 184 C331 190 328 190 327 183 C325 162 318 153 305 151 L196 148.5 Z" fill="url(#gt-hatch)" stroke="url(#gt-comet)" stroke-width="1.35" stroke-linejoin="round"/>
+                <!-- Crisp luminous starlight core spark -->
+                <circle cx="336" cy="146" r="3" fill="#fffaf0" class="gt-bp-core"/>
+                <!-- Animated drafting particles drifting into the star -->
+                <circle cx="152" cy="158" r="1.8" fill="#ffe6ab" class="gt-bp-dot d1"/>
+                <circle cx="222" cy="88" r="1.5" fill="#9de8ff" class="gt-bp-dot d2"/>
+                <circle cx="268" cy="196" r="1.6" fill="#ffe6ab" class="gt-bp-dot d3"/>
+                <circle cx="388" cy="96" r="1.7" fill="#b8f2e6" class="gt-bp-dot d4"/>
+                <circle cx="422" cy="166" r="1.4" fill="#ffe6ab" class="gt-bp-dot d5"/>
+                <circle cx="312" cy="54" r="1.4" fill="#c9dfff" class="gt-bp-dot d6"/>
+                <circle cx="176" cy="112" r="1.3" fill="#b8f2e6" class="gt-bp-dot d7"/>
+                <circle cx="364" cy="212" r="1.6" fill="#ffe6ab" class="gt-bp-dot d8"/>
               </svg>
-              <div class="aw-orbit-track aw-track-outer">
-                <div class="aw-planet pos-top p-care"><span class="aw-planet-badge"><i class="aw-dot"></i>Care</span></div>
-                <div class="aw-planet pos-bottom p-memories"><span class="aw-planet-badge"><i class="aw-dot"></i>Memories</span></div>
-              </div>
-              <div class="aw-orbit-track aw-track-inner">
-                <div class="aw-planet pos-right p-discovery"><span class="aw-planet-badge"><i class="aw-dot"></i>Discovery</span></div>
-                <div class="aw-planet pos-left p-future"><span class="aw-planet-badge"><i class="aw-dot"></i>Future</span></div>
-              </div>
-              <div class="star-orb-wrap" id="awakening-orb">
-                <span class="aw-sonar w1"></span><span class="aw-sonar w2"></span>
-                <div class="awakening-particles" aria-hidden="true">
-                  <i class="aw-spark s1"></i><i class="aw-spark s2"></i><i class="aw-spark s3"></i>
-                  <i class="aw-spark s4"></i><i class="aw-spark s5"></i><i class="aw-spark s6"></i>
-                  <i class="aw-spark s7"></i><i class="aw-spark s8"></i><i class="aw-spark s9"></i>
-                  <i class="aw-spark s10"></i>
-                </div>
-                <div class="star-ring-outer"><div class="star-spark"></div></div>
-                <div class="star-ring-inner"></div><div class="star-core">✦</div>
-              </div>
+              <div id="awakening-orb" class="star-orb-wrap gt-bp-orb-anchor" aria-hidden="true"></div>
             </div>
-            <div class="awakening-kicker">LIFE IS HERE. LIVE IT.</div>
-            <h2 id="loading-title" class="loading-title" aria-label="Welcome home."><span class="gt-type-slot" aria-hidden="true" data-full="Welcome home."><span class="gt-type-text">Welcome home.</span></span></h2>
-            <p id="loading-message" class="loading-sub" role="status" aria-live="polite">Connecting to your family records…</p>
-            <button type="button" id="awakening-thought" class="awakening-thought" onclick="App.nextAwakeningThought()" title="Show another thought"><span class="gt-type-slot" aria-hidden="true"><span class="gt-type-text"></span></span></button>
-            <div class="loading-shimmer" aria-hidden="true"><div class="loading-shimmer-bar"></div></div>
+            <h2 id="loading-title" class="loading-title gt-bp-title" aria-label="Gathering your universe."><span class="gt-type-slot" aria-hidden="true" data-full="Gathering your universe…"><span class="gt-type-text">Gathering your universe…</span></span></h2>
+            <p id="loading-message" class="loading-sub gt-bp-sub" role="status" aria-live="polite">Connecting to your family records…</p>
+            <button type="button" id="awakening-thought" class="awakening-thought gt-bp-thought" onclick="App.nextAwakeningThought()" title="Show another thought"><span class="gt-type-slot" aria-hidden="true"><span class="gt-type-text"></span></span></button>
+            <div class="loading-shimmer gt-bp-line" aria-hidden="true"><div class="loading-shimmer-bar"></div></div>
             <div id="loading-skeleton" class="loading-skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
             <button id="loading-retry" type="button" class="btn-secondary hidden" onclick="App.refresh()">Retry connection</button>
           </section>
