@@ -3631,18 +3631,23 @@
       });
       var nextActions=role.key!=='child'&&dedupedAq.length?renderActionQueue(dedupedAq):(role.key!=='child'&&rawAq.length?renderActionQueue(rawAq):'');
       var oxygen=renderIntentionalLiving();
-      if(reminders||predictionsCard||doneTodayCard||nextActions||oxygen){
+      if(reminders||predictionsCard||doneTodayCard||nextActions){
         html+='<div class="gt-story-divider"><span>01</span><div><strong>Smart Brief &amp; Next Steps</strong></div></div>';
       }
       html+='<div class="gt-priorities"><div class="gt-brief">'+reminders+predictionsCard+doneTodayCard+'</div>'+
-        '<div class="gt-home-today">'+nextActions+'<div id="intentional-living-slot">'+oxygen+'</div></div></div>';
+        (nextActions ? '<div class="gt-home-today">'+nextActions+'</div>' : '')+'</div>';
       if(journalHtml) html += journalHtml;
+      var quietExtras = '';
+      if (oxygen) quietExtras += '<div id="intentional-living-slot">'+oxygen+'</div>';
       if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() !== 'false') {
         var practices=renderHomePhilosophyStrip(payload);
-        if(practices)html += '<div class="gt-story-divider"><span>02</span><div><strong>Thumbs-Up Star Jar</strong></div></div>'+practices;
+        if(practices) quietExtras += practices;
+      }
+      if (quietExtras) {
+        html += '<details class="gt-more-quiet"><summary>More tools · Daily rhythm, Star Jar &amp; Focus Notes</summary><div class="gt-more-quiet-body">' + quietExtras + '</div></details>';
       }
       var story = homeWidget('chapter')?renderLivingStoryCard(payload):'';
-      if(constellationHtml || story || homeWidget('wisdom') || homeWidget('constellation'))html+='<div class="gt-story-divider"><span>03</span><div><strong>Explore chapters &amp; records</strong></div></div>';
+      if(constellationHtml || story || homeWidget('wisdom') || homeWidget('constellation'))html+='<div class="gt-story-divider"><span>02</span><div><strong>Explore chapters &amp; records</strong></div></div>';
       if(constellationHtml || story) html += '<div class="gt-home-story-grid">'+story+constellationHtml+'</div>';
       if(homeWidget('constellation')&&!constellationHtml && !hidePersonal) html += renderFourPillarSpectrum(payload);
       if(homeWidget('wisdom'))html += '<div id="daily-wisdom-slot">'+renderWisdomCard()+'</div>';
@@ -3656,7 +3661,7 @@
         overview += renderAnalytics(payload.analytics);
       }
 
-      if (payload.littleWins && payload.littleWins.enabled) {
+      if (payload.littleWins && payload.littleWins.enabled && String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() === 'false') {
         overview += renderLittleWins(payload.littleWins);
       }
 

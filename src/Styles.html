@@ -3137,6 +3137,14 @@
   .gt-sky-map summary{cursor:pointer;width:fit-content;padding:2px 0;color:rgba(255,224,158,.86);user-select:none;}
   .gt-sky-map ul{margin:8px 0 0;padding-left:18px;display:grid;gap:6px;line-height:1.45;max-width:780px;}
   .gt-sky-map strong{color:#fff3d6;}
+  .gt-more-quiet{margin:18px 0;border:1px solid rgba(255,255,255,.10);border-radius:16px;background:rgba(10,16,30,.52);padding:10px 16px;}
+  .gt-more-quiet > summary{cursor:pointer;font-size:.82rem;font-weight:600;color:rgba(224,234,250,.84);list-style:none;display:flex;align-items:center;gap:8px;}
+  .gt-more-quiet > summary::-webkit-details-marker{display:none;}
+  .gt-more-quiet > summary::before{content:'▸';color:#f5c86b;transition:transform .2s;}
+  .gt-more-quiet[open] > summary::before{transform:rotate(90deg);}
+  .gt-more-quiet-body{display:grid;gap:14px;margin-top:12px;}
+  [data-theme="light"] .gt-more-quiet{background:rgba(255,255,255,.68);border-color:rgba(44,62,45,.14);}
+  [data-theme="light"] .gt-more-quiet > summary{color:#2c3e2d;}
   [data-theme="light"] .gt-sky-map{color:rgba(44,62,45,.78);}
   [data-theme="light"] .gt-sky-map summary{color:#8a5d10;}
   [data-theme="light"] .gt-sky-map strong{color:#2c3e2d;}

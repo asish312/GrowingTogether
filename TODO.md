@@ -17,7 +17,5 @@
 
 ## Next (what we will build)
 1. **Deploy & use live on real devices** — deploy matching `src/` to Apps Script, add your core family (3–6 people) in **Family Sky → Configure**, and test parent & child accounts on phones.
-2. **Merge overlapping capture flows into one** — unify `Thumbs-Up Jar`, `Empty Box`, `Daily Oxygen`, and `Focus Notes` into a single `+ Keep a moment` flow (`Gratitude · Memory · Win`).
-3. **Simplify navigation (`6 → 4` tabs)** — `Together` · `Care` · `Plan` · `Family Sky` (remove duplicate split between `Memories` and `Journey`).
-4. **Consolidate overlapping sky canvases** — keep 1 calm backdrop canvas behind the app + 1 fullscreen `Family Sky`; retire unused `Story of growth` biology slideshow / cell-to-tree loader once approved.
-5. **Physical phone & accessibility pass** — touch targets, keyboard modal focus trapping/return, reduced motion, and light/dark contrast.
+2. **Consolidated `Together` extras (done)** — `Daily Oxygen`, `Thumbs-Up Star Jar`, and `Focus Notes` are tucked inside one calm collapsed `More tools` disclosure (duplicate `renderLittleWins` suppressed when Companion is active); `APP CONFIG` drives nav tabs cleanly.
+3. **Final live deploy & phone check** — deploy `src/` to Apps Script, verify parent vs. child accounts, keyboard modal focus trapping/return, reduced motion, and light/dark contrast on real phones.
