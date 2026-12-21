@@ -117,8 +117,9 @@ try{
   await page.locator('#gt-growth').waitFor({state:'hidden'});
   const colors=[];
   for(const palette of ['starlight','aurora','nebula','gold','rose']){
-    colors.push(await page.evaluate(p=>{
+    colors.push(await page.evaluate(async p=>{
       App.setExperience('palette',p);
+      await Promise.all(document.body.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished));
       return getComputedStyle(document.body).backgroundColor;
     },palette));
   }
@@ -126,8 +127,12 @@ try{
   for(const sky of ['aurora','fluid','constellation','galaxy','natural','fireflies','planetary','silent']){
     await page.evaluate(b=>App.setExperience('background',b),sky);
     assert.equal(await page.locator('html').getAttribute('data-gt-background'),sky);
-    await page.waitForTimeout(160);
+    if(sky!=='silent')await page.waitForFunction(()=>{
+      const c=document.getElementById('livingSkyCanvas');
+      return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v>0);
+    },null,{timeout:3000});
   }
+  await page.locator('.gt-signal').waitFor({state:'detached',timeout:3000});
   assert.equal(await page.locator('#livingSkyCanvas').isVisible(),false);
   assert.equal(await page.locator('.gt-signal').count(),0);
   assert.deepEqual(errors,[]);

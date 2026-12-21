@@ -225,7 +225,7 @@
     // Midnight Blue Living Sky Canvas (Adaptive 24-30 FPS, Dark Mode Only)
     // - Sparse twinkling stars + soft vertical aurora rays + faint constellations
     // - Zero touchmove/pointermove listeners so scrolling stays silky smooth
-    // - Auto-pauses in Light Mode, hidden tabs, or prefers-reduced-motion
+    // - Pauses in hidden tabs or with reduced motion
     // ========================================================================
     var APPEARANCE_THEMES = [["midnight","Midnight Galaxy","dark","#080d20","#18274d","#f5d68e"],["aurora","Aurora Dream","dark","#091e24","#17423f","#a2f6ca"],["nebula","Purple Nebula","dark","#180e30","#3a2458","#e2b9ff"],["gold","Celestial Gold","dark","#21180f","#49351f","#ffe0a0"],["ocean","Deep Ocean","dark","#061c32","#164060","#a8e5ff"],["daylight","Frosted Daylight","light","#f6f3eb","#e5eadd","#79551a"],["forest","Enchanted Forest","dark","#10241e","#254735","#bce7aa"],["rose","Rose Dawn","light","#f8e6e9","#f2d9e3","#894362"],["obsidian","Pure Obsidian","dark","#08090c","#24272e","#d5dce8"],["starlight","Black Starlight","dark","#000000","#101018","#f5dca5"]];
     var APPEARANCE_BACKGROUNDS = [["galaxy","Living Galaxy","✦","Spiral dust and travelling stars"],["fluid","Cosmic Fluid","≈","Slow flowing luminous ribbons"],["constellation","Living Constellation","⋈","Connected moving star points"],["aurora","Aurora Waves","≋","Soft curtains of celestial light"],["fireflies","Firefly Dreams","✧","Warm floating lights"],["planetary","Planetary Journey","◉","Quiet orbital motion"],["natural","Natural Sky","◐","Local-time sunlight, twilight glow and lunar phase"],["silent","Silent Universe","○","Static atmosphere, no canvas motion"]];
@@ -297,6 +297,7 @@
       syncFamilyAtmosphere();
       syncFamilyHorizon();
       document.documentElement.toggleAttribute('data-gt-still',!p.speed || !p.intensity);
+      if(growthPlayer)growthPlayer.sync();
       if(guidance)guidance.schedule();
     }
     function setExperience(key,value) {
@@ -343,6 +344,8 @@
       var auto=document.getElementById('gt-follow-time');if(auto)auto.checked=p.followTime;
       document.querySelectorAll('input[name="gt-universe-mode"]').forEach(function(el){el.checked=el.value===p.universeMode;});
       var manual=document.getElementById('gt-manual-universe');if(manual)manual.hidden=p.universeMode!=='manual';
+      var status=document.getElementById('gt-sky-status');
+      if(status)status.textContent=skyStatus(p);
       var current=document.getElementById('gt-universe-current');if(current){var bg=APPEARANCE_BACKGROUNDS.find(function(t){return t[0]===state.resolvedBackground;});current.textContent=bg?bg[1]:state.resolvedBackground;}
     }
     function computeSkyDataSignals(payload) {
@@ -835,7 +838,18 @@
       if(!shown)cancelLumiArrival();else restoreLumiDock();
     }
 
+    function skyStatus(p) {
+      if(state.resolvedBackground==='silent')return 'Silent Universe keeps the sky still.';
+      if(!p.intensity)return 'Set visual intensity above zero to see the sky.';
+      if(prefersReducedMotion())return 'Your device requests reduced motion. The sky stays still.';
+      if(!state.ambientSkyEnabled)return 'Motion is paused on this device.';
+      if(!p.speed)return 'Increase animation speed to set the sky in motion.';
+      if(!p.particles)return 'Live particles are off.';
+      return p.sectionGuidance?'Hover or focus a card to see what connects to it.':'Live particles are on.';
+    }
     function updateSkyButton() {
+      var status=document.getElementById('gt-sky-status');
+      if(status)status.textContent=skyStatus(state.appearance);
       if(growthPlayer)growthPlayer.sync();
       if(guidance)guidance.schedule();
       document.documentElement.setAttribute('data-gt-motion', state.ambientSkyEnabled && !prefersReducedMotion() ? 'on' : 'off');
@@ -1242,10 +1256,18 @@
         var d;
         if(a.right<=b.left || b.right<=a.left){
           if(a.right<=b.left)x+=a.width;else u+=b.width;
+          if(Math.abs(y-v)<60){
+            y=a.top-frame.top+Math.min(22,a.height*.25);
+            v=b.top-frame.top+b.height-Math.min(22,b.height*.25);
+          }
           var mid=(x+u)/2;
           d='M'+x+' '+y+' C'+mid+' '+y+' '+mid+' '+v+' '+u+' '+v;
         } else {
-          var rail=Math.min(x,u)-Math.min(20,frame.left*.8);
+          // Use the nearest outer margin for a wide header and a narrower card.
+          var right=Math.abs(a.right-b.right)<Math.abs(a.left-b.left);
+          if(right){x+=a.width;u+=b.width;}
+          var offset=Math.min(22,frame.left*.85);
+          var rail=right?Math.max(x,u)+offset:Math.min(x,u)-offset;
           d='M'+x+' '+y+' C'+rail+' '+y+' '+rail+' '+v+' '+u+' '+v;
         }
         // A single SVG travels with the page. CSS moves the beads, so layout
@@ -1270,9 +1292,10 @@
         if(!active && !live)return;
         if(active && !root.contains(active)){hovered=focused=null;active=null;}
         var groups=new Map();
+        // Folded records share a single target at the outermost closed section.
         root.querySelectorAll('[data-flow]').forEach(function(el){
-          var target=endpoint(el),card=target.closest(cardSelector);
-          if(!card)return;
+          var target=endpoint(el);
+          if(!target.closest(cardSelector))return;
           var tokens=groups.get(target)||new Set();
           el.dataset.flow.split(' ').forEach(function(token){if(token)tokens.add(token);});
           groups.set(target,tokens);
@@ -1292,6 +1315,7 @@
             a.tokens.forEach(function(k){
               if(b.tokens.has(k))score=Math.max(score,k.includes('#')?6:k==='wins'?5:k==='today'?4:k.startsWith('source:')?3:2);
             });
+            if(a.card===b.card && score<6)return;
             if(score)pairs.push({a:a,b:b,score:score+(a.tokens.has('today')?1:0)});
           });
         });
@@ -1326,7 +1350,8 @@
         pending=setTimeout(update,90);
       }
       function related(el){
-        return el && el.closest && el.closest('[data-flow],'+cardSelector);
+        var near=el && el.closest && el.closest('[data-flow],'+cardSelector);
+        return near && (near.matches('[data-flow]') || near.querySelector('[data-flow]')) ? near : null;
       }
       root.addEventListener('pointerover',function(e){
         if(e.pointerType!=='mouse')return;
@@ -3095,7 +3120,13 @@
           '<div class="gt-chapter-kicker">✦ Today, together</div>'+
           '<h2 id="family-greeting" class="hero-greeting">' + narrativeMarkup(greeting) + '</h2>' +
           '<div id="live-datetime" class="hero-datetime"></div>' +
-        '</div><button type="button" class="gt-growth-launch" aria-haspopup="dialog" aria-controls="gt-growth" onclick="App.openGrowth()"><span aria-hidden="true">▶</span> How we grow</button>'+
+        '</div><button type="button" class="gt-growth-launch" aria-haspopup="dialog" aria-controls="gt-growth" onclick="App.openGrowth()">'+
+          '<svg viewBox="0 0 300 72" fill="none" aria-hidden="true">'+
+            '<path d="M0 34 Q30 4 60 34 T120 34 T180 34 T240 34 T300 34" stroke="var(--flow-mint)"/>'+
+            '<path d="M0 34 Q30 64 60 34 T120 34 T180 34 T240 34 T300 34" stroke="currentColor"/>'+
+            '<path d="M15 23V45 M30 19V49 M45 23V45 M75 23V45 M90 19V49 M105 23V45 M195 23V45 M210 19V49 M225 23V45 M255 23V45 M270 19V49 M285 23V45" stroke="currentColor" opacity=".5"/>'+
+            '<g fill="currentColor"><circle cx="60" cy="34" r="3"/><circle cx="120" cy="34" r="2"/><circle cx="180" cy="34" r="2"/><circle cx="240" cy="34" r="3"/></g>'+
+          '</svg><span aria-hidden="true">▶</span> How we grow</button>'+
         '<button type="button" class="gt-journey-meta gt-hero-meta-btn" onclick="App.openSettings(\'profile\')" title="Edit child name, DOB &amp; plan"><span class="gt-journey-label">'+escapeHtml(childName?'Growing with '+childName:'Our time together')+'</span>'+
           '<strong class="gt-journey-age">' + escapeHtml(togetherText.replace(/ passed together$/i,'')) + '</strong>'+
           '<span class="gt-journey-stage">' + escapeHtml(stageLabel) + '</span></button></div>' +
@@ -3416,7 +3447,7 @@
           '<span class="gt-theme-sample" style="--sample-bg:'+t[3]+';--sample-card:'+t[4]+';--sample-accent:'+t[5]+'"><span></span><i></i><b>✦</b></span><span>'+t[1]+'</span></button>';
       }).join('');
       return '<div class="card gt-studio"><div class="card-title">Make it your own</div><p class="item-sub">Black Starlight is the default dark palette. Choose your own atmosphere; changes apply to this browser.</p>' +
-        '<div class="gt-theme-grid">'+tiles+'</div><label class="gt-setting-row"><span><strong>Auto day &amp; night (local time)</strong><small>Follows local daylight and evening hours · independent of Living Universe</small></span><input id="gt-follow-time" type="checkbox"'+(p.followTime?' checked':'')+' onchange="App.setExperience(\'followTime\',this.checked)"></label>' +
+        '<div class="gt-theme-grid">'+tiles+'</div><label class="gt-setting-row"><span><strong>Auto day &amp; night (family time)</strong><small>Follows the family time zone · independent of Living Universe</small></span><input id="gt-follow-time" type="checkbox"'+(p.followTime?' checked':'')+' onchange="App.setExperience(\'followTime\',this.checked)"></label>' +
         '<div class="gt-studio-actions"><button type="button" class="btn-secondary" onclick="App.toggleTheme()">Switch light / dark</button><button type="button" class="btn-secondary" onclick="App.resetDeviceAppearance()">Reset device appearance</button></div></div>';
     }
     function renderUniverseStudio() {
@@ -3428,7 +3459,7 @@
       function toggle(label,checked,handler){return '<label class="gt-setting-row"><span>'+label+'</span><input type="checkbox"'+(checked?' checked':'')+' onchange="'+handler+'"></label>';}
       var active=APPEARANCE_BACKGROUNDS.find(function(t){return t[0]===state.resolvedBackground;});
       var modes=[['rhythm','Intelligent Rhythm','Follow the family time of day.'],['daily','Daily Surprise','One different universe each family day.'],['manual','Manual','Keep the atmosphere you choose.']];
-      return '<div class="card gt-studio"><div class="card-title">Living Universe</div><p class="item-sub">Your palette stays independent. Current sky: <strong id="gt-universe-current">'+escapeHtml(active?active[1]:state.resolvedBackground)+'</strong></p><div class="gt-universe-modes">'+modes.map(function(m){return '<label class="gt-universe-mode"><input type="radio" name="gt-universe-mode" value="'+m[0]+'"'+(p.universeMode===m[0]?' checked':'')+' onchange="App.setExperience(\'universeMode\',this.value)"><span><strong>'+m[1]+'</strong><small>'+m[2]+'</small></span></label>';}).join('')+'</div><div id="gt-manual-universe"'+(p.universeMode==='manual'?'':' hidden')+'><div class="gt-bg-grid">'+tiles+'</div></div></div>'+
+      return '<div class="card gt-studio"><div class="card-title">Living Universe</div><p class="item-sub">Your palette stays independent. Current sky: <strong id="gt-universe-current">'+escapeHtml(active?active[1]:state.resolvedBackground)+'</strong></p><p class="item-sub" id="gt-sky-status" role="status">'+skyStatus(p)+'</p><div class="gt-universe-modes">'+modes.map(function(m){return '<label class="gt-universe-mode"><input type="radio" name="gt-universe-mode" value="'+m[0]+'"'+(p.universeMode===m[0]?' checked':'')+' onchange="App.setExperience(\'universeMode\',this.value)"><span><strong>'+m[1]+'</strong><small>'+m[2]+'</small></span></label>';}).join('')+'</div><div id="gt-manual-universe"'+(p.universeMode==='manual'?'':' hidden')+'><div class="gt-bg-grid">'+tiles+'</div></div></div>'+
         '<div class="card gt-studio"><div class="card-title">Motion &amp; comfort</div><button id="device-motion-btn" type="button" class="btn-secondary" aria-pressed="'+String(state.ambientSkyEnabled)+'" onclick="App.toggleAmbientSky()">'+(state.ambientSkyEnabled?'Pause live motion':'Resume live motion')+'</button>'+
         '<details class="gt-universe-advanced"><summary>Advanced customization</summary><div class="form-group"><label class="form-label" for="galaxy-profile">Performance profile</label><select id="galaxy-profile" class="form-control" onchange="App.setGalaxyPreference(\'profile\',this.value)">'+['quiet','balanced','immersive'].map(function(v){return '<option value="'+v+'"'+(state.galaxyProfile===v?' selected':'')+'>'+v.charAt(0).toUpperCase()+v.slice(1)+'</option>';}).join('')+'</select></div>'+
         range('intensity','Visual intensity')+range('speed','Animation speed')+
@@ -5603,7 +5634,7 @@
     }
 
     // The loading experience follows the actual RPC lifecycle. No artificial
-    // percentages, minimum display duration, or second animation engine.
+    // percentages or minimum display duration.
     function syncReadyControls() {
       var frame=document.getElementById('app-frame');
       if(frame)frame.setAttribute('data-gt-ready',String(state.hasInitialized));
@@ -5662,6 +5693,7 @@
         return state.ambientSkyEnabled && !prefersReducedMotion() &&
           state.resolvedBackground !== 'silent' && state.appearance.speed > 0;
       }
+      var moving = motion();
       function render() {
         var scene = growthScenes[page];
         if (canvas.dataset.scene !== String(page)) {
@@ -5675,9 +5707,9 @@
           } else document.getElementById('gt-growth-caption').textContent = scene[0];
         }
         var duration = reader ? 8500 : (page===1 ? 2550 : 1600);
-        var phase = motion() ? Math.min(1,elapsed/(duration*.82)) : 1;
+        var phase = moving ? Math.min(1,elapsed/(duration*.82)) : 1;
         var fade = Math.min(1, page===0 ? 1 : elapsed/260, page===growthScenes.length-1 ? 1 : (duration-elapsed)/260);
-        canvas.style.opacity = playing && motion() ? String(.15+.85*Math.max(0,fade)) : '1';
+        canvas.style.opacity = playing && moving ? String(.15+.85*Math.max(0,fade)) : '1';
         GTGrowth.paint(canvas,page,phase,elapsed/1000,state.theme==='light');
         return duration;
       }
@@ -5697,14 +5729,15 @@
         if(growthPlayer!==p)return;
         cancelAnimationFrame(p.frame);
         lastTime=null;
+        moving=motion();
         if(reader){
-          play.hidden=!motion();
+          play.hidden=!moving;
           play.textContent=finished?'Replay':playing?'Pause':'Play';
-          next.hidden=finished && motion();
+          next.hidden=finished && moving;
         }
         if(document.visibilityState==='hidden')return;
         render();
-        if(playing && motion())p.frame=requestAnimationFrame(tick);
+        if(playing && moving)p.frame=requestAnimationFrame(tick);
       }
       function seek(index) {
         if(index<0)return;
@@ -5818,7 +5851,7 @@
       state.loadingIndex=Math.abs(day)%AWAKENING_THOUGHTS.length;
       setAwakeningText('awakening-thought',AWAKENING_THOUGHTS[state.loadingIndex]);
       syncLoadingAppearance();
-      if(startup && state.appearance.cinematic)startGrowth(false);
+      if(startup && (state.appearance||experienceDefaults()).cinematic)startGrowth(false);
       if(canTypeAwakening()){
         var p=state.appearance||experienceDefaults(),generation=state.typingGeneration;
         if(p.thoughts)setAwakeningText('awakening-thought',AWAKENING_THOUGHTS[state.loadingIndex],'');
