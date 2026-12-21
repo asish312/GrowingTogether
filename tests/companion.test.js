@@ -521,7 +521,7 @@ function testFrontendContracts() {
   assert.ok(jsHtml.includes('celebrateSparkle'), 'Joyful celebratory sparkles required on small wins & closures');
   assert.ok(jsHtml.includes('renderFourPillarSpectrum'), '4-Pillar Life Balance Spectrum Bar required on HOME');
   assert.ok(jsHtml.includes('chart-ctx-pill'), 'Active chart context pill required inside Lumi drawer');
-  assert.ok(stylesHtml.includes('padding-left: 236px') && stylesHtml.includes('max-width: none'), 'Desktop shell must use edge-to-edge widescreen layout like FINORA');
+  assert.ok(stylesHtml.includes('padding-left:0 !important') && stylesHtml.includes('max-width: none'), 'Desktop shell must use edge-to-edge widescreen layout');
   assert.ok(jsHtml.includes('toggleSidebarCollapse'), 'Desktop collapsible icon-rail sidebar toggle required');
   assert.ok(indexHtml.includes('id="btn-settings"') && indexHtml.includes('id="settings-backdrop"'), 'Dynamic Settings button and drawer modal required in Index.html');
   assert.ok(codeGs.includes('function getAppSettingsPayload') && codeGs.includes('function saveDynamicSettings'), 'Code.gs must expose getAppSettingsPayload and saveDynamicSettings');

@@ -20,9 +20,19 @@ A quiet morning. A tiny hand holding ours. The first smile. And a realization: r
 
 We want our children to inherit more than opportunities. We want them to experience belonging, learn to listen with empathy, care for their bodies, understand their emotions and appreciate the life they already have.
 
-**GrowingTogether is the family world within YUTORI.**
+**GrowingTogether is the family world within YUTORI — and the single home of `Life Threads`.**
 
 Not a parenting scoreboard. Not another endless feed. A place to remember what matters, care for the people we love, and return to the real world with intention.
+
+## Connected ecosystem & timeline
+
+| Repo | Role | Canonical Owner | Status Today (2026-12-21) |
+| :--- | :--- | :--- | :--- |
+| **[GrowingTogether](https://github.com/asish312/GrowingTogether)** | **WHY** — relationships, family care, memories | **`Life Threads`**, `FAMILY_MEMBERS`, `Shared_Moments`, `Ask Lumi`, `How we grow` | **Active (`main`)** · Box-free Living Observatory, floating dock, cell-to-tree intro, linked cards, proactive section `Ask Lumi` |
+| **[YUTORI](https://github.com/asish312/YUTORI)** | **HOW** — daily evidence, habits, patterns, reflection | Daily activity records, shared `universe/` Galaxy Hub & `tokens.css` | **Active (`main`)** · First Light on Today, floating dock, Rewind multi-world timeline; links to `Life Threads` via `?intent=threads` |
+| **[FINORA](https://github.com/asish312/FINORA-Living-World)** | **FUEL** — ledger, budgets, transactions, integrity | Canonical financial ledger & ingestion API (`v1.0.0`) | **Frozen behind Gate 0** · Source finalized; live staging acceptance open |
+
+**Next steps:** (1) Deploy `GrowingTogether/src/` to private Apps Script staging and verify parent vs. child accounts, `FAMILY_MEMBERS` sheet sync, `How we grow`, `Life Threads`, and `Ask Lumi` on phones, (2) verify `?intent=threads` handoff from **YUTORI**, (3) close **FINORA** Gate 0 before enabling its redacted `worldPulse_('finora')` signal, (4) add inline editing for existing `FAMILY_MEMBERS` and adopt shared `YUTORI/universe/tokens.css`.
 
 ## A day in our little universe
 
