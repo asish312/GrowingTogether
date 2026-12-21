@@ -1151,9 +1151,12 @@
 
       if (screen.layoutType === 'DASHBOARD' || screenKeyUpper === 'HOME') {
         html += renderDashboard(payload);
+        setTimeout(function() { mountLivingLightRibbon(computeLivingLightCounts(payload)); }, 20);
       } else if (screen.layoutType === 'ROADMAP' || screenKeyUpper === 'ROADMAP') {
+        stopLivingLight();
         html += renderRoadmapScreen(payload);
       } else {
+        stopLivingLight();
         html += renderToolbar(payload.sections || []);
         if (screenKeyUpper === 'JOURNAL' && payload.storyChronicle) {
           html += renderJournalStoryTimeline(payload.storyChronicle);
@@ -3106,6 +3109,296 @@
         .saveDynamicSettings({ settings: nextSettings }, SESSION_TICKET);
     }
 
+    function computeLivingLightCounts(payload) {
+      if (state.privacyMode) return { memories: 0, gratitude: 0, careDone: 0, wins: 0, total: 0, hidden: true };
+      var mem = 0;
+      var kpis = (payload && payload.analytics && Array.isArray(payload.analytics.kpis)) ? payload.analytics.kpis : [];
+      kpis.forEach(function(k) {
+        var lbl = String(k.label || '').toLowerCase();
+        if (lbl.indexOf('memor') !== -1) {
+          var mv = parseInt(String(k.value || '0'), 10);
+          if (isFinite(mv) && mv > 0) mem = Math.max(mem, mv);
+        }
+      });
+      if (!mem && payload && payload.livingStory && Array.isArray(payload.livingStory.recentMemories)) {
+        mem = payload.livingStory.recentMemories.length;
+      }
+      var imm = payload && payload.analytics && payload.analytics.immunisationOverview;
+      var careDone = (imm && Number(imm.done) > 0) ? Number(imm.done) : 0;
+      var jarWins = 0;
+      try { jarWins = (getLocalJarWins() || []).length; } catch (e) {}
+      var doneToday = (payload && Array.isArray(payload.completedToday)) ? payload.completedToday.length : 0;
+      var wins = jarWins + doneToday;
+      var gratitude = 0;
+      try {
+        (getLocalJarWins() || []).forEach(function(w) {
+          if (/grat|thank|kind|love|grateful/i.test(String((w && (w.kind || w.category || w.label)) || ''))) gratitude++;
+        });
+      } catch (e) {}
+      var shared = (payload && payload.companion && Array.isArray(payload.companion.sharedLog)) ? payload.companion.sharedLog : [];
+      shared.forEach(function(s) {
+        if (/grat|thank|kind|love|grateful/i.test(JSON.stringify(s || ''))) gratitude++;
+      });
+      return { memories: mem, gratitude: gratitude, careDone: careDone, wins: wins, total: mem + gratitude + careDone + wins, hidden: false };
+    }
+
+    var livingLightRaf = 0;
+    var livingLightResizeHandler = null;
+    var livingLightVisHandler = null;
+    function stopLivingLight() {
+      if (livingLightRaf) { cancelAnimationFrame(livingLightRaf); livingLightRaf = 0; }
+      if (livingLightResizeHandler) { window.removeEventListener('resize', livingLightResizeHandler); livingLightResizeHandler = null; }
+      if (livingLightVisHandler) { document.removeEventListener('visibilitychange', livingLightVisHandler); livingLightVisHandler = null; }
+    }
+    var LIVING_WHISPERS = [
+      'Time moves forward — the moments we keep stay infinite.',
+      'You are not alone. Every small light belongs to this story.',
+      'One kind word today becomes a lantern tomorrow.',
+      'Even quiet days count. Rest is part of growing.',
+      'What we cherish together never really leaves us.'
+    ];
+    function mountLivingLightRibbon(counts) {
+      stopLivingLight();
+      var canvas = document.getElementById('gt-living-light-canvas');
+      if (!canvas) return;
+      var ctx = canvas.getContext && canvas.getContext('2d');
+      if (!ctx) return;
+      var whisperEl = document.getElementById('gt-living-whisper');
+      var w = 1, h = 1, dpr = 1, elapsed = 0, last = 0, wIdx = 0;
+      var px = -999, py = -999;
+      var sparks = [], ripples = [];
+      var still = function() {
+        return !state.ambientSkyEnabled || prefersReducedMotion() || state.resolvedBackground === 'silent';
+      };
+      // Build deterministic stored lights (no fabricated stats)
+      var lights = [];
+      function pushKind(n, kind, color, baseR) {
+        var cap = Math.min(n, 22);
+        for (var i = 0; i < cap; i++) {
+          var seed = (lights.length + 1) * 97.31 + i * 19.7;
+          var fx = (Math.sin(seed) * 43758.5453) % 1; if (fx < 0) fx += 1;
+          var fy = (Math.sin(seed * 1.73 + 4.1) * 28411.17) % 1; if (fy < 0) fy += 1;
+          lights.push({
+            x: 0.06 + fx * 0.88,
+            y: kind === 'care' ? (0.68 + fy * 0.22) : (0.14 + fy * 0.66),
+            r: baseR + (fx * 1.8),
+            kind: kind,
+            color: color,
+            phase: seed
+          });
+        }
+      }
+      pushKind(counts.careDone, 'care', '#4be3b5', 2.4);
+      pushKind(counts.memories, 'memory', '#9ee8ff', 2.5);
+      pushKind(counts.wins, 'win', '#c5f7df', 2.2);
+      pushKind(counts.gratitude, 'gratitude', '#ffcf70', 3.4);
+      if (lights.length === 0) {
+        // One warm companion heartbeat orb so nobody ever feels left alone on an empty sky
+        lights.push({ x: 0.5, y: 0.48, r: 4.5, kind: 'companion', color: '#ffd98a', phase: 0 });
+      }
+      function resize() {
+        w = Math.max(1, canvas.clientWidth || 640);
+        h = Math.max(1, canvas.clientHeight || 140);
+        dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      function draw(ms) {
+        livingLightRaf = 0;
+        if (!canvas.isConnected || document.hidden) return;
+        var dt = Math.min(0.05, last ? (ms - last) / 1000 : 0.016);
+        last = ms;
+        var quiet = still();
+        if (!quiet) elapsed += dt;
+        var isLight = document.documentElement.getAttribute('data-theme') === 'light' || document.body.getAttribute('data-theme') === 'light';
+        ctx.clearRect(0, 0, w, h);
+        // Data-driven ambient sky aura (fades softly inside canvas height so edges stay borderless)
+        var warmth = Math.min(1, (counts.gratitude * 0.22 + counts.wins * 0.08 + counts.memories * 0.06));
+        var calm = Math.min(1, counts.careDone * 0.08);
+        var auraR = Math.min(w * 0.42, h * 0.92);
+        ctx.save();
+        ctx.translate(w * 0.5, h * 0.5);
+        ctx.scale(Math.max(1, (w * 0.46) / Math.max(1, auraR)), 1);
+        var g1 = ctx.createRadialGradient(0, 0, 4, 0, 0, auraR);
+        g1.addColorStop(0, isLight
+          ? 'rgba(' + Math.round(212 + warmth * 28) + ',' + Math.round(168 + warmth * 22) + ',' + Math.round(88 - warmth * 12) + ',' + (0.14 + warmth * 0.14).toFixed(3) + ')'
+          : 'rgba(' + Math.round(180 + warmth * 70) + ',' + Math.round(145 + warmth * 55) + ',' + Math.round(120 - warmth * 25) + ',' + (0.11 + warmth * 0.14).toFixed(3) + ')');
+        g1.addColorStop(0.5, isLight
+          ? 'rgba(' + Math.round(72 - calm * 12) + ',' + Math.round(142 + calm * 32) + ',138,' + (0.07 + calm * 0.07).toFixed(3) + ')'
+          : 'rgba(' + Math.round(52 - calm * 12) + ',' + Math.round(120 + calm * 70) + ',168,' + (0.06 + calm * 0.08).toFixed(3) + ')');
+        g1.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g1;
+        ctx.beginPath(); ctx.arc(0, 0, auraR, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        // Delicate thread links between adjacent kept lights
+        ctx.strokeStyle = isLight ? 'rgba(138,104,42,0.22)' : 'rgba(245,214,152,0.12)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        for (var a = 0; a < lights.length; a++) {
+          var la = lights[a];
+          var ax = la.x * w + Math.sin(elapsed * 0.45 + la.phase) * 8;
+          var ay = la.y * h + Math.cos(elapsed * 0.35 + la.phase) * 6;
+          if (a + 1 < lights.length) {
+            var lb = lights[a + 1];
+            var bx = lb.x * w + Math.sin(elapsed * 0.45 + lb.phase) * 8;
+            var by = lb.y * h + Math.cos(elapsed * 0.35 + lb.phase) * 6;
+            if (Math.hypot(bx - ax, by - ay) < w * 0.24) {
+              ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+            }
+          }
+        }
+        ctx.stroke();
+
+        // Draw stored living lights
+        for (var i = 0; i < lights.length; i++) {
+          var l = lights[i];
+          var lx = l.x * w + Math.sin(elapsed * 0.45 + l.phase) * (l.kind === 'win' ? 14 : 8);
+          var ly = l.y * h + Math.cos(elapsed * 0.35 + l.phase) * (l.kind === 'win' ? 10 : 6);
+          var d = Math.hypot(lx - px, ly - py);
+          if (d < 110 && px >= 0) {
+            var pull = (1 - d / 110) * 0.22;
+            lx += (px - lx) * pull;
+            ly += (py - ly) * pull;
+          }
+          var pulse = 0.72 + 0.28 * Math.sin(elapsed * (l.kind === 'gratitude' || l.kind === 'companion' ? 2.1 : 1.4) + l.phase);
+          if (l.kind === 'companion') {
+            // Gentle breathing rings & subtle ambient orbital motes so an empty sky feels warm and alive (never counted as stored data)
+            for (var ring = 0; ring < 2; ring++) {
+              var rpPhase = (elapsed * 0.34 + ring * 0.5) % 1;
+              var rr = 10 + rpPhase * Math.min(48, h * 0.42);
+              ctx.globalAlpha = (1 - rpPhase) * (isLight ? 0.28 : 0.24);
+              ctx.strokeStyle = isLight ? '#c28b2a' : '#ffd98a';
+              ctx.lineWidth = 1;
+              ctx.beginPath(); ctx.arc(lx, ly, rr, 0, Math.PI * 2); ctx.stroke();
+            }
+            for (var m = 0; m < 4; m++) {
+              var ma = elapsed * (0.42 + m * 0.11) + m * (Math.PI * 0.5);
+              var mr = 24 + m * 10 + Math.sin(elapsed * 0.8 + m) * 4;
+              var mx = lx + Math.cos(ma) * mr * 1.45;
+              var my = ly + Math.sin(ma) * mr * 0.62;
+              ctx.globalAlpha = (0.35 + 0.25 * Math.sin(elapsed * 1.7 + m)) * (isLight ? 0.85 : 1);
+              ctx.fillStyle = m % 2 === 0 ? (isLight ? '#8a5d10' : '#ffdf9a') : (isLight ? '#1d6480' : '#9ee8ff');
+              ctx.beginPath(); ctx.arc(mx, my, 1.5, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+          var glowR = l.r * (l.kind === 'gratitude' || l.kind === 'companion' ? 7.2 : 4.2) * (d < 110 && px >= 0 ? 1.35 : 1);
+          var halo = ctx.createRadialGradient(lx, ly, 0, lx, ly, glowR);
+          halo.addColorStop(0, l.color);
+          halo.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.globalAlpha = pulse * (l.kind === 'companion' ? 0.55 : 0.42);
+          ctx.fillStyle = halo;
+          ctx.beginPath(); ctx.arc(lx, ly, glowR, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = Math.min(1, 0.78 + pulse * 0.22);
+          ctx.fillStyle = isLight ? l.color : '#fffaf0';
+          ctx.beginPath(); ctx.arc(lx, ly, l.r * (0.85 + pulse * 0.25), 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Playful tap ripples (pure visual joy — never fakes stored records)
+        for (var r = ripples.length - 1; r >= 0; r--) {
+          var rp = ripples[r];
+          rp.r += dt * 78;
+          rp.a -= dt * 0.9;
+          if (rp.a <= 0) { ripples.splice(r, 1); continue; }
+          ctx.globalAlpha = rp.a * (isLight ? 0.65 : 0.55);
+          ctx.strokeStyle = isLight ? '#c28b2a' : '#ffd98a';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2); ctx.stroke();
+        }
+        for (var s = sparks.length - 1; s >= 0; s--) {
+          var sp = sparks[s];
+          sp.life += dt;
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.vy -= 14 * dt;
+          var sa = Math.max(0, 1 - sp.life / sp.max);
+          if (sa <= 0) { sparks.splice(s, 1); continue; }
+          ctx.globalAlpha = sa * 0.95;
+          ctx.fillStyle = sp.c;
+          ctx.beginPath(); ctx.arc(sp.x, sp.y, sp.size * sa, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        if (!quiet || ripples.length > 0 || sparks.length > 0) {
+          livingLightRaf = requestAnimationFrame(draw);
+        }
+      }
+      function burst(x, y) {
+        ripples.push({ x: x, y: y, r: 4, a: 1 });
+        var palette = ['#ffdd8a', '#9ee8ff', '#4be3b5', '#ffd1e3'];
+        for (var i = 0; i < 8; i++) {
+          var ang = (Math.PI * 2 * i) / 8 + Math.random() * 0.4;
+          var spd = 28 + Math.random() * 44;
+          sparks.push({ x: x, y: y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 8, life: 0, max: 1.1 + Math.random() * 0.5, size: 2.2 + Math.random() * 1.4, c: palette[i % palette.length] });
+        }
+        if (whisperEl) {
+          wIdx = (wIdx + 1) % LIVING_WHISPERS.length;
+          whisperEl.textContent = LIVING_WHISPERS[wIdx];
+        }
+        if (!livingLightRaf) livingLightRaf = requestAnimationFrame(draw);
+      }
+      canvas.onpointermove = function(e) {
+        var r = canvas.getBoundingClientRect();
+        px = e.clientX - r.left; py = e.clientY - r.top;
+      };
+      canvas.onpointerleave = function() { px = -999; py = -999; };
+      canvas.onclick = function(e) {
+        var r = canvas.getBoundingClientRect();
+        burst(e.clientX - r.left, e.clientY - r.top);
+      };
+      canvas.onkeydown = function(e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          burst(w * (0.25 + Math.random() * 0.5), h * (0.3 + Math.random() * 0.4));
+        }
+      };
+      livingLightResizeHandler = function() {
+        if (!canvas.isConnected) { stopLivingLight(); return; }
+        resize();
+        if (!livingLightRaf && !document.hidden) livingLightRaf = requestAnimationFrame(draw);
+      };
+      livingLightVisHandler = function() {
+        if (!canvas.isConnected) { stopLivingLight(); return; }
+        if (!document.hidden && !livingLightRaf) {
+          last = 0;
+          livingLightRaf = requestAnimationFrame(draw);
+        }
+      };
+      window.addEventListener('resize', livingLightResizeHandler, { passive: true });
+      document.addEventListener('visibilitychange', livingLightVisHandler);
+      resize();
+      livingLightRaf = requestAnimationFrame(draw);
+    }
+
+    function renderLivingLightStage(payload) {
+      var counts = computeLivingLightCounts(payload);
+      var pills = [];
+      if (!counts.hidden) {
+        if (counts.gratitude > 0) pills.push('<span class="gt-light-stat gold">✦ ' + counts.gratitude + ' gratitude</span>');
+        if (counts.memories > 0) pills.push('<span class="gt-light-stat sky">◉ ' + counts.memories + ' memor' + (counts.memories === 1 ? 'y' : 'ies') + ' kept</span>');
+        if (counts.wins > 0) pills.push('<span class="gt-light-stat mint">★ ' + counts.wins + ' star' + (counts.wins === 1 ? '' : 's') + '</span>');
+        if (counts.careDone > 0) pills.push('<span class="gt-light-stat emerald">● ' + counts.careDone + ' care protected</span>');
+      }
+      var headline = counts.hidden
+        ? 'Your lights stay private here.'
+        : counts.total > 0
+          ? counts.total + ' living light' + (counts.total === 1 ? '' : 's') + ' — time passes, kept moments stay infinite.'
+          : 'You are never alone — tap the sky or keep your first light.';
+      return '<section class="gt-living-light" aria-label="Our Living Light — gratitude and kept moments">' +
+        '<div class="gt-living-light-top">' +
+          '<div><div class="gt-chapter-kicker" style="margin:0 0 2px;">✦ Our Living Light</div>' +
+          '<p id="gt-living-whisper" class="gt-living-whisper">' + escapeHtml(headline) + '</p></div>' +
+          (pills.length ? '<div class="gt-light-stats">' + pills.join('') + '</div>' : '') +
+        '</div>' +
+        '<canvas id="gt-living-light-canvas" class="gt-living-light-canvas" role="button" tabindex="0" aria-label="Tap or press Enter to send a warm gratitude spark through your living sky" title="Tap anywhere in the sky to send a warm spark"></canvas>' +
+        '<div class="gt-living-light-actions">' +
+          '<button type="button" class="gt-light-btn warm" onclick="App.openCompanion(\'jar\')">✦ Say thank you</button>' +
+          '<button type="button" class="gt-light-btn" onclick="App.openQuickAdd()">+ Keep a moment</button>' +
+          '<button type="button" class="gt-growth-launch gt-light-btn subtle" aria-haspopup="dialog" aria-controls="gt-growth" onclick="App.openGrowth()">▶ Story of growth</button>' +
+        '</div>' +
+      '</section>';
+    }
+
     function renderDashboard(payload) {
       var child = payload.child || {};
       var hidePersonal = state.privacyMode || Boolean(child.hidden);
@@ -3120,13 +3413,7 @@
           '<div class="gt-chapter-kicker">✦ Today, together</div>'+
           '<h2 id="family-greeting" class="hero-greeting">' + narrativeMarkup(greeting) + '</h2>' +
           '<div id="live-datetime" class="hero-datetime"></div>' +
-        '</div><button type="button" class="gt-growth-launch" aria-haspopup="dialog" aria-controls="gt-growth" onclick="App.openGrowth()">'+
-          '<svg viewBox="0 0 300 72" fill="none" aria-hidden="true">'+
-            '<path d="M0 34 Q30 4 60 34 T120 34 T180 34 T240 34 T300 34" stroke="var(--flow-mint)"/>'+
-            '<path d="M0 34 Q30 64 60 34 T120 34 T180 34 T240 34 T300 34" stroke="currentColor"/>'+
-            '<path d="M15 23V45 M30 19V49 M45 23V45 M75 23V45 M90 19V49 M105 23V45 M195 23V45 M210 19V49 M225 23V45 M255 23V45 M270 19V49 M285 23V45" stroke="currentColor" opacity=".5"/>'+
-            '<g fill="currentColor"><circle cx="60" cy="34" r="3"/><circle cx="120" cy="34" r="2"/><circle cx="180" cy="34" r="2"/><circle cx="240" cy="34" r="3"/></g>'+
-          '</svg><span aria-hidden="true">▶</span> How we grow</button>'+
+        '</div>' +
         '<button type="button" class="gt-journey-meta gt-hero-meta-btn" onclick="App.openSettings(\'profile\')" title="Edit child name, DOB &amp; plan"><span class="gt-journey-label">'+escapeHtml(childName?'Growing with '+childName:'Our time together')+'</span>'+
           '<strong class="gt-journey-age">' + escapeHtml(togetherText.replace(/ passed together$/i,'')) + '</strong>'+
           '<span class="gt-journey-stage">' + escapeHtml(stageLabel) + '</span></button></div>' +
@@ -3135,7 +3422,7 @@
           '<span id="welcome-rotator-text" class="hero-welcome-text">' + narrativeMarkup('') + '</span>' +
           '<span aria-hidden="true" class="gt-thought-next">↻</span>' +
         '</button>' +
-      '</div>';
+      '</div>' + renderLivingLightStage(payload);
 
       var constellationHtml = homeWidget('constellation') && payload.journeyConstellation && !hidePersonal
         ? renderJourneyConstellation(payload.journeyConstellation)
@@ -5671,7 +5958,7 @@
       ['Three layers', 'The first folds', 'Cells slip past one another into three layers. One gives rise to skin and nerves, another to muscle and bone, and the third to the lining of the lungs and gut.'],
       ['A first pulse', 'A rhythm of our own', 'A little tube of muscle starts to contract. Elsewhere, signals guide the shape of tiny hands. Cells between the forming fingers disappear, leaving space for each finger to move.'],
       ['A first breath', 'Ready for the world', 'Through months in the womb, bones harden, the brain makes connections and the lungs mature. With the first breaths after birth, air fills the lungs.'],
-      ['Still growing', 'Growth goes on', 'In childhood, cartilage near the ends of bones makes room for height. Deep sleep brings pulses of growth hormone. Food supplies the building blocks. Even when we stop getting taller, we renew skin and blood and form new connections as we learn.']
+      ['Still growing', 'Moments stay infinite', 'Time is finite, yet every moment we cherish, every thank-you, and every quiet comeback stays lit — making us gentler, braver, and never truly alone.']
     ];
     var growthPlayer = null;
     function stopGrowth() {
