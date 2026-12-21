@@ -20,7 +20,6 @@
         { id: 'mom', label: 'Mom', role: 'Parent', startYear: nowYear - 34, memoryYear: null, self: false },
         { id: 'self', label: 'You', role: 'Self', startYear: nowYear - 34, memoryYear: null, self: true },
         { id: 'dad', label: 'Dad', role: 'Parent', startYear: nowYear - 34, memoryYear: null, self: false },
-        { id: 'friend', label: 'Childhood friend', role: 'Friend', startYear: nowYear - 28, memoryYear: null, self: false },
         { id: 'partner', label: 'Partner', role: 'Partner', startYear: nowYear - 7, memoryYear: null, self: false },
         { id: 'kid', label: 'Child', role: 'Child', startYear: nowYear - 3, memoryYear: null, self: false }
       ];
@@ -839,7 +838,7 @@
                 <input id="in-label" placeholder="Name or role" maxlength="28" required />
                 <select id="in-role" aria-label="Relationship">
                   <option value="relative">Family</option><option>Parent</option><option>Grandparent</option>
-                  <option>Child</option><option>Partner</option><option>Friend</option><option>Mentor</option><option>Colleague</option>
+                  <option>Child</option><option>Partner</option>
                 </select>
                 <select id="in-mood" aria-label="Thread temperament"></select>
                 <input id="in-start" type="number" placeholder="Joined yr" aria-label="Start year" required />

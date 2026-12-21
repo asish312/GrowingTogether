@@ -233,7 +233,7 @@
 
     var HOME_WIDGETS=[['priorities','Today’s priorities'],['wins','Little Wins & Empty Box'],['constellation','Journey Constellation'],['chapter','Today’s chapter'],['wisdom','Daily Wisdom'],['overview','Family Overview']];
     function experienceDefaults() {
-      return { palette: '', background: 'galaxy', universeMode:'rhythm', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: true, typewriter: true, typingSpeed: 'slow', starlight: true, glass: true, idleFold: false, idleSeconds: 60, sectionGuidance: true, floatingLumi:true, lumiIdentity:'star', lumiMotion:true, homeWidgets:HOME_WIDGETS.map(function(w){return w[0];}), dailyOxygen: true, experienceNames: true, careInvitation: true, ritualKeys: DAILY_RITUALS.map(function(r){return r[0];}), familyRole: 'parent', familyMemberName: '' };
+      return { palette: '', background: 'galaxy', universeMode:'rhythm', intensity: 65, speed: 25, followTime: false, particles: true, cinematic: true, personalized: true, thoughts: true, lumiArrival: false, typewriter: false, typingSpeed: 'slow', starlight: true, glass: true, idleFold: false, idleSeconds: 60, sectionGuidance: true, floatingLumi:true, lumiIdentity:'star', lumiMotion:true, homeWidgets:HOME_WIDGETS.map(function(w){return w[0];}), dailyOxygen: true, experienceNames: true, careInvitation: true, ritualKeys: DAILY_RITUALS.map(function(r){return r[0];}), familyRole: 'parent', familyMemberName: '' };
     }
     function normalizeExperience(raw) {
       var d = experienceDefaults(); raw = raw && typeof raw === 'object' ? raw : {};
@@ -253,7 +253,8 @@
       if(FAMILY_ROLES.some(function(r){return r.key===raw.familyRole;}))d.familyRole=raw.familyRole;
       if(typeof raw.familyMemberName==='string')d.familyMemberName=raw.familyMemberName.trim().slice(0,40);
       d.followTime = raw.followTime === true; d.particles = raw.particles !== false;
-      ['cinematic','personalized','thoughts','lumiArrival','typewriter'].forEach(function(k){d[k]=raw[k]!==false;});
+      ['cinematic','personalized','thoughts'].forEach(function(k){d[k]=raw[k]!==false;});
+      ['lumiArrival','typewriter'].forEach(function(k){d[k]=raw[k]===true;});
       if (['slow','gentle'].indexOf(raw.typingSpeed)!==-1) d.typingSpeed=raw.typingSpeed;
       return d;
     }
@@ -3897,9 +3898,10 @@
     }
     function renderUniverseStudio() {
       var p=state.appearance||experienceDefaults();
-      var tiles=APPEARANCE_BACKGROUNDS.map(function(t){
-        return '<button type="button" class="gt-bg-choice" data-gt-kind="background" data-gt-choice="'+t[0]+'" aria-pressed="'+String(state.resolvedBackground===t[0])+'" onclick="App.setExperience(\'background\',\''+t[0]+'\')"><span class="gt-bg-sample gt-bg-'+t[0]+'" aria-hidden="true">'+t[2]+'</span><span><strong>'+t[1]+'</strong><small>'+t[3]+'</small></span></button>';
-      }).join('');
+      var primaryBg = APPEARANCE_BACKGROUNDS.filter(function(t){return t[0]==='galaxy'||t[0]==='silent';});
+      var extraBg = APPEARANCE_BACKGROUNDS.filter(function(t){return t[0]!=='galaxy'&&t[0]!=='silent';});
+      function bgTile(t){return '<button type="button" class="gt-bg-choice" data-gt-kind="background" data-gt-choice="'+t[0]+'" aria-pressed="'+String(state.resolvedBackground===t[0])+'" onclick="App.setExperience(\'background\',\''+t[0]+'\')"><span class="gt-bg-sample gt-bg-'+t[0]+'" aria-hidden="true">'+t[2]+'</span><span><strong>'+t[1]+'</strong><small>'+t[3]+'</small></span></button>';}
+      var tiles=primaryBg.map(bgTile).join('')+'<details class="gt-universe-advanced" style="grid-column:1/-1;margin-top:6px;"><summary>More sky styles</summary><div class="gt-bg-grid" style="margin-top:8px;">'+extraBg.map(bgTile).join('')+'</div></details>';
       function range(k,label){return '<label class="gt-range"><span>'+label+' <output id="gt-value-'+k+'">'+p[k]+'%</output></span><input type="range" min="0" max="100" value="'+p[k]+'" oninput="App.setExperience(\''+k+'\',Number(this.value))"></label>';}
       function toggle(label,checked,handler){return '<label class="gt-setting-row"><span>'+label+'</span><input type="checkbox"'+(checked?' checked':'')+' onchange="'+handler+'"></label>';}
       var active=APPEARANCE_BACKGROUNDS.find(function(t){return t[0]===state.resolvedBackground;});
