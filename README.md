@@ -1,6 +1,6 @@
 # ✦ Growing Together
 
-[Set up the child and parent journal](docs/FAMILY_JOURNAL.md)
+[Plain-language guide](docs/GUIDE.md) · [Journal setup](docs/FAMILY_JOURNAL.md) · [Now & Next TODO](TODO.md)
 
 ### Growing together through every stage of life.
 

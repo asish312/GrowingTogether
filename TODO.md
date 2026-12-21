@@ -13,8 +13,10 @@
 - Unified role-scoped `+ Add` capture drawer, `FAMILY_MEMBERS` sheet registry + `Shared_Moments` + `Life_Chapters` backend, and owner-only `worldPulse_('family')`.
 - Fictional public demo live locally and on GitHub Pages.
 
+- **Live workbook initialized (`11cV6Z-0UrfuP-…`):** `Child_Guide` (10 default principles ready to edit in column D), `Shared_Moments`, and `FAMILY_MEMBERS` created with exact matching headers (0 fake people/moments).
+
 ## Next (what we will build)
-1. **Go live on the real workbook** — initialize `FAMILY_MEMBERS` (core family only, 3–6 people), `Shared_Moments`, and `Child_Guide`; deploy matching `src/` to Apps Script; test parent & child accounts on real devices.
+1. **Deploy & use live on real devices** — deploy matching `src/` to Apps Script, add your core family (3–6 people) in **Family Sky → Configure**, and test parent & child accounts on phones.
 2. **Merge overlapping capture flows into one** — unify `Thumbs-Up Jar`, `Empty Box`, `Daily Oxygen`, and `Focus Notes` into a single `+ Keep a moment` flow (`Gratitude · Memory · Win`).
 3. **Simplify navigation (`6 → 4` tabs)** — `Together` · `Care` · `Plan` · `Family Sky` (remove duplicate split between `Memories` and `Journey`).
 4. **Consolidate overlapping sky canvases** — keep 1 calm backdrop canvas behind the app + 1 fullscreen `Family Sky`; retire unused `Story of growth` biology slideshow / cell-to-tree loader once approved.
