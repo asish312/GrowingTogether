@@ -34,11 +34,25 @@ try{
   assert.equal(await page.getByText('Urgent reminder',{exact:true}).isVisible(),true);
   assert.equal(await page.getByText('Optional reminder',{exact:true}).isVisible(),false);
   assert.equal(await page.locator('.gt-story-divider').count(),3);
+  assert.equal(await page.locator('.gt-signal').count(),0);
+  await page.locator('.gt-growth-launch').click();
+  const reader=page.locator('#gt-growth');
+  assert.equal(await reader.isVisible(),true);
+  assert.equal(await reader.locator('#gt-growth-play').isVisible(),false);
+  for(let scene=0;scene<6;scene++){
+    assert.equal(await reader.locator('canvas').getAttribute('data-scene'),String(scene));
+    assert.ok(await reader.locator('canvas').evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v>0)));
+    await reader.locator('[data-step="1"]').click();
+  }
+  await page.keyboard.press('Escape');
+  await reader.waitFor({state:'hidden'});
   if(width>=1024){
-   assert.equal(await page.locator('.desktop-sidebar').isVisible(),false);
+   const nav=page.locator('.desktop-sidebar');
+   assert.equal(await nav.isVisible(),true);
    await page.locator('#gt-header-nav').click();
-   await page.locator('.desktop-sidebar').waitFor({state:'visible'});
+   await nav.waitFor({state:'hidden'});
    await page.locator('#gt-header-nav').click();
+   await nav.waitFor({state:'visible'});
   }
   const dock=page.locator('#floating-lumi-dock'),before=await dock.boundingBox();
   if(before){
@@ -58,7 +72,8 @@ try{
   await page.waitForFunction(()=>window.scrollY>100);
   for(const palette of ['starlight','rose','nebula']){
    await page.evaluate(p=>App.setExperience('palette',p),palette);
-   const styles=await page.evaluate(()=>{const h=document.querySelector('.app-header'),s=getComputedStyle(h);return {bg:s.backgroundColor,top:h.getBoundingClientRect().top,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};});
+   const styles=await page.evaluate(()=>{const h=document.querySelector('.app-header'),s=getComputedStyle(h);return {blur:s.backdropFilter,bg:s.backgroundColor,top:h.getBoundingClientRect().top,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};});
+   assert.equal(styles.blur,'none');
    assert.match(styles.bg,/^rgb\(/,'Opaque sticky header for '+palette);
    assert.ok(Math.abs(styles.top)<2,'Header stays sticky');
    assert.ok(styles.overflow<=1,'No horizontal overflow at '+width);
@@ -71,6 +86,58 @@ try{
   await map.waitFor({state:'hidden'});
   await page.close();
   console.log('[PASS] Story shell '+width+'px');
+ }
+ // The animated sky, folded cards and the reader share motion preferences.
+ {
+  const page=await browser.newPage({viewport:{width:1440,height:960},reducedMotion:'no-preference'});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('https://fonts.googleapis.com/**',r=>r.abort());
+  await page.setContent(html);
+  await page.waitForFunction(()=>typeof pending==='function');
+  await page.locator('#gt-growth-intro[data-scene="1"]').waitFor({timeout:8000});
+  await page.evaluate(()=>{
+    Object.assign(active.actionQueue[0],{sourceKey:'VISITS',rowIndex:9});
+    Object.assign(active.proactiveAlerts[0],{sourceKey:'VISITS',rowIndex:9});
+    pending(initial);
+  });
+  await page.locator('.gt-signal .gt-bead').waitFor({state:'attached',timeout:5000});
+  await page.locator('.gt-visible-alerts .gt-alert-row').hover();
+  await page.locator('.gt-next-actions.gt-traced').waitFor({timeout:3000});
+  await page.evaluate(()=>App.setExperience('particles',false));
+  await page.locator('.gt-signal').waitFor({state:'detached',timeout:3000});
+  await page.evaluate(()=>App.setExperience('particles',true));
+  await page.locator('.gt-next-actions .gt-fold-toggle').focus();
+  await page.mouse.move(0,0);
+  await page.locator('.gt-visible-alerts .gt-linked').waitFor({timeout:3000});
+  await page.locator('.gt-growth-launch').click();
+  await page.locator('#gt-growth-play').click();
+  assert.equal(await page.locator('#gt-growth-play').textContent(),'Play');
+  await page.keyboard.press('Escape');
+  await page.locator('#gt-growth').waitFor({state:'hidden'});
+  const colors=[];
+  for(const palette of ['starlight','aurora','nebula','gold','rose']){
+    colors.push(await page.evaluate(async p=>{
+      App.setExperience('palette',p);
+      await Promise.all(document.body.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished));
+      return getComputedStyle(document.body).backgroundColor;
+    },palette));
+  }
+  assert.equal(new Set(colors).size,colors.length);
+  for(const sky of ['aurora','fluid','constellation','galaxy','natural','fireflies','planetary','silent']){
+    await page.evaluate(b=>App.setExperience('background',b),sky);
+    assert.equal(await page.locator('html').getAttribute('data-gt-background'),sky);
+    if(sky!=='silent')await page.waitForFunction(()=>{
+      const c=document.getElementById('livingSkyCanvas');
+      return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v>0);
+    },null,{timeout:3000});
+  }
+  await page.locator('.gt-signal').waitFor({state:'detached',timeout:3000});
+  assert.equal(await page.locator('#livingSkyCanvas').isVisible(),false);
+  assert.equal(await page.locator('.gt-signal').count(),0);
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log('[PASS] Growth story, related records and independent sky settings');
  }
  // Exercise the assembled app. HtmlService passes its outer query via boot config.
  const demo = name => readFile(new URL('../dist/growing-together-demo/'+name,import.meta.url),'utf8');
