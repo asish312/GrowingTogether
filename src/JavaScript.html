@@ -3145,17 +3145,33 @@
     var livingLightRaf = 0;
     var livingLightResizeHandler = null;
     var livingLightVisHandler = null;
+    var livingLightSnapHandler = null;
     function stopLivingLight() {
       if (livingLightRaf) { cancelAnimationFrame(livingLightRaf); livingLightRaf = 0; }
       if (livingLightResizeHandler) { window.removeEventListener('resize', livingLightResizeHandler); livingLightResizeHandler = null; }
       if (livingLightVisHandler) { document.removeEventListener('visibilitychange', livingLightVisHandler); livingLightVisHandler = null; }
+      if (livingLightSnapHandler) { window.removeEventListener('gt-threads-snapshot', livingLightSnapHandler); livingLightSnapHandler = null; }
     }
-    var LIVING_WHISPERS = [
+    function getVisibleGuidingStars() {
+      if (state.privacyMode || currentFamilyRole().key === 'child') return [];
+      try {
+        var api = window.__gtThreads;
+        var list = api && typeof api.getGuidingStars === 'function' ? api.getGuidingStars() : [];
+        return Array.isArray(list) ? list : [];
+      } catch (e) { return []; }
+    }
+    var LIVING_WHISPERS_BASE = [
       'Time moves forward — the moments we keep stay infinite.',
       'You are not alone. Every small light belongs to this story.',
       'One kind word today becomes a lantern tomorrow.',
       'Even quiet days count. Rest is part of growing.',
       'What we cherish together never really leaves us.'
+    ];
+    var LIVING_WHISPERS_REMEMBRANCE = [
+      'Their virtues live on in every kind step we take today.',
+      'When you grow or begin again, the Guiding Stars above glow brighter.',
+      'Those we cherish remain watching over our story as golden light.',
+      'Carry forward their warmth, patience, and courage into what you build next.'
     ];
     function mountLivingLightRibbon(counts) {
       stopLivingLight();
@@ -3166,7 +3182,10 @@
       var whisperEl = document.getElementById('gt-living-whisper');
       var w = 1, h = 1, dpr = 1, elapsed = 0, last = 0, wIdx = 0;
       var px = -999, py = -999;
-      var sparks = [], ripples = [];
+      var sparks = [], ripples = [], echoBeams = [];
+      var blessingFlare = 0;
+      var guidingStars = getVisibleGuidingStars();
+      var whispers = guidingStars.length ? LIVING_WHISPERS_REMEMBRANCE.concat(LIVING_WHISPERS_BASE) : LIVING_WHISPERS_BASE;
       var still = function() {
         return !state.ambientSkyEnabled || prefersReducedMotion() || state.resolvedBackground === 'silent';
       };
@@ -3180,7 +3199,7 @@
           var fy = (Math.sin(seed * 1.73 + 4.1) * 28411.17) % 1; if (fy < 0) fy += 1;
           lights.push({
             x: 0.06 + fx * 0.88,
-            y: kind === 'care' ? (0.68 + fy * 0.22) : (0.14 + fy * 0.66),
+            y: kind === 'care' ? (0.72 + fy * 0.2) : (0.38 + fy * 0.48),
             r: baseR + (fx * 1.8),
             kind: kind,
             color: color,
@@ -3194,7 +3213,27 @@
       pushKind(counts.gratitude, 'gratitude', '#ffcf70', 3.4);
       if (lights.length === 0) {
         // One warm companion heartbeat orb so nobody ever feels left alone on an empty sky
-        lights.push({ x: 0.5, y: 0.48, r: 4.5, kind: 'companion', color: '#ffd98a', phase: 0 });
+        lights.push({ x: 0.5, y: guidingStars.length ? 0.64 : 0.48, r: 4.5, kind: 'companion', color: '#ffd98a', phase: 0 });
+      }
+      function starPos(i, n) {
+        var frac = n === 1 ? 0.5 : (0.22 + (i / (n - 1)) * 0.56);
+        return { x: w * frac, y: Math.max(24, h * (0.22 + (i % 2) * 0.06)) };
+      }
+      function drawFourPt(cx, cy, outR, inR, color, alpha) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        for (var k = 0; k < 8; k++) {
+          var rad = k % 2 ? inR : outR;
+          var ang = (Math.PI * k) / 4 - Math.PI / 2;
+          var sx = cx + Math.cos(ang) * rad;
+          var sy = cy + Math.sin(ang) * rad;
+          if (k === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+        }
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.restore();
       }
       function resize() {
         w = Math.max(1, canvas.clientWidth || 640);
@@ -3295,7 +3334,69 @@
           ctx.beginPath(); ctx.arc(lx, ly, l.r * (0.85 + pulse * 0.25), 0, Math.PI * 2); ctx.fill();
         }
 
+        // Subtle Guiding Stars canopy (adults only — strictly empty for child & privacy mode)
+        if (blessingFlare > 0) blessingFlare = Math.max(0, blessingFlare - dt * 0.72);
+        var progressGlow = Math.min(1, counts.wins * 0.16 + counts.gratitude * 0.24 + counts.careDone * 0.08 + counts.memories * 0.08);
+        var gBoost = Math.min(1.4, progressGlow + blessingFlare);
+        if (guidingStars.length) {
+          for (var gi = 0; gi < guidingStars.length; gi++) {
+            var gs = guidingStars[gi];
+            var gp = starPos(gi, guidingStars.length);
+            var gPulse = 0.78 + 0.22 * Math.sin(elapsed * 1.5 + gi * 1.7);
+            // Soft golden blessing veil descending gently from the Guiding Star toward living lights below
+            var anchorX = lights.length ? lights[gi % lights.length].x * w : w * 0.5;
+            var anchorY = lights.length ? lights[gi % lights.length].y * h : h * 0.68;
+            var rayGrad = ctx.createLinearGradient(gp.x, gp.y, anchorX, anchorY);
+            rayGrad.addColorStop(0, isLight ? 'rgba(184,129,24,' + (0.16 + gBoost * 0.2).toFixed(3) + ')' : 'rgba(255,222,148,' + (0.16 + gBoost * 0.22).toFixed(3) + ')');
+            rayGrad.addColorStop(1, 'rgba(255,222,148,0)');
+            ctx.save();
+            ctx.strokeStyle = rayGrad;
+            ctx.lineWidth = 1 + gBoost * 0.8;
+            ctx.beginPath();
+            ctx.moveTo(gp.x, gp.y);
+            ctx.lineTo(anchorX, anchorY);
+            ctx.stroke();
+            if (!quiet) {
+              for (var bm = 0; bm < 2; bm++) {
+                var bu = (elapsed * 0.22 + bm * 0.5 + gi * 0.21) % 1;
+                var bmx = gp.x + (anchorX - gp.x) * bu;
+                var bmy = gp.y + (anchorY - gp.y) * bu;
+                ctx.globalAlpha = (1 - bu) * (0.38 + gBoost * 0.32);
+                ctx.fillStyle = isLight ? '#b88118' : '#ffe5a4';
+                ctx.beginPath(); ctx.arc(bmx, bmy, 1.3 + gBoost * 0.6, 0, Math.PI * 2); ctx.fill();
+              }
+            }
+            ctx.restore();
+            // Radiant 4-point Guiding Star halo & core
+            var gHaloR = (24 + gBoost * 24) * (0.9 + gPulse * 0.14);
+            var gHalo = ctx.createRadialGradient(gp.x, gp.y, 0, gp.x, gp.y, gHaloR);
+            gHalo.addColorStop(0, isLight ? 'rgba(204,148,36,' + (0.28 + gBoost * 0.22).toFixed(3) + ')' : 'rgba(255,228,158,' + (0.38 + gBoost * 0.28).toFixed(3) + ')');
+            gHalo.addColorStop(0.5, isLight ? 'rgba(204,148,36,0.08)' : 'rgba(255,204,112,0.12)');
+            gHalo.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = gHalo;
+            ctx.beginPath(); ctx.arc(gp.x, gp.y, gHaloR, 0, Math.PI * 2); ctx.fill();
+            drawFourPt(gp.x, gp.y, (8.5 + gBoost * 4.5) * gPulse, (2.3 + gBoost * 1.1) * gPulse, isLight ? '#b88118' : '#ffe3a3', 0.94);
+            drawFourPt(gp.x, gp.y, (4.2 + gBoost * 1.8) * gPulse, 1.3, isLight ? '#fff8e0' : '#fffaf0', 1);
+            ctx.save();
+            ctx.font = '600 10.5px system-ui,-apple-system,sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = isLight ? 'rgba(118,82,18,0.88)' : 'rgba(255,232,180,0.86)';
+            ctx.fillText('✧ ' + String(gs.label || 'Guiding Star').slice(0, 18), gp.x, gp.y + 20);
+            ctx.restore();
+          }
+        }
+
         // Playful tap ripples (pure visual joy — never fakes stored records)
+        for (var ebi = echoBeams.length - 1; ebi >= 0; ebi--) {
+          var eb = echoBeams[ebi];
+          eb.t += dt / 0.85;
+          if (eb.t >= 1) { echoBeams.splice(ebi, 1); continue; }
+          var ebx = eb.x0 + (eb.x1 - eb.x0) * eb.t;
+          var eby = eb.y0 + (eb.y1 - eb.y0) * eb.t - Math.sin(eb.t * Math.PI) * 18;
+          ctx.globalAlpha = (1 - eb.t) * 0.85;
+          ctx.fillStyle = isLight ? '#b88118' : '#fff2bd';
+          ctx.beginPath(); ctx.arc(ebx, eby, 3.2 * (1 - eb.t * 0.4), 0, Math.PI * 2); ctx.fill();
+        }
         for (var r = ripples.length - 1; r >= 0; r--) {
           var rp = ripples[r];
           rp.r += dt * 78;
@@ -3319,7 +3420,7 @@
           ctx.beginPath(); ctx.arc(sp.x, sp.y, sp.size * sa, 0, Math.PI * 2); ctx.fill();
         }
         ctx.globalAlpha = 1;
-        if (!quiet || ripples.length > 0 || sparks.length > 0) {
+        if (!quiet || ripples.length > 0 || sparks.length > 0 || echoBeams.length > 0 || blessingFlare > 0) {
           livingLightRaf = requestAnimationFrame(draw);
         }
       }
@@ -3331,9 +3432,16 @@
           var spd = 28 + Math.random() * 44;
           sparks.push({ x: x, y: y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 8, life: 0, max: 1.1 + Math.random() * 0.5, size: 2.2 + Math.random() * 1.4, c: palette[i % palette.length] });
         }
+        if (guidingStars.length) {
+          blessingFlare = 1;
+          for (var gi = 0; gi < guidingStars.length; gi++) {
+            var gp = starPos(gi, guidingStars.length);
+            echoBeams.push({ x0: x, y0: y, x1: gp.x, y1: gp.y, t: 0 });
+          }
+        }
         if (whisperEl) {
-          wIdx = (wIdx + 1) % LIVING_WHISPERS.length;
-          whisperEl.textContent = LIVING_WHISPERS[wIdx];
+          wIdx = (wIdx + 1) % whispers.length;
+          whisperEl.textContent = whispers[wIdx];
         }
         if (!livingLightRaf) livingLightRaf = requestAnimationFrame(draw);
       }
@@ -3364,16 +3472,52 @@
           livingLightRaf = requestAnimationFrame(draw);
         }
       };
+      livingLightSnapHandler = function(ev) {
+        if (!canvas.isConnected) { stopLivingLight(); return; }
+        var snapRole = ev && ev.detail && ev.detail.role;
+        var childNow = snapRole === 'child' || currentFamilyRole().key === 'child';
+        guidingStars = childNow ? [] : getVisibleGuidingStars();
+        whispers = guidingStars.length ? LIVING_WHISPERS_REMEMBRANCE.concat(LIVING_WHISPERS_BASE) : LIVING_WHISPERS_BASE;
+        if (childNow) { echoBeams.length = 0; blessingFlare = 0; }
+        canvas.classList.toggle('has-stars', guidingStars.length > 0);
+        if (whisperEl) {
+          var wt = whisperEl.textContent || '';
+          if (childNow && /Guiding Stars|virtues|cherish remain|watching over/i.test(wt)) {
+            whisperEl.textContent = 'You are never alone — tap the sky or keep your first light.';
+          } else if (!childNow && guidingStars.length && /never alone|living light/.test(wt)) {
+            whisperEl.textContent = 'Progress & gratitude light up the Guiding Stars above.';
+          }
+        }
+        var skyMapList = document.querySelector('.gt-sky-map ul');
+        if (skyMapList) {
+          skyMapList.innerHTML = childNow
+            ? '<li><strong>Our living sky:</strong> Every kind moment, win, and shared memory becomes a warm light right here.</li>' +
+              '<li><strong>Family Sky:</strong> Opens everyone’s rising threads side by side, connected by shared-moment arcs.</li>'
+            : '<li><strong>Family threads (GrowingTogether):</strong> Each person rises through the years side by side. Shared moments draw glowing arcs between two people.</li>' +
+              '<li><strong>Guiding Stars above:</strong> Loved ones remembered by a Memory Year in <em>Family Sky → Configure</em> rest in the upper canopy. Every win, care step, or thank-you sends golden light upward so their star glows brighter.</li>' +
+              '<li><strong>Our Living Light &amp; YUTORI:</strong> Only real saved records add lights — missing days stay calm, never treated as failure.</li>' +
+              '<li><strong>Foundations (FINORA, parents only):</strong> Financial clarity stays quietly behind the scenes so your heart stays with family.</li>';
+        }
+        if (lights.length === 1 && lights[0].kind === 'companion') {
+          lights[0].y = guidingStars.length ? 0.64 : 0.48;
+        }
+        resize();
+        if (!livingLightRaf && !document.hidden) livingLightRaf = requestAnimationFrame(draw);
+      };
       window.addEventListener('resize', livingLightResizeHandler, { passive: true });
       document.addEventListener('visibilitychange', livingLightVisHandler);
+      window.addEventListener('gt-threads-snapshot', livingLightSnapHandler);
       resize();
       livingLightRaf = requestAnimationFrame(draw);
     }
 
     function renderLivingLightStage(payload) {
       var counts = computeLivingLightCounts(payload);
+      var isChild = currentFamilyRole().key === 'child';
+      var guiding = getVisibleGuidingStars();
       var pills = [];
       if (!counts.hidden) {
+        if (guiding.length > 0) pills.push('<span class="gt-light-stat gold">✧ ' + guiding.length + ' guiding star' + (guiding.length === 1 ? '' : 's') + '</span>');
         if (counts.gratitude > 0) pills.push('<span class="gt-light-stat gold">✦ ' + counts.gratitude + ' gratitude</span>');
         if (counts.memories > 0) pills.push('<span class="gt-light-stat sky">◉ ' + counts.memories + ' memor' + (counts.memories === 1 ? 'y' : 'ies') + ' kept</span>');
         if (counts.wins > 0) pills.push('<span class="gt-light-stat mint">★ ' + counts.wins + ' star' + (counts.wins === 1 ? '' : 's') + '</span>');
@@ -3381,21 +3525,35 @@
       }
       var headline = counts.hidden
         ? 'Your lights stay private here.'
-        : counts.total > 0
-          ? counts.total + ' living light' + (counts.total === 1 ? '' : 's') + ' — time passes, kept moments stay infinite.'
-          : 'You are never alone — tap the sky or keep your first light.';
+        : guiding.length > 0
+          ? 'Progress & gratitude light up the Guiding Stars above.'
+          : counts.total > 0
+            ? counts.total + ' living light' + (counts.total === 1 ? '' : 's') + ' — time passes, kept moments stay infinite.'
+            : 'You are never alone — tap the sky or keep your first light.';
+      var openThreadsBtn = (!counts.hidden)
+        ? '<button type="button" class="gt-light-btn" onclick="if(window.__gtThreads)window.__gtThreads.open();">✶ Family Sky</button>'
+        : '';
+      var mapBody = isChild
+        ? '<li><strong>Our living sky:</strong> Every kind moment, win, and shared memory becomes a warm light right here.</li>' +
+          '<li><strong>Family Sky:</strong> Opens everyone’s rising threads side by side, connected by shared-moment arcs.</li>'
+        : '<li><strong>Family threads (GrowingTogether):</strong> Each person rises through the years side by side. Shared moments draw glowing arcs between two people.</li>' +
+          '<li><strong>Guiding Stars above:</strong> Loved ones remembered by a Memory Year in <em>Family Sky → Configure</em> rest in the upper canopy. Every win, care step, or thank-you sends golden light upward so their star glows brighter.</li>' +
+          '<li><strong>Our Living Light &amp; YUTORI:</strong> Only real saved records add lights — missing days stay calm, never treated as failure.</li>' +
+          '<li><strong>Foundations (FINORA, parents only):</strong> Financial clarity stays quietly behind the scenes so your heart stays with family.</li>';
       return '<section class="gt-living-light" aria-label="Our Living Light — gratitude and kept moments">' +
         '<div class="gt-living-light-top">' +
           '<div><div class="gt-chapter-kicker" style="margin:0 0 2px;">✦ Our Living Light</div>' +
           '<p id="gt-living-whisper" class="gt-living-whisper">' + escapeHtml(headline) + '</p></div>' +
           (pills.length ? '<div class="gt-light-stats">' + pills.join('') + '</div>' : '') +
         '</div>' +
-        '<canvas id="gt-living-light-canvas" class="gt-living-light-canvas" role="button" tabindex="0" aria-label="Tap or press Enter to send a warm gratitude spark through your living sky" title="Tap anywhere in the sky to send a warm spark"></canvas>' +
+        '<canvas id="gt-living-light-canvas" class="gt-living-light-canvas' + (guiding.length ? ' has-stars' : '') + '" role="button" tabindex="0" aria-label="Tap or press Enter to send a warm gratitude spark upward through your living sky" title="Tap anywhere in the sky to send a warm spark"></canvas>' +
         '<div class="gt-living-light-actions">' +
           '<button type="button" class="gt-light-btn warm" onclick="App.openCompanion(\'jar\')">✦ Say thank you</button>' +
           '<button type="button" class="gt-light-btn" onclick="App.openQuickAdd()">+ Keep a moment</button>' +
+          openThreadsBtn +
           '<button type="button" class="gt-growth-launch gt-light-btn subtle" aria-haspopup="dialog" aria-controls="gt-growth" onclick="App.openGrowth()">▶ Story of growth</button>' +
         '</div>' +
+        '<details class="gt-sky-map"><summary>How everything connects</summary><ul>' + mapBody + '</ul></details>' +
       '</section>';
     }
 

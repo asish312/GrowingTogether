@@ -148,13 +148,82 @@
         wake();
       }
 
-      function drawHead(t, scale) {
-        const { x, y1: y, color, mood, ended, p } = t;
+      function drawFourPointStar(cx, cy, outerR, innerR, color, alpha) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const r = k % 2 ? innerR : outerR;
+          const a = (Math.PI * k) / 4 - Math.PI / 2;
+          const px = cx + Math.cos(a) * r;
+          const py = cy + Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = outerR * 1.4;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function emitSnapshot() {
+        const gStars = role === 'child' ? [] : (demo || sheetSynced ? people : [])
+          .filter((p) => !!p.memoryYear)
+          .map((p) => ({ id: p.id, label: p.label, role: p.role, startYear: p.startYear, memoryYear: p.memoryYear }));
+        try {
+          window.dispatchEvent(new CustomEvent('gt-threads-snapshot', {
+            detail: { role, guidingStars: gStars, livingCount: (demo || sheetSynced ? people : []).filter((p) => !p.memoryYear).length, demo }
+          }));
+        } catch (_) {}
+      }
+
+      function drawHead(t, scale, blessingBoost = 0) {
+        const { x, y1: y, color, mood, ended, p, starY } = t;
         const size = (p.self ? 4.6 : ended ? 3 : 3.7) * scale;
         const phase = elapsed * moods[mood][0] + t.index;
         const lantern = ended || mood === 'Steady';
         const light = lantern ? '#ffd599' : color;
         ctx.save();
+        if (ended && Number.isFinite(starY)) {
+          // Soft ascent beam connecting the earthly thread to its Guiding Star in the upper canopy.
+          const beam = ctx.createLinearGradient(x, y, x, starY);
+          beam.addColorStop(0, 'rgba(255,213,140,' + (0.28 * (fullscreen ? 1 : 0.45)) + ')');
+          beam.addColorStop(0.55, 'rgba(255,228,168,' + ((0.14 + blessingBoost * 0.22) * (fullscreen ? 1 : 0.45)) + ')');
+          beam.addColorStop(1, 'rgba(255,244,208,' + ((0.38 + blessingBoost * 0.35) * (fullscreen ? 1 : 0.45)) + ')');
+          ctx.strokeStyle = beam;
+          ctx.lineWidth = (1.3 + blessingBoost * 1.1) * scale;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x, starY);
+          ctx.stroke();
+          // Subtle anchor ember where the thread transitioned into memory.
+          ctx.globalAlpha = 0.72 * (fullscreen ? 1 : 0.5);
+          dot(x, y, 2.3 * scale, '#ffd98f', 6 * scale);
+          // Radiant 4-point Golden Guiding Star above, glowing brighter during progress/gratitude or hover.
+          const isHover = fullscreen && hoverThread?.id === t.id;
+          const pulseGlow = 0.78 + 0.22 * Math.sin(elapsed * 1.55 + t.index);
+          const starScale = (1 + blessingBoost * 0.55 + (isHover ? 0.28 : 0)) * scale;
+          const halo = ctx.createRadialGradient(x, starY, 0, x, starY, (24 + blessingBoost * 24) * starScale);
+          halo.addColorStop(0, 'rgba(255,232,165,' + (0.42 + blessingBoost * 0.34) * pulseGlow + ')');
+          halo.addColorStop(0.45, 'rgba(255,204,112,' + (0.14 + blessingBoost * 0.16) * pulseGlow + ')');
+          halo.addColorStop(1, 'rgba(255,204,112,0)');
+          ctx.globalAlpha = fullscreen ? 1 : 0.65;
+          ctx.fillStyle = halo;
+          ctx.beginPath(); ctx.arc(x, starY, (24 + blessingBoost * 24) * starScale, 0, Math.PI * 2); ctx.fill();
+          drawFourPointStar(x, starY, 9.5 * starScale, 2.6 * starScale, '#ffe3a3', fullscreen ? 0.96 : 0.62);
+          drawFourPointStar(x, starY, 4.4 * starScale, 1.4 * starScale, '#fffaf0', fullscreen ? 1 : 0.7);
+          // Gentle blessing motes drifting downward toward living threads (and ascending dust along beam).
+          if (fullscreen && !stillSky()) {
+            for (let k = 0; k < 3; k++) {
+              const u = (elapsed * 0.26 + k / 3 + t.index * 0.13) % 1;
+              ctx.globalAlpha = (1 - u) * (0.45 + blessingBoost * 0.4);
+              dot(x + Math.sin(u * 6 + k * 2) * (10 + blessingBoost * 12), starY + u * Math.min(72, Math.max(24, y - starY)), 1.25 + blessingBoost * 0.6, '#ffe5a4', 5);
+            }
+          }
+          ctx.restore();
+          return;
+        }
         ctx.globalAlpha = 0.16;
         dot(x, y, size * (lantern ? 2.6 : 2.1), light, 13 * scale);
         ctx.globalAlpha = 1;
@@ -168,13 +237,6 @@
         }
         if (fullscreen && !ended && mood === 'Adventurer') {
           for (const sign of [-1, 1]) dot(x + sign * 7, y + 4, 1.3, light, 4);
-        }
-        if (fullscreen && ended && hoverThread?.id === t.id && !stillSky()) {
-          for (let k = 0; k < 3; k++) {
-            const u = (elapsed * 0.46 + k / 3) % 1;
-            ctx.globalAlpha = 1 - u;
-            dot(x + 6 * Math.sin(k + u * 4), y - u * 28, 1.2, light);
-          }
         }
         ctx.restore();
       }
@@ -192,6 +254,8 @@
         if (welcome > 2) arrival = null;
         const bounce = pulse && !still ? elapsed - pulse.time : Infinity;
         if (bounce > 1.9) pulse = null;
+        const blessingBoost = bounce < 1.9 ? Math.sin((bounce / 1.9) * Math.PI) : 0;
+        const canopyBaseY = fullscreen ? Math.max(headerHeight + 24, yForYear(nowYear) - 24) : 14;
 
         people.forEach((p, index) => {
           if (p.startYear > cursorYear) return;
@@ -225,7 +289,8 @@
             const offset = (ended ? 0 : weave + ripple + drift) + kick;
             return base + Math.max(-spacing * 0.38, Math.min(spacing * 0.38, offset * scale));
           };
-          const t = { id: p.id, p, index, y0, y1, xAt, x: xAt(y1), color, mood, ended, end };
+          const starY = ended ? Math.max(10, Math.min(y1 - (fullscreen ? 18 : 6), canopyBaseY + (index % 2) * (fullscreen ? 10 : 4))) : null;
+          const t = { id: p.id, p, index, y0, y1, starY, xAt, x: xAt(y1), color, mood, ended, end };
           tracks.set(p.id, t);
           if (fullscreen) hitThreads.push(t);
           ctx.save();
@@ -279,6 +344,26 @@
               ctx.globalAlpha *= 0.78;
             }
             ctx.restore();
+            // Send a luminous echo arc from progress pulse up to every Guiding Star above (adults only).
+            if (role !== 'child') {
+              for (const g of tracks.values()) {
+                if (!g.ended || !Number.isFinite(g.starY)) continue;
+                const fx = xAt(py), fProgress = Math.min(1, bounce / 1.45);
+                ctx.save();
+                ctx.globalAlpha = Math.sin(Math.min(1, bounce / 1.9) * Math.PI) * 0.45;
+                ctx.strokeStyle = '#ffdf9a';
+                ctx.lineWidth = 1.25;
+                ctx.beginPath();
+                ctx.moveTo(fx, py);
+                ctx.quadraticCurveTo((fx + g.x) / 2, Math.min(py, g.starY) - 24, g.x, g.starY);
+                ctx.stroke();
+                const tArc = fProgress;
+                const ax = (1 - tArc) * (1 - tArc) * fx + 2 * (1 - tArc) * tArc * ((fx + g.x) / 2) + tArc * tArc * g.x;
+                const ay = (1 - tArc) * (1 - tArc) * py + 2 * (1 - tArc) * tArc * (Math.min(py, g.starY) - 24) + tArc * tArc * g.starY;
+                dot(ax, ay, 3.2, '#fff5cc', 14);
+                ctx.restore();
+              }
+            }
           }
         }
         for (const [year, group] of byYear) {
@@ -381,21 +466,22 @@
             dot(t.x, t.y1, 2, 'rgba(177,205,238,.32)');
             continue;
           }
-          drawHead(t, scale);
+          drawHead(t, scale, t.ended ? blessingBoost : 0);
           if (!fullscreen) continue;
           const narrow = spacing < 110 && people.length > 1;
-          ctx.font = (t.p.self ? '600 ' : '500 ') + (narrow ? '11px' : '12px') + ' system-ui,sans-serif';
+          ctx.font = (t.p.self || t.ended ? '600 ' : '500 ') + (narrow ? '11px' : '12px') + ' system-ui,sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillStyle = t.p.self ? '#ffe5aa' : '#deebff';
+          ctx.fillStyle = t.p.self || t.ended ? '#ffe5aa' : '#deebff';
           const width = Math.max(24, Math.min(pad * 1.65, spacing * (narrow ? 1.7 : 0.94)));
-          let name = t.p.label;
+          let name = t.ended ? '✧ ' + t.p.label : t.p.label;
           if (ctx.measureText(name).width > width) {
             const chars = Array.from(name);
             while (chars.length > 1 && ctx.measureText(chars.join('') + '…').width > width) chars.pop();
             name = chars.join('');
           }
+          const labelY = t.ended && Number.isFinite(t.starY) ? t.starY - 14 : t.y1 - (narrow && t.index % 2 ? 32 : 16);
           if (!narrow || spacing >= 24 || hoverThread?.id === t.id)
-            ctx.fillText(name === t.p.label ? name : name + '…', t.x, t.y1 - (narrow && t.index % 2 ? 32 : 16));
+            ctx.fillText(name === (t.ended ? '✧ ' + t.p.label : t.p.label) ? name : name + '…', t.x, labelY);
         }
       }
 
@@ -619,6 +705,9 @@
             .bar input[type=range]{flex:1;min-width:64px;accent-color:#f2cb82}
             .yr{font:600 12.5px/1 ui-monospace,SFMono-Regular,monospace;color:#f2cb82;min-width:44px;text-align:right}
             .note{margin:0 auto;width:fit-content;max-width:92%;text-align:center;font-size:12px;line-height:1.4;color:rgba(232,240,255,.92);padding:5px 14px;border-radius:999px;background:rgba(5,9,20,.68);border:1px solid rgba(255,255,255,.08);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);text-shadow:0 2px 10px rgba(0,0,0,.7)}
+            .legend{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 16px;font-size:11px;color:rgba(218,232,250,.82);padding:2px 8px;text-shadow:0 2px 8px rgba(0,0,0,.8)}
+            .legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+            .legend b{font-weight:600;color:#ffe3a3}
             details{border-radius:16px;border:1px solid rgba(232,240,255,.14);background:rgba(6,11,24,.84);backdrop-filter:blur(18px);padding:8px 14px;max-height:42vh;overflow:auto}
             summary{cursor:pointer;font-size:12.5px;color:#c2daf2;padding:4px 0}
             .rows{display:grid;gap:6px;margin:8px 0}
@@ -678,6 +767,7 @@
             <div id="focus-bar" hidden>
               <button id="journey"></button><button id="all-threads">All threads</button>
             </div>
+            <div class="legend" id="legend" aria-label="How threads connect"></div>
             <p class="note" id="note"></p>
             <div class="bar">
               <button id="play" class="primary">Replay</button>
@@ -750,7 +840,13 @@
             .filter(Boolean).join(' · ');
           $('#note').textContent = (byYear.has(cursorYear) ? '' : 'Quiet year · ') +
             (role === 'child' ? 'Growing side by side — every shared moment shines along our threads.'
-              : 'Pluck a thread, tap a light or explore a year.');
+              : 'Progress sends light up to Guiding Stars above. Tap a star, pluck a thread, or scrub years.');
+          const lg = $('#legend');
+          if (lg) {
+            lg.innerHTML = role === 'child'
+              ? '<span><b style="color:#a3d7ff">│</b> Living journey</span><span><b style="color:#89eeff">⌒</b> Shared moment</span><span><b style="color:#ffdb8c">✦</b> Gratitude</span>'
+              : '<span><b style="color:#a3d7ff">│</b> Living thread</span><span><b style="color:#89eeff">⌒</b> Shared moment</span><span><b style="color:#ffdb8c">✦</b> Gratitude</span><span><b>✧</b> Guiding Star (remembered)</span><span><b style="color:#c5f7df">↑</b> Progress lights the stars</span>';
+          }
         };
         let saving = false;
         const change = async (action, member) => {
@@ -782,6 +878,7 @@
             }
             setPerspective();
             document.dispatchEvent(new Event('gt-circle-change'));
+            emitSnapshot();
           } catch (_) {
             $('#error').textContent = 'Could not confirm this change. Refresh Our moments to check.';
           } finally {
@@ -1076,7 +1173,9 @@
             if (d < best) { best = d; hit = { star }; }
           }
           for (const t of hitThreads) {
-            const d = Math.hypot(x - t.x, y - t.y1);
+            const dHead = Math.hypot(x - t.x, y - t.y1);
+            const dStar = t.ended && Number.isFinite(t.starY) ? Math.hypot(x - t.x, y - t.starY) : Infinity;
+            const d = Math.min(dHead, dStar);
             if (d < best) { best = d; hit = { thread: t, head: true }; }
           }
           if (!hit.star && !hit.head) {
@@ -1136,8 +1235,11 @@
           } else if (thread) {
             const p = thread.p;
             const end = role === 'child' ? 'present' : p.memoryYear || 'present';
+            const isGuiding = role !== 'child' && thread.ended;
             showTip(x, y, !demo && !sheetSynced && role === 'child' ? p.label
-              : p.label + ' · ' + p.role + ' (' + p.startYear + ' – ' + end + ')');
+              : isGuiding
+                ? p.label + ' · Guiding Star (' + p.startYear + ' – ' + end + ') — their light & virtues guide us'
+                : p.label + ' · ' + p.role + ' (' + p.startYear + ' – ' + end + ')');
           } else tip.hidden = true;
           wake();
         });
@@ -1230,6 +1332,7 @@
           pulse = { time: elapsed, ids: saved.pair || [] };
         }
         onChange.forEach(fn => fn());
+        emitSnapshot();
         wake();
       }
 
@@ -1239,7 +1342,19 @@
         setFullscreen(true);
       }
 
-      return { ensureCanvas, update, setFullscreen, openCollection, circle: () => demo || sheetSynced ? people : [] };
+      const api = {
+        ensureCanvas,
+        update,
+        setFullscreen,
+        openCollection,
+        open: () => setFullscreen(true),
+        circle: () => demo || sheetSynced ? people : [],
+        getGuidingStars: () => role === 'child' ? [] : (demo || sheetSynced ? people : [])
+          .filter((p) => !!p.memoryYear)
+          .map((p) => ({ id: p.id, label: p.label, role: p.role, startYear: p.startYear, memoryYear: p.memoryYear }))
+      };
+      try { window.__gtThreads = api; } catch (_) {}
+      return api;
     })();
 
     // Mount ambient Life Threads sky immediately so it lives gently behind the whole app.
