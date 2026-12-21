@@ -1,6 +1,6 @@
 # ✦ Growing Together
 
-[Plain-language guide](docs/GUIDE.md) · [Journal setup](docs/FAMILY_JOURNAL.md) · [Now & Next TODO](TODO.md)
+[One Ordinary Day (The Story)](https://github.com/asish312/YUTORI/blob/main/STORY.md) · [Plain-language guide](docs/GUIDE.md) · [Journal setup](docs/FAMILY_JOURNAL.md) · [Now & Next TODO](TODO.md)
 
 ### Growing together through every stage of life.
 
