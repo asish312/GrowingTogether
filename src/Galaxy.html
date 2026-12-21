@@ -175,19 +175,24 @@ var GTGalaxy = (function () {
       ctx.globalAlpha=a*.85;ctx.fillStyle='#FFF2D2';ctx.fillRect(m.x,m.y,1.5,1.5);
     }
     function paintAtmosphere(clock, power) {
-      if(false && settings.startupBurst){
-        /* Solid flat ellipses removed — star warp & meteors provide clean cinematic startup depth. */
-      }
-      if((mode==='fluid'||mode==='aurora') && !gl){
-        var bands=mode==='aurora'?4:3;
+      // Keep each sky's silhouette even on devices that render WebGL haze.
+      if(mode==='fluid'||mode==='aurora'){
+        var curtain=mode==='aurora', light=settings.theme==='light';
+        var colors=light?['#128680','#8044a1','#165ebb']:['#50ffc3','#ad83ff','#66dfff'];
+        var bands=curtain?3:2;
         for(var b=0;b<bands;b++){
-          ctx.beginPath();
-          for(var step=0;step<=32;step++){
-            var x=step*w/32, y=h*(.19+b*.16)+Math.sin(step*.16+clock*.24+b*1.5)*h*.085+Math.cos(step*.09-clock*.13)*h*.05+pointer.y*18;
-            if(step===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+          var color=colors[curtain?b:b*2];
+          for(var layer=0;layer<12;layer++){
+            ctx.beginPath();
+            for(var step=0;step<=64;step++){
+              var t=step/64, wave=t*7+clock*.65+b*1.9;
+              var y=curtain ? .14+b*.075+.13*Math.sin(wave*.68)+.055*Math.sin(wave*1.9+t*3)+layer*(.009+.007*Math.cos(wave))
+                : .32+.32*b+.18*Math.sin(wave*.78+layer*.055)+.045*Math.cos(t*13-clock*.44)+layer*.005;
+              if(!step)ctx.moveTo(0,y*h);else ctx.lineTo(t*w,y*h+pointer.y*14);
+            }
+            ctx.globalAlpha=power*(curtain?.07:layer%5===0?.32:.10);
+            ctx.strokeStyle=color;ctx.lineWidth=curtain?h*.026:1;ctx.stroke();
           }
-          ctx.globalAlpha=power*(mode==='aurora'?.045:.03);ctx.strokeStyle=b%2?'#AE91F5':'#67D9CC';ctx.lineWidth=Math.max(6,h*.022);ctx.stroke();
-          ctx.globalAlpha=power*.17;ctx.lineWidth=1.2;ctx.stroke();
         }
       } else if(mode==='planetary'){
         var progressRatio = typeof settings.progressRatio === 'number' ? clamp(settings.progressRatio, 0, 1) : 0.35;
@@ -229,22 +234,24 @@ var GTGalaxy = (function () {
       pointer.x+=(target.x-pointer.x)*ease;pointer.y+=(target.y-pointer.y)*ease;
       mouseInfluence+=(mouseTarget-mouseInfluence)*ease;
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;ctx.clearRect(0,0,w,h);
-      if (renderNebulaGL(clock)) {
+      var nebula = renderNebulaGL(clock);
+      if (nebula) {
         ctx.globalAlpha = profile.glow * intensity * (settings.palette === 'starlight' ? 0.62 : 0.85);
         ctx.drawImage(glCanvas, 0, 0, w, h);
-      } else if (tex) {
-        ctx.globalAlpha = profile.glow * intensity * (settings.palette === 'starlight' ? .52 : 1);
+      }
+      if (tex && (!nebula || mode==='galaxy')) {
+        ctx.globalAlpha = profile.glow * intensity;
         ctx.drawImage(texture, -24 + pointer.x * 12, -24 + pointer.y * 12, w + 48, h + 48);
       }
       paintAtmosphere(clock,intensity);
       var count=settings.particles===false?0:Math.max(1,Math.floor((w<768?profile.mobile:profile.stars)*quality));
-      var prev=null;
+      var points=[];
       for(var i=0;i<count;i++){
         var star=stars[i]; if(!star)star=stars[i]=randomStar(null,true);
         var before=project(star,w,h,pointer);
         var burstMul = settings.startupBurst ? 2.15 : 1;
-        if(mode==='galaxy' || settings.startupBurst) star.z-=dt*.045*profile.speed*speed*burstMul;
-        var p=(mode==='galaxy' || settings.startupBurst)?project(star,w,h,pointer):{x:w*(.5+star.x*.6)+Math.sin(clock*.18+star.phase)*18+pointer.x*12,y:h*(.5+star.y*.6)+Math.cos(clock*.12+star.phase)*14+pointer.y*12};
+        if(mode==='galaxy' || settings.startupBurst) star.z-=dt*.105*profile.speed*speed*burstMul;
+        var p=(mode==='galaxy' || settings.startupBurst)?project(star,w,h,pointer):{x:w*(.5+star.x*.6)+Math.sin(clock*.44+star.phase)*26+pointer.x*12,y:h*(.5+star.y*.6)+Math.cos(clock*.33+star.phase)*22+pointer.y*12};
         if(((mode==='galaxy' || settings.startupBurst)&&star.z<.24) || p.x<-24 || p.x>w+24 || p.y<-24 || p.y>h+24){randomStar(star,false);continue;}
         // A bounded local gravity ripple around the mouse, without moving the document.
         if(mouseInfluence>.01 && settings.pointer!==false){
@@ -262,7 +269,11 @@ var GTGalaxy = (function () {
         var urgentGlow = settings.urgentCount > 0 && i % 19 === 0;
         var particleColor=urgentGlow?'#FCA5A5':(mode==='fireflies'?'#E8BF65':settings.theme==='light'?'#63728F':star.color);
         ctx.globalAlpha=alpha*intensity;ctx.fillStyle=particleColor;ctx.strokeStyle=particleColor;
-        var size=star.size*(1.15-star.z*.45)*(black?1.25:1);
+        var size=star.size*(1.45-star.z*.45)*(black?1.25:1);
+        if(mode==='fireflies'){
+          size*=1.45+.9*Math.sin(star.phase+clock*1.8);
+          ctx.globalAlpha=Math.min(1,alpha*intensity*1.55);
+        }
         ctx.beginPath();ctx.arc(p.x,p.y,size,0,TAU);ctx.fill();
         // A bounded subset of stars gently blooms; no shadowBlur or new
         // gradients per frame, no additional canvas or animation loop.
@@ -277,8 +288,27 @@ var GTGalaxy = (function () {
           }
         }
         if(mode==='fireflies'){ctx.globalAlpha=alpha*intensity*.14;ctx.beginPath();ctx.arc(p.x,p.y,size*4,0,TAU);ctx.fill();}
-        if(mode==='constellation' && prev && i%3!==0 && Math.hypot(prev.x-p.x,prev.y-p.y)<Math.min(w,h)*.24){ctx.globalAlpha=intensity*.19;ctx.lineWidth=.7;ctx.beginPath();ctx.moveTo(prev.x,prev.y);ctx.lineTo(p.x,p.y);ctx.stroke();}
-        prev=p;
+        // Link nearby points instead of arbitrary neighbours in array order.
+        // Limit the search per star so the cost stays linear on wide screens.
+        if(mode==='constellation'){
+          var radius=Math.min(212,Math.min(w,h)*.29);
+          var nearest=null, best=radius*radius;
+          for(var n=points.length-1;n>=Math.max(0,points.length-32);n--){
+            var q=points[n],distance2=(q.x-p.x)*(q.x-p.x)+(q.y-p.y)*(q.y-p.y);
+            if(distance2<best){nearest=q;best=distance2;}
+          }
+          if(nearest){
+            var fraction=(clock*.26+star.phase)%1;
+            ctx.strokeStyle=settings.theme==='light'?'#345578':star.color;
+            ctx.globalAlpha=intensity*.5*(1-best/(radius*radius));ctx.lineWidth=.9;
+            ctx.beginPath();ctx.moveTo(nearest.x,nearest.y);ctx.lineTo(p.x,p.y);ctx.stroke();
+            if(i%3===0){
+              ctx.globalAlpha*=2.5;ctx.beginPath();
+              ctx.arc(p.x+(nearest.x-p.x)*fraction,p.y+(nearest.y-p.y)*fraction,1.45,0,TAU);ctx.fill();
+            }
+          }
+          points.push(p);
+        }
         if(mode==='galaxy' && i%5===0 && quality>.65){
           ctx.globalAlpha=alpha*.34*intensity;ctx.lineWidth=.65;
           ctx.beginPath();ctx.moveTo(before.x-(p.x-before.x)*5,before.y-(p.y-before.y)*5);ctx.lineTo(p.x,p.y);ctx.stroke();
@@ -295,7 +325,7 @@ var GTGalaxy = (function () {
       if(elapsed>12){slow++;fast=0;if(slow>=4){quality=Math.max(.55,quality-.15);slow=0;}}
       else if(elapsed<5){fast++;slow=0;if(fast>=120){quality=Math.min(1,quality+.1);fast=0;}}
       else {slow=0;fast=0;}
-      raf=env.requestAnimationFrame(draw);
+      if(speed>0)raf=env.requestAnimationFrame(draw);
     }
     function stop() {
       if(raf!==null)env.cancelAnimationFrame(raf);
@@ -317,11 +347,11 @@ var GTGalaxy = (function () {
       if(raf===null)raf=env.requestAnimationFrame(draw);
     }
     function onPointer(event){
-      if(!canRun()||settings.pointer===false||event.pointerType!=='mouse')return;
+      if(!canRun()||settings.speed===0||settings.pointer===false||event.pointerType!=='mouse')return;
       target.x=clamp(event.clientX/w*2-1,-1,1);target.y=clamp(event.clientY/h*2-1,-1,1);mouseTarget=1;
     }
     function resetPointer(){target.x=target.y=0;mouseTarget=0;}
-    function onResize(){resizePending=true;}
+    function onResize(){resizePending=true;if(settings.speed===0)sync();}
     env.addEventListener('pointermove',onPointer,{passive:true});
     env.addEventListener('blur',resetPointer);
     doc.addEventListener('pointerleave',resetPointer);
@@ -349,5 +379,200 @@ var GTGalaxy = (function () {
     return {sync:sync,celebrate:celebrate,destroy:destroy};
   }
   return {create:create,normalizeProfile:normalizeProfile,normalizeBackground:normalizeBackground,project:project};
+})();
+
+// A shared, deterministic illustration for startup and the chapter reader.
+// Coordinates are in a 560 × 320 frame, with the origin at its centre.
+var GTGrowth = (function () {
+  var tau = 2 * Math.PI;
+  function ease(t) {
+    t = Math.max(0, Math.min(1, t));
+    return t * t * (3 - 2 * t);
+  }
+  function ring(count, radius, phase) {
+    return Array.from({length:count}, function(_, i) {
+      var a = phase + tau * i / count;
+      return [radius * Math.cos(a), radius * Math.sin(a)];
+    });
+  }
+  // Siblings stay inside the same membrane during cleavage.
+  var clusters = [
+    [[0,0]], ring(2,50,0), ring(4,59,-Math.PI/4),
+    [[26,-63],[64,-26],[64,26],[26,63],[-26,63],[-64,26],[-64,-26],[-26,-63]],
+    ring(12,81,-Math.PI/3).concat(ring(4,31,0))
+  ];
+  var radii = [96,49,40,24,20];
+  var parents = [0,1,1,2,3,3,4,5,5,6,7,7,1,3,5,7];
+
+  function paint(canvas, stage, phase, time, light) {
+    var ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    var gold = light ? '#99501b' : '#ffcf87';
+    var ice = light ? '#096e80' : '#81f4ea';
+    var rose = light ? '#b13964' : '#ff8fa1';
+    var pearl = light ? '#783831' : '#fff5d6';
+    ctx.setTransform(2,0,0,2,560,320);
+    ctx.clearRect(-280,-160,560,320);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    function stroke(color,width,alpha) {
+      ctx.strokeStyle=color; ctx.lineWidth=width; ctx.globalAlpha=alpha; ctx.stroke();
+    }
+    function dot(x,y,r,color,alpha) {
+      ctx.beginPath();ctx.arc(x,y,r,0,tau);
+      ctx.fillStyle=color;ctx.globalAlpha=alpha;ctx.fill();
+    }
+    function glow(x,y,r,color,alpha) {
+      var g=ctx.createRadialGradient(x,y,0,x,y,r);
+      g.addColorStop(0,color);g.addColorStop(.3,color+'66');g.addColorStop(1,color+'00');
+      dot(x,y,r,g,alpha);
+    }
+    function spark(x,y,r,color,alpha) {
+      glow(x,y,8*r,color,alpha*.55);
+      ctx.beginPath();ctx.moveTo(x-r*2,y);ctx.lineTo(x+r*2,y);
+      ctx.moveTo(x,y-r*3);ctx.lineTo(x,y+r*3);
+      stroke(color,.85,alpha);
+      dot(x,y,r*.68,pearl,alpha);
+    }
+    function line(path,color,width,alpha) {
+      ctx.strokeStyle=color;ctx.globalAlpha=alpha;ctx.lineWidth=width;
+      ctx.stroke(new Path2D(path));
+    }
+    function cell(x,y,r,seed) {
+      var c=seed%3===0?gold:ice;
+      var shell=ctx.createRadialGradient(x-r*.14,y-r*.16,1,x,y,r);
+      shell.addColorStop(0,c+'60');shell.addColorStop(.64,c+'0b');
+      shell.addColorStop(.91,c+'35');shell.addColorStop(1,c+'94');
+      dot(x,y,r,shell,.85);stroke(c,.8,.75);
+      ctx.beginPath();ctx.arc(x,y,r*.92,3.55,4.6);stroke(pearl,1.4,.68);
+      for(var m=0;m<30;m++){
+        var a=m*2.4+seed+time*.09, d=r*Math.sqrt(m/32);
+        dot(x+d*Math.cos(a),y+d*Math.sin(a),.45+m%4*.18,c,.54);
+      }
+      glow(x,y,r*.58,rose,.55);
+      spark(x,y,Math.min(4,r*.13),pearl,.94);
+    }
+    function divide(t) {
+      var level=Math.min(3,Math.floor(t)), f=ease((t-level)*1.35);
+      var children=clusters[level+1], r=radii[level]+(radii[level+1]-radii[level])*f;
+      if(!f) children=clusters[level];
+      children.forEach(function(end,i){
+        var parent=clusters[level][level===3?parents[i]:Math.floor(i/2)];
+        var x=f?parent[0]+(end[0]-parent[0])*f:end[0];
+        var y=f?parent[1]+(end[1]-parent[1])*f:end[1];
+        cell(x,y,r,i);
+      });
+    }
+    function blueprint() {
+      ctx.save();ctx.rotate(-.68);
+      for(var rail=-1;rail<=1;rail+=2){
+        ctx.beginPath();
+        for(var x=-70;x<=70;x+=2){
+          var y=17*Math.sin(x*.085+time*1.4)*rail;
+          if(x===-70)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+        }
+        stroke(rail===1?ice:pearl,2,.95);
+      }
+      for(var k=-68;k<=68;k+=6){
+        var h=17*Math.sin(k*.085+time*1.4);
+        ctx.beginPath();ctx.moveTo(k,-h);ctx.lineTo(k,h);stroke(gold,1,.72);
+        dot(k,h,1.6,pearl,.92);
+      }
+      ctx.restore();
+    }
+    function layers(t) {
+      [ice,rose,gold].forEach(function(color,j){
+        for(var row=0;row<9;row++){
+          ctx.beginPath();
+          for(var n=-90;n<=90;n++){
+            var u=n/90, angle=u*2.65+t*.22+row*.018;
+            var x=147*u-104*t*Math.sin(angle)*Math.exp(-u*u*4);
+            var y=(j-1)*23+row*1.7+19*Math.sin(u*3+time*.65)+t*61*Math.cos(angle);
+            if(n===-90)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+            if(row===4 && n%8===0){
+              ctx.save();ctx.fillStyle=color;ctx.globalAlpha=.85;ctx.fillRect(x-1.45,y-1.45,2.9,2.9);ctx.restore();
+            }
+          }
+          stroke(color,row===4?1.8:.8,row===4?.92:.27);
+        }
+      });
+    }
+    function pulse(t) {
+      var beat=Math.pow(.5+.5*Math.sin(time*6),5);
+      var size=5.7+beat*.45;
+      glow(0,0,112,rose,.22+beat*.24);
+      for(var j=0;j<4;j++){
+        ctx.beginPath();
+        for(var k=0;k<=120;k++){
+          var a=k*tau/120;
+          var x=size*16*Math.pow(Math.sin(a),3);
+          var y=10-size*(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a));
+          if(!k)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+          if(j===0 && k%5===0){
+            ctx.fillStyle=pearl;ctx.globalAlpha=.95;ctx.fillRect(x-1.5,y-1.5,3,3);
+          }
+        }
+        stroke(j?rose:gold,j?1:2,j?.36:.92);size-=.28;
+      }
+      line('M-213 0 H-54 L-32 -4 L-19 14 L-5 -38 L8 30 L20 -8 L33 0 H213',gold,1.45,.86);
+      spark(0,0,5+beat*3,pearl,1);
+    }
+    function cradle() {
+      // Crescent, blanket folds, closed eyes and a curl.
+      var moon='M-86 -103 C-199 35 -51 197 92 98 C124 76 139 44 137 6 C97 116 -82 104 -86 -103 Z';
+      ctx.fillStyle=gold;ctx.globalAlpha=.14;ctx.fill(new Path2D(moon));
+      line(moon,gold,1.7,.92);
+      ctx.save();ctx.translate(6,-6);ctx.rotate(-.38);
+      var wrap='M-72 -12 C-72 -99 40 -102 57 -19 C80 84 -52 127 -72 -12Z';
+      ctx.globalAlpha=.14;ctx.fillStyle=ice;ctx.fill(new Path2D(wrap));
+      line(wrap,ice,2,.9);
+      glow(-12,-29,54,gold,.35);
+      line('M-57 -26 C-58 -79 26 -83 30 -28 Q31 -8 16 0 Q-14 16 -48 -5 Q-56 -13 -57 -26 M-42 -25 Q-35 -18 -28 -25 M-11 -25 Q-4 -18 3 -25 M-24 -12 Q-19 -9 -15 -12 M-37 -59 Q-8 -32 -7 -55 Q-10 -62 -18 -55',pearl,2.1,1);
+      line('M-69 -10 Q-27 12 38 42 M-62 11 Q-27 29 20 59 M-14 14 Q26 -1 54 -27 M9 26 Q41 13 58 -6',ice,1.6,.95);
+      ctx.restore();
+      spark(100,-73,5,pearl,.95);spark(124,-41,2.7,ice,.94);
+    }
+    function tree(t) {
+      function fork(x,y,a,len,depth,budget) {
+        if(budget<=0)return;
+        var reach=len*Math.min(1,budget), bx=x+Math.sin(a)*reach, by=y-Math.cos(a)*reach;
+        ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+reach*Math.sin(a-.18)*.5,y-reach*Math.cos(a)*.5,bx,by);
+        stroke(depth>3?gold:ice,.5+depth*.47,.84);
+        if(depth && budget>1) {
+          fork(bx,by,a-.49,len*.77,depth-1,budget-1);
+          fork(bx,by,a+.47,len*.79,depth-1,budget-1);
+        } else {
+          glow(bx,by,11,gold,.42);
+          dot(bx,by,1.8+.65*Math.sin(time*2+bx),pearl,.96);
+        }
+      }
+      fork(0,90,0,56,6,1+6*t);
+      line('M-163 106 Q0 74 163 106',gold,1,.7);
+      spark(0,90,4,gold,1);
+    }
+    glow(-38,-20,158,ice,.13);glow(32,12,144,gold,.15);
+    for(var i=1;i<210;i++){
+      var angle=i*2.4+time*.032, distance=108+(i*31%101);
+      var px=distance*Math.cos(angle)*1.25, py=distance*Math.sin(angle)*.94;
+      var intensity=(.55+.4*Math.cos(i+time*1.35))*Math.max(0,1-Math.pow(py/160,4));
+      if(!(i%23)) spark(px,py,2.4,gold,intensity);
+      else dot(px,py,.45+i%5*.21,i%3?ice:gold,intensity);
+    }
+    ctx.save();
+    if(stage<2){
+      ctx.rotate(time*.065);
+      for(var l=0;l<6;l++){
+        ctx.beginPath();ctx.ellipse(0,0,110+l*.75,109-l*.17,l*.55,0,tau);
+        stroke(l%2?gold:ice,1,l===0?.9:.27);
+      }
+      divide(stage?phase*4:0);
+      if(!stage)blueprint();
+    }else if(stage===2)layers(phase);
+    else if(stage===3)pulse(phase);
+    else if(stage===4)cradle();
+    else tree(phase);
+    ctx.restore();ctx.globalAlpha=1;
+  }
+  return {paint:paint};
 })();
 </script>
