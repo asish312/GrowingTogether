@@ -160,12 +160,32 @@ function journalEntries_(sheet, start, end, role, day, items) {
         });
 }
 
+function sheetPrinciples_(book) {
+  const base = familyPrinciples_();
+  try {
+    const guide = journalSheet_(book, 'Child_Guide');
+    const last = guide.getLastRow();
+    if (last >= 2) {
+      const rows = guide.getRange(2, 3, last - 1, 2).getValues();
+      const map = new Map();
+      for (const [kRaw, practiceRaw] of rows) {
+        const k = String(kRaw || '').trim();
+        const practice = String(practiceRaw || '').trim();
+        if (!k || !practice || practice.length > 240 || /[\u0000-\u001f]/.test(practice) || /^[=+@-]/.test(practice)) continue;
+        map.set(k, practice);
+      }
+      return base.map((p) => (map.has(p.key) ? { key: p.key, label: p.label, action: map.get(p.key) } : p));
+    }
+  } catch (_) {}
+  return base;
+}
+
 function readFamilyJournal(before, ticket) {
   const { role, settings, book, sheet } = journalSession_(ticket);
   if (!Number.isSafeInteger(before) || before < 0) throw Error('Invalid page.');
   const end = Math.min(sheet.getLastRow(), before || Infinity);
   const start = Math.max(2, end - 24);
-  const items = familyPrinciples_();
+  const items = sheetPrinciples_(book);
   const zone = book.getSpreadsheetTimeZone();
   const day = (d) => Utilities.formatDate(d, zone, 'yyyy-MM-dd');
   const entries = journalEntries_(sheet, start, end, role, day, items);
@@ -173,7 +193,7 @@ function readFamilyJournal(before, ticket) {
     role,
     entries,
     before: start > 2 ? start - 1 : 0,
-    choices: items.map(({ key, label }) => ({ key, label }))
+    choices: items.map(({ key, label, action }) => ({ key, label, action }))
   };
   if (!before) page.periods = lifeChapters_(book);
   if (role === 'child' || before) return page;

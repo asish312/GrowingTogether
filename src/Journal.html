@@ -77,6 +77,8 @@
       const recovery = e => !e.thanksTo && ['try', 'comeback', 'restart', 'win'].some(k => e.key === k || e.chapter === k);
       const stillSky = () => reduce.matches || document.documentElement.dataset.gtMotion === 'off';
       const springs = new Map();
+      const kintsugi = new Map();
+      let guideChoices = [];
       let arrival = null;
       let pulse = null;
       let byYear = new Map();
@@ -282,6 +284,12 @@
           const spring = springs.get(p.id);
           const age = spring && !still ? elapsed - spring.time : Infinity;
           if (age > 1.3) springs.delete(p.id);
+          const kState = kintsugi.get(p.id);
+          const kAge = kState && !still ? elapsed - kState.time : Infinity;
+          if (kAge > 2.2) kintsugi.delete(p.id);
+          // Kintsugi fade-and-return envelope: exhale down smoothly, then bloom back with golden seam.
+          const kFade = kAge < 2.2 ? (kAge < 0.55 ? 1 - 0.68 * Math.sin((kAge / 0.55) * Math.PI * 0.5) : 0.32 + 0.68 * Math.min(1, (kAge - 0.55) / 0.85)) : 1;
+          const kGold = kAge < 2.2 ? (kState.kind === 'mend' ? Math.sin(Math.min(1, kAge / 2.2) * Math.PI) : 0.55 * Math.sin(Math.min(1, kAge / 1.8) * Math.PI)) : 0;
           const vibration = age < 1.3 ? spring.direction * 14 * Math.exp(-4.5 * age) * Math.sin(22 * age) : 0;
           const distance = arrival ? Math.abs(index - arrival.index) : Infinity;
           const wave = welcome - 0.14 * distance;
@@ -307,7 +315,7 @@
           tracks.set(p.id, t);
           if (fullscreen) hitThreads.push(t);
           if (!ended) {
-            const vis = !active(p) && !hover ? 0.14 : (hover ? 1 : lit ? 0.92 : p.self ? 0.72 : 0.48) * (fullscreen ? 1 : 0.38);
+            const vis = (!active(p) && !hover ? 0.14 : (hover ? 1 : lit ? 0.92 : p.self ? 0.72 : 0.48) * (fullscreen ? 1 : 0.38)) * kFade;
             const buildPath = () => {
               ctx.beginPath();
               ctx.moveTo(xAt(y0), y0);
@@ -348,6 +356,25 @@
                 ctx.globalAlpha = vis * Math.sin(bu * Math.PI) * (lit ? 0.92 : 0.48);
                 dot(xAt(by), by, (lit ? 2.3 : 1.4) * scale, lit ? '#fff2be' : color, (lit ? 10 : 5) * scale);
               }
+            }
+            // Kintsugi golden repair seam rising softly along a clicked or returning ribbon.
+            if (kGold > 0.02) {
+              const seamFrac = Math.min(1, Math.max(0.08, kAge / 1.4));
+              const seamEnd = y0 + (y1 - y0) * seamFrac;
+              ctx.strokeStyle = '#ffdf88';
+              ctx.lineWidth = (2.4 + kGold * 2.2) * scale;
+              ctx.shadowColor = '#ffd56a';
+              ctx.shadowBlur = 16 * scale;
+              ctx.globalAlpha = kGold * 0.92;
+              ctx.beginPath();
+              ctx.moveTo(xAt(y0), y0);
+              for (let s = 1; s <= 28; s++) {
+                const sy = y0 + (seamEnd - y0) * (s / 28);
+                ctx.lineTo(xAt(sy) + Math.sin(s * 1.4 + elapsed * 3) * (kState.kind === 'mend' ? 2.6 : 1) * kGold, sy);
+              }
+              ctx.stroke();
+              ctx.shadowBlur = 0;
+              dot(xAt(seamEnd), seamEnd, 4 * scale, '#fff7dc', 16 * scale);
             }
             ctx.restore();
           }
@@ -793,6 +820,15 @@
             .bottom{flex:none}
             .bar{justify-content:center}
             #error{color:#ffdfa9}
+            .cheer{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:10;pointer-events:auto;max-width:min(440px,54vw);padding:9px 18px;border-radius:16px;background:rgba(16,22,38,.94);border:1px solid rgba(255,214,128,.55);color:#fff6dc;box-shadow:0 12px 36px rgba(0,0,0,.65);text-align:center;font-size:12.5px;line-height:1.4}
+            @media(max-width:720px){.cheer{top:68px;max-width:90vw;}}
+            .cheer strong{display:block;color:#ffe29a;font-size:13.5px;margin-bottom:2px}
+            .rb-actions{display:grid;gap:7px;margin:10px 0 8px}
+            .rb-choice{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;text-align:left;padding:9px 13px;border-radius:12px;border:1px solid rgba(255,220,148,.22);background:rgba(255,255,255,.04);color:#eef4ff;font-size:12.5px}
+            .rb-choice[aria-pressed="true"]{border-color:#ffda85;background:rgba(255,212,118,.18);color:#fff8e6}
+            .rb-note{width:100%;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:#0c1529;color:#eef4ff;font:inherit;font-size:12.5px;margin-bottom:8px}
+            .rb-foot{display:flex;gap:8px;flex-wrap:wrap}
+            .rb-foot button{flex:1;min-width:110px}
             @media(max-width:560px){
               .bar{gap:6px;padding:7px}.bar button,.top button{padding:5px 10px}
               #scrub{flex-basis:calc(100% - 136px)}
@@ -808,6 +844,7 @@
             }
           </style>
           <div role="status" class="tip" id="tip" hidden></div>
+          <div role="status" aria-live="polite" class="cheer" id="cheer" hidden></div>
           <div class="mem-pop" id="mem-pop" hidden></div>
           <div class="top">
             <div>
@@ -851,6 +888,20 @@
           </div>`;
         const $ = (s) => sr.querySelector(s);
         const tip = $('#tip');
+        const cheer = $('#cheer');
+        let cheerTimer = 0;
+        const showCheer = (title, msg) => {
+          if (!cheer) return;
+          clearTimeout(cheerTimer);
+          cheer.replaceChildren();
+          const b = document.createElement('strong');
+          b.textContent = title;
+          const s = document.createElement('span');
+          s.textContent = msg;
+          cheer.append(b, s);
+          cheer.hidden = false;
+          cheerTimer = setTimeout(() => { cheer.hidden = true; }, 5600);
+        };
         const memPop = $('#mem-pop');
         const explore = $('#explore');
         const cfg = $('#cfg');
@@ -1301,16 +1352,118 @@
           wake();
         });
         skyCanvas.addEventListener('lostpointercapture', () => { drag = null; });
+        const openRibbonCard = (p) => {
+          dismiss();
+          if (!p) return;
+          const isGuiding = role !== 'child' && !!p.memoryYear;
+          if (!isGuiding && !stillSky()) {
+            kintsugi.set(p.id, { time: elapsed, kind: 'breathe' });
+            wake();
+          }
+          if (isGuiding) { selectPerson(p); return; }
+          const pick = (k) => guideChoices.find((c) => c.key === k);
+          const quick = [
+            { item: pick('choice') || guideChoices[0], icon: '✦', chapter: 'win', kind: 'glow' },
+            { item: pick('repair') || pick('try') || guideChoices[1], icon: '〰', chapter: 'comeback', kind: 'mend' },
+            { item: pick('help') || pick('connect') || guideChoices[2], icon: '♡', chapter: 'gratitude', kind: 'glow' }
+          ].filter((q) => q.item);
+          let chosen = quick[0] || null;
+          memPop.replaceChildren();
+          const heading = document.createElement('h4');
+          const title = document.createElement('span');
+          title.textContent = p.label;
+          const close = document.createElement('button');
+          close.textContent = 'Close';
+          close.onclick = () => dismiss();
+          heading.append(title, close);
+          const sub = document.createElement('small');
+          sub.textContent = role === 'child'
+            ? 'Every try shines — pick one moment to keep.'
+            : 'Pulled live from Child_Guide. Confirm to light up the sky.';
+          const actions = document.createElement('div');
+          actions.className = 'rb-actions';
+          const btns = [];
+          const noteInput = document.createElement('input');
+          noteInput.className = 'rb-note';
+          noteInput.maxLength = 180;
+          noteInput.placeholder = 'Optional short note…';
+          noteInput.setAttribute('aria-label', 'Short moment note');
+          const hint = document.createElement('small');
+          hint.style.display = 'block';
+          hint.style.marginBottom = '8px';
+          const syncChosen = () => {
+            btns.forEach(({ b, q }) => b.setAttribute('aria-pressed', String(chosen === q)));
+            hint.textContent = chosen && chosen.item.action ? chosen.item.action : '';
+          };
+          quick.forEach((q) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'rb-choice';
+            b.textContent = q.icon + ' ' + q.item.label;
+            b.onclick = () => { chosen = q; syncChosen(); };
+            btns.push({ b, q });
+            actions.append(b);
+          });
+          syncChosen();
+          const err = document.createElement('small');
+          err.style.color = '#ffdfa9';
+          const foot = document.createElement('div');
+          foot.className = 'rb-foot';
+          const saveBtn = document.createElement('button');
+          saveBtn.type = 'button';
+          saveBtn.className = 'primary';
+          saveBtn.textContent = 'Keep & Glow';
+          const viewBtn = document.createElement('button');
+          viewBtn.type = 'button';
+          viewBtn.textContent = 'View moments';
+          viewBtn.onclick = () => selectPerson(p);
+          saveBtn.onclick = async () => {
+            if (!chosen || saveBtn.disabled) return;
+            const note = noteInput.value.trim();
+            if (/^[=+@-]/.test(note)) { err.textContent = 'Start your note with a word.'; return; }
+            const selfMember = people.find((m) => m.self);
+            const isThanks = chosen.chapter === 'gratitude' && !p.self;
+            if (isThanks && !note) { err.textContent = 'Add a short thank-you note.'; noteInput.focus(); return; }
+            const details = isThanks
+              ? { chapter: 'gratitude', thanksTo: p.id, pair: [], takeaway: '' }
+              : { chapter: chosen.chapter === 'gratitude' ? '' : chosen.chapter, thanksTo: '', pair: selfMember && selfMember.id !== p.id ? [selfMember.id, p.id] : [], takeaway: '' };
+            saveBtn.disabled = true;
+            err.textContent = '';
+            try {
+              const res = await call('recordFamilyMoment', chosen.item.key, note, crypto.randomUUID(), details);
+              if (!res || !res.saved) throw Error();
+              const cheerMsg = chosen.item.action || 'Saved to your family story.';
+              const cheerTitle = role === 'child'
+                ? '✦ You did it, ' + p.label + '!'
+                : '✦ ' + chosen.item.label + ' · ' + p.label;
+              dismiss();
+              if (!stillSky()) {
+                kintsugi.set(p.id, { time: elapsed, kind: chosen.kind === 'mend' ? 'mend' : 'glow' });
+                pulse = { time: elapsed, ids: details.pair.length ? details.pair : (details.thanksTo ? [details.thanksTo] : [p.id]) };
+              }
+              showCheer(cheerTitle, cheerMsg);
+              document.dispatchEvent(new CustomEvent('gt-journal-reload', { detail: { key: chosen.item.key, ...details } }));
+              wake();
+            } catch (_) {
+              err.textContent = 'Could not save right now. Try again.';
+              saveBtn.disabled = false;
+            }
+          };
+          foot.append(saveBtn, viewBtn);
+          memPop.append(heading, sub, actions, hint, noteInput, err, foot);
+          memPop.hidden = false;
+          if (btns[0]) btns[0].b.focus();
+        };
         skyCanvas.addEventListener('pointerup', e => {
           if (!fullscreen || drag?.id !== e.pointerId) return;
           const { hit, moved } = drag;
           drag = null;
           if (moved) return;
           if (hit.star) showMemoriesForYear(hit.star.year);
-          else if (hit.head) {
+          else if (hit.thread) {
             const p = hit.thread.p;
             if (perspective.length === 1 && perspective[0].id !== p.id) selectPerson(perspective[0], p);
-            else selectPerson(p);
+            else openRibbonCard(p);
           }
         });
         sync();
@@ -1360,6 +1513,7 @@
           dismiss();
           role = data.role === 'parent' ? 'parent' : 'child';
           labels = new Map(data.choices.map(c => [c.key, c.label]));
+          guideChoices = Array.isArray(data.choices) ? data.choices : [];
           if (!demo) {
             sheetSynced = !!data.circle?.configured;
             people = sheetSynced ? data.circle.members
@@ -1794,6 +1948,10 @@
           });
         };
         run(() => load());
+        document.addEventListener('gt-journal-reload', (ev) => {
+          if (!this.isConnected) return;
+          run(() => load(false, ev.detail || undefined));
+        });
       }
     }
     customElements.define('family-journal', FamilyJournal);

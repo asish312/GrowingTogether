@@ -6,7 +6,8 @@
 
 ## Now (what we have)
 - Core family care dashboard (`Immunisation Schedule`, `Growth & Checkups`, `Smart Brief & Best Dates`, `MASTER TIMELINE`, `DOCUMENTS & IDENTITY`, inline `UPDATE` modal + `Open Google Sheet ↗`).
-- Pitch-dark **Family Sky** (`src/Journal.html`): flowing silk ribbons for the core family circle, pure 4-point Golden Guiding Stars for remembered loved ones (adults only, no year-axis clutter), glowing capsule tags on real logged moments, and legend.
+- Pitch-dark **Family Sky** (`src/Journal.html`): flowing silk ribbons for the core family circle, pure 4-point Golden Guiding Stars for remembered loved ones (adults only, no year-axis clutter), clickable ribbons with *Kintsugi* fade-and-return golden mend seam, 3-button moment card (`Child_Guide`-driven), confirmed-save congratulation banner, glowing capsule tags on real logged moments, and legend.
+- Sheet-driven `Child_Guide` practices (`src/FamilyJournal.gs`): `readFamilyJournal()` reads columns `C:D` live from the workbook so every button message and congratulation updates from Google Sheets with zero code edits.
 - **Our Living Light** on `Together` (`src/JavaScript.html`): real-data lights, Guiding Star canopy with descending blessing motes (strictly hidden for `child`/privacy), `✶ Family Sky` button, and collapsed `How everything connects` guide.
 - Instant calm defaults (`lumiArrival: false`, `typewriter: false`, `idleFold: false`), primary sky picker simplified to `Living Galaxy` & `Silent Universe` (extras tucked in disclosure), core-family-only defaults in `Family Sky`.
 - Unified role-scoped `+ Add` capture drawer, `FAMILY_MEMBERS` sheet registry + `Shared_Moments` + `Life_Chapters` backend, and owner-only `worldPulse_('family')`.
