@@ -3216,4 +3216,90 @@
   .gt-growth-controls button:is(:hover,:focus-visible){background:var(--gold-soft);}
   .gt-growth-controls button:disabled{opacity:.45;cursor:default;}
   .hidden { display: none !important; }
+
+  /* Family chapters share the same type, controls and reading width. */
+  body[data-hide-nav] #bottom-nav,body[data-hide-nav] #app-frame .desktop-sidebar{display:none!important}
+  .family-book,.family-home,.family-today,.family-journal-wrap{max-width:980px;margin:0 auto;color:var(--text-primary);font-size:15px;line-height:1.55}
+  .family-book{max-width:840px;padding:clamp(12px,3vh,36px) 0 80px}
+  .family-overline{color:var(--gold-text);text-transform:uppercase;font-weight:700;font-size:11px;letter-spacing:.19em}
+  #screen-container :is(.family-book,.family-home) h2{font:600 clamp(28px,3.2vw,46px)/1.15 var(--font-display);letter-spacing:-.025em;margin:8px 0 18px;color:var(--text-primary);overflow-wrap:anywhere}
+  .family-home{text-align:center;padding:clamp(18px,4vh,54px) 0 24px;position:relative;isolation:isolate}
+  .family-home:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse 34% 39% at 50% 62%,#e4aa5026,transparent),radial-gradient(ellipse 63% 55% at 50% 62%,#4564bc38,transparent);pointer-events:none}
+  .family-home .gt-living-light-canvas{height:clamp(140px,23vh,268px);background:transparent!important;mask-image:linear-gradient(90deg,transparent,#000 12% 88%,transparent)}
+  :is(.family-today,.family-home,.family-book,.win-scene,.family-editor) button:not(.btn-primary){font:inherit;line-height:1.4;background:transparent;color:inherit;border:0;cursor:pointer}
+  .family-home .family-age{color:var(--text-muted)!important;font-size:14px!important}
+  .family-today{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,5vw,70px);border-block:1px solid var(--border-color);padding:24px 0}
+  .family-today>section{min-width:0}
+  .family-today p{margin:14px 0;font:normal clamp(18px,1.6vw,23px)/1.45 var(--font-display)}
+  .family-journal-wrap{margin:20px auto 110px}
+  .family-journal-wrap summary,.family-book summary,.family-today summary{cursor:pointer;padding:8px 0}
+  .family-tools,.family-tabs,.family-pages{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+  .family-tools,.family-pages{justify-content:center}
+  .family-tabs{margin:12px 0 18px}
+  .family-tabs.small{margin:12px 0}
+  .family-tools button,.family-tabs button,.family-pages button{border:1px solid var(--border-color)!important;border-radius:30px;min-height:42px;padding:8px 16px;font-size:14px!important;font-weight:600!important;background:var(--surface)!important}
+  .family-tabs.small button,.family-pages button{font-size:12px!important;padding:7px 13px;min-height:35px}
+  .family-tools button.warm,.family-tabs button[aria-pressed=true],.family-tools button:hover,.family-tabs button:hover{background:var(--gold-soft)!important;border-color:var(--gold-border)!important;color:var(--gold-text)!important}
+  .family-pages{margin:15px 0;color:var(--text-muted);gap:16px;font-size:13px}
+  .family-pages button:disabled{opacity:.42;cursor:default}
+  button.family-link{font-weight:600!important;color:var(--gold-text)!important;font-size:14px!important;padding:10px 0;text-align:left}
+  button.family-link:hover{text-decoration:underline}
+  .family-book button.family-progress{display:grid;gap:9px;width:100%;padding:16px 20px;border:1px solid var(--border-color);border-radius:18px;background:var(--surface);text-align:left}
+  .family-progress b{float:right;color:var(--gold-text)}
+  .family-progress span:last-child{font-size:13px;color:var(--text-muted)}
+  .family-progress progress{width:100%;height:8px;accent-color:var(--sage);border:0}
+  .family-progress progress::-webkit-progress-bar{background:var(--surface-elev);border-radius:12px}
+  .family-progress progress::-webkit-progress-value{background:linear-gradient(90deg,#66c5bc,#ffda98);border-radius:12px}
+  .family-row{display:flex;align-items:center;width:100%;gap:15px;padding:13px 6px;text-align:left;border-bottom:1px solid var(--border-color)!important;overflow-wrap:anywhere}
+  .family-row span:first-child{flex:1;min-width:0}
+  .family-row span:last-child{font-size:22px;color:var(--gold-text)}
+  .family-row small{display:block;color:var(--text-muted);margin-top:3px}
+  .family-row em{font-size:12px;font-style:normal;color:var(--text-muted);max-width:32%}
+  .family-row em.kept{color:var(--sage-text)}.family-row em.late{color:var(--coral-text)}
+  button.family-row:hover{background:var(--primary-soft)!important}
+  .family-editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .family-editor :is(dl,button,p,label:has(textarea)){grid-column:1/-1}
+  .family-editor details{grid-column:1/-1}
+  .family-editor summary{cursor:pointer;color:var(--gold-text);padding:8px 0}
+  .family-editor details label{margin:8px 0}
+  .family-editor p:empty{display:none}
+  .family-tools .gt-growth-launch{width:auto;min-width:0}
+  .family-editor dl{display:grid;grid-template-columns:2fr 3fr;margin:0;gap:6px 12px;font-size:14px}
+  .family-editor dd,.family-editor dt{margin:0;overflow-wrap:anywhere}
+  .family-editor dt,.family-editor label{color:var(--text-muted);font-size:13px}
+  .family-editor label{display:grid;gap:5px;align-content:start}
+  .family-editor .form-control{min-width:0;width:100%;padding:10px;font-size:15px}
+  .family-editor input[type=checkbox],.family-toggle input{width:24px;height:24px;accent-color:var(--gold);cursor:pointer}
+  .family-toggle{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+  .win-scene{text-align:center;max-width:460px;margin:auto}
+  .win-scene form{display:flex;gap:8px;margin:12px 0;align-items:center}
+  .win-scene .btn-primary{width:auto;white-space:nowrap;margin:0}
+  .win-scene small{display:block;color:var(--text-muted)}
+  .win-jar{position:relative;display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px);justify-content:center;padding:16px 4px;width:178px;margin:66px auto 18px;border-radius:36px 36px 50px 50px;border:1px solid #96cbdf99;background:linear-gradient(95deg,#71b6db1a,#fff2 12%,transparent 22% 82%,#a8d7ed26),radial-gradient(ellipse at bottom,#397b91,#172339 66%);box-shadow:inset 0 -10px 20px #7bd8e43b,0 0 45px #749eff23}
+  .win-lid{position:absolute;top:-21px;left:16%;width:68%;height:22px;border-radius:7px;background:linear-gradient(#ffe7b5,#9f6332 65%,#edc88d);box-shadow:0 0 20px #fed69324}
+  .win-jar button{color:var(--c)!important;text-shadow:0 0 14px;font-size:28px!important;animation:twinkleWin 3s ease-in-out infinite alternate;animation-delay:calc(-.7s * var(--i))}
+  .win-jar button[aria-pressed=true]{border-radius:50%!important;background:#fff2!important}
+  #win-note{min-height:56px;overflow-wrap:anywhere}
+  .win-jar.release .win-lid{animation:liftLid 2s ease-in-out}
+  .win-jar.release button[aria-pressed=true]{animation:liftWin 1.7s .18s ease-in-out}
+  @keyframes twinkleWin{to{transform:translateY(5px) scale(.85);opacity:.75}}
+  @keyframes liftWin{40%,62%{transform:translate(var(--dx),var(--dy)) rotate(150deg) scale(1.35);filter:brightness(1.6)}}
+  @keyframes liftLid{18%,80%{transform:translate(-68px,-12px) rotate(-42deg)}}
+  @media(prefers-reduced-motion:reduce){.win-jar *{animation:none!important}}
+  html[data-gt-still] .win-jar *,html[data-gt-motion=off] .win-jar *{animation:none!important}
+  @media(max-width:680px){
+    .family-today{grid-template-columns:1fr;gap:18px;padding:17px 0}
+    .family-tabs,.family-tools{gap:6px}
+    .family-tools button,.family-tabs button{font-size:12px!important;padding:7px 10px;min-height:38px}
+    .family-home .gt-living-light-canvas{height:158px}
+    .app-header .brand-badge,.app-header .header-brand p,#viewer-chip{display:none!important}
+    #bottom-nav .nav-item{padding-inline:2px;min-width:57px}
+    #bottom-nav .nav-item[data-screen=FUTURE]{min-width:68px}
+    #bottom-nav .nav-item>span:last-child{font-size:10px}
+    .family-book button.family-progress{gap:4px;padding:11px 14px}
+    .family-editor label:has(input[type=checkbox]){display:flex;align-items:center}
+    .family-editor{grid-template-columns:minmax(0,1fr)}
+    .family-row{font-size:14px!important;gap:9px}
+    .family-tabs.small button{padding:6px 9px}
+  }
 </style>

@@ -29,11 +29,10 @@ try{
   assert.ok(Math.abs(startup.x+startup.width/2-width/2)<15,'Startup horizontally centered');
   await page.evaluate(()=>pending(initial));
   await page.locator('#screen-container').waitFor({state:'visible'});
-  assert.equal(await page.locator('.gt-next-actions .gt-fold-toggle').getAttribute('aria-expanded'),'false');
-  assert.equal(await page.locator('.gt-oxygen .gt-fold-toggle').getAttribute('aria-expanded'),'false');
+  assert.equal(await page.locator('#gt-header-nav,.sidebar-brand,.gt-role-banner,.gt-oxygen').count(),0);
   assert.equal(await page.getByText('Urgent reminder',{exact:true}).isVisible(),true);
-  assert.equal(await page.getByText('Optional reminder',{exact:true}).isVisible(),false);
-  assert.equal(await page.locator('.gt-story-divider').count(),3);
+  assert.equal(await page.locator('.family-today .family-row:visible').count(),2);
+  assert.equal(await page.getByText('Care appointment',{exact:true}).isVisible(),false);
   assert.equal(await page.locator('.gt-signal').count(),0);
   await page.locator('.gt-growth-launch').click();
   const reader=page.locator('#gt-growth');
@@ -49,9 +48,9 @@ try{
   if(width>=1024){
    const nav=page.locator('.desktop-sidebar');
    assert.equal(await nav.isVisible(),true);
-   await page.locator('#gt-header-nav').click();
+  await page.evaluate(()=>App.toggleSidebarCollapse());
    await nav.waitFor({state:'hidden'});
-   await page.locator('#gt-header-nav').click();
+  await page.evaluate(()=>App.toggleSidebarCollapse());
    await nav.waitFor({state:'visible'});
   }
   const dock=page.locator('#floating-lumi-dock'),before=await dock.boundingBox();
@@ -62,11 +61,12 @@ try{
    assert.equal(await page.locator('#companion-backdrop').isVisible(),false,'Dragging must not open assistant');
    await page.evaluate(()=>App.resetLumiDock());
   }
-  await page.locator('.gt-oxygen .gt-fold-toggle').click();
-  // The expanded state changes before the CSS visibility transition completes.
-  await page.locator('[data-ritual="awaken"]').waitFor({state:'visible',timeout:3000});
-  await page.evaluate(()=>App.navigate('HOME'));
-  assert.equal(await page.locator('.gt-oxygen .gt-fold-toggle').getAttribute('aria-expanded'),'true');
+  await page.getByRole('button',{name:'Thumbs-Up Jar'}).click();
+  await page.getByLabel('A little win').fill('Tried again');
+  await page.getByText('Add star',{exact:true}).click();
+  await page.locator('.win-jar button').click();
+  assert.match(await page.locator('#win-note').innerText(), /Tried again/);
+  await page.keyboard.press('Escape');
   // Force real scrolling without relying on the sample workbook length.
   await page.evaluate(()=>{const extra=document.createElement('div');extra.style.height='1800px';extra.textContent='Scroll test';document.getElementById('screen-container').append(extra);window.scrollTo(0,400);});
   await page.waitForFunction(()=>window.scrollY>100);
@@ -101,15 +101,10 @@ try{
     Object.assign(active.proactiveAlerts[0],{sourceKey:'VISITS',rowIndex:9});
     pending(initial);
   });
-  await page.locator('.gt-signal .gt-bead').waitFor({state:'attached',timeout:5000});
-  await page.locator('.gt-visible-alerts .gt-alert-row').hover();
-  await page.locator('.gt-next-actions.gt-traced').waitFor({timeout:3000});
+  await page.locator('.family-today').waitFor();
+  assert.equal(await page.getByText('Care appointment',{exact:true}).count(),0,'No duplicate task for the same record');
   await page.evaluate(()=>App.setExperience('particles',false));
-  await page.locator('.gt-signal').waitFor({state:'detached',timeout:3000});
   await page.evaluate(()=>App.setExperience('particles',true));
-  await page.locator('.gt-next-actions .gt-fold-toggle').focus();
-  await page.mouse.move(0,0);
-  await page.locator('.gt-visible-alerts .gt-linked').waitFor({timeout:3000});
   await page.locator('.gt-growth-launch').click();
   await page.locator('#gt-growth-play').click();
   assert.equal(await page.locator('#gt-growth-play').textContent(),'Play');
@@ -163,6 +158,23 @@ try{
    await threads.waitFor({state:'hidden'});
    assert.equal(await launch.locator('family-journal[data-open-threads]').count(),0);
  }
+ await launch.goto('https://launch.test/?intent=care');
+ const list=launch.locator('.family-list .family-row');
+ assert.equal(await list.count(),5);
+ await launch.locator('.family-pages').getByText('Next',{exact:true}).click();
+ assert.equal(await list.count(),1);
+ await launch.getByText('Pending',{exact:true}).click();
+ await list.first().click();
+ await launch.getByLabel('Given Date').fill('2025-12-22');
+ await launch.getByText('Brand, batch and clinic').click();
+ await launch.getByLabel('Brand Name').fill('Example brand');
+ await launch.getByText('Save dose details').click();
+ await launch.getByText('Completed',{exact:true}).first().click();
+ await list.filter({hasText:'6-in-1'}).first().click();
+ assert.equal(await launch.getByLabel('Brand Name').inputValue(),'Example brand');
+ launch.once('dialog',dialog=>dialog.accept());
+ await launch.getByText('Remove administration').click();
+ await launch.getByText(/2 of 6 completed/).waitFor();
  await launch.goto('https://launch.test/?intent=unknown');
  await launch.locator('family-journal #open-threads:enabled').waitFor({state:'attached'});
  assert.equal(await launch.locator('#gt-life-threads-overlay').isVisible(),false);
@@ -260,7 +272,7 @@ try{
  await home.locator('#second').selectOption('kid');
  await home.locator('#chapter').selectOption('lesson');
  await home.locator('#takeaway').fill('Parent reflection only');
- await home.locator('form:not(#period-editor) button').click();
+ await home.locator('section > form:not(#period-editor) button').click();
  await home.getByText('Added to this preview.').waitFor();
  await open.click();
  await page.waitForFunction(() => window.knots > 0 && window.bridges.length > 0);
@@ -294,8 +306,8 @@ try{
  await overlay.locator('#journey').click();
  assert.ok(await overlay.locator('.year-link').count() >= 2);
  await page.keyboard.press('Escape');
- await home.getByText('Try child view').click();
- await home.getByText('Try parent view').waitFor();
+ await page.evaluate(()=>google.script.run.withSuccessHandler(()=>document.dispatchEvent(new Event('gt-journal-reload'))).switchDemoJournal());
+ await home.locator('#manage-periods').waitFor({state:'hidden'});
  assert.equal(await home.locator('#new-period').isVisible(), false);
  await home.locator('#period').selectOption({label:'First walks'});
  await home.locator('#open-period').click();
@@ -313,13 +325,14 @@ try{
  await overlay.locator('#all-threads').click();
  await page.keyboard.press('Escape');
  await home.locator('#thank').click();
- await home.locator('#thanks-to').selectOption('friend');
- await home.locator('#shared-note').fill('Thanks for listening');
- await home.locator('form:not(#period-editor) button').click();
- await home.getByText('Added to this preview.').waitFor();
+ await home.locator('.thank-card select').selectOption('friend');
+ await home.locator('.thank-card input').fill('Thanks for listening');
+ await home.getByText('Light a star').click();
+ await home.locator('.thank-card.lit').waitFor();
+ await page.keyboard.press('Escape');
  assert.match(await home.locator('#list article').first().innerText(), /Thank you · Childhood friend/);
  await open.click();
- await overlay.locator('#explore').selectOption('p4');
+ await overlay.locator('#explore').selectOption('p5');
  assert.match(await overlay.locator('#mem-pop').innerText(), /Thanks for listening/);
  await overlay.locator('#together').selectOption('kid');
  assert.equal(await overlay.locator('.year-link').count(), 0);
@@ -334,7 +347,7 @@ try{
  await overlay.waitFor({state:'hidden'});
  await page.goto('https://threads.test/?single');
  await home.locator('#add').click();
- await home.locator('form:not(#period-editor) button').click();
+ await home.locator('section > form:not(#period-editor) button').click();
  await home.getByText('Added to this preview.').waitFor();
  await page.waitForFunction(() => window.pulseX.length > 0);
  const xs = await page.evaluate(() => window.pulseX);

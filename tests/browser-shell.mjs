@@ -10,9 +10,11 @@ for (const partial of ['Styles','Galaxy','Journal','JavaScript']) {
 }
 html=html.replace('<?= worldLinks ?>','').replace('<?= sessionTicket ?>','mock-session').replace('<?!= bootConfigJson ?>','{"defaultTheme":"dark","ambientSkyEnabled":true}');
 const browser=await chromium.launch({headless:true,...(process.env.GT_BROWSER_CHANNEL?{channel:process.env.GT_BROWSER_CHANNEL}:{})});
+
 try {
   for (const width of [320,390,768,1024,1440]) {
     const page=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});
+    page.setDefaultTimeout(5000);
     await page.route('https://fonts.googleapis.com/**',route=>route.abort());
     await page.route('https://fonts.gstatic.com/**',route=>route.abort());
     await page.setContent(html.replace('<script>\n      window.__GT_SESSION_TICKET__',`<script>
@@ -74,6 +76,7 @@ try {
     await page.getByRole('button',{name:'All settings'}).click();
     await page.locator('[data-settings-key="universe"]').click();
     await page.locator('input[name="gt-universe-mode"][value="manual"]').check();
+    await page.getByText("More sky styles",{exact:true}).click();
     await page.locator('[data-gt-kind="background"][data-gt-choice="fireflies"]').click();
     assert.equal(await page.locator('html').getAttribute('data-gt-background'),'fireflies');
     await page.locator('.gt-universe-advanced>summary').filter({hasText:'The Awakening'}).click();
@@ -123,38 +126,27 @@ try {
     await page.keyboard.press('Escape');
     await page.locator('#companion-backdrop').waitFor({state:'hidden'});
     assert.equal(await page.locator('#btn-privacy,#btn-theme,#btn-sky-motion,#btn-lumi').count(),0);
-    assert.equal(await page.locator('.gt-journey-meta').count(),1);
+    assert.equal(await page.locator('.family-age').count(),1);
     assert.equal(await page.locator('#viewer-label').textContent(),'Test Parent');
-    assert.ok((await page.locator('.gt-journey-label').textContent()).includes('Test Child'));
+    assert.ok((await page.locator('.family-age').textContent()).includes('Test Child'));
     assert.equal(await page.locator('#app-subtitle').textContent(),'Growing together through every stage of life.');
     await page.evaluate(()=>App.togglePrivacy());
     assert.equal(await page.locator('#viewer-chip').isVisible(),false);
-    assert.ok(!(await page.locator('.gt-journey-label').textContent()).includes('Test Child'));
+    assert.ok(!(await page.locator('.family-home').textContent()).includes('Test Child'));
     await page.evaluate(()=>App.togglePrivacy());
-    assert.equal(await page.locator('.gt-next-actions .gt-fold-toggle').getAttribute('aria-expanded'),'false');
-    assert.equal(await page.locator('.gt-oxygen .gt-fold-toggle').getAttribute('aria-expanded'),'false');
-    await page.locator('.gt-oxygen .gt-fold-toggle').click();
-    const ritual=page.locator('[data-ritual="awaken"]');
-    const before=await ritual.getAttribute('aria-pressed');
-    await ritual.click();
-    assert.notEqual(await ritual.getAttribute('aria-pressed'),before);
-    assert.equal(await ritual.locator('.gt-ritual-mark').textContent(),before==='true'?'':'✓');
-    await ritual.click();
-    assert.equal(await ritual.getAttribute('aria-pressed'),before);
-    assert.equal(await page.locator('.gt-home-today > [data-gt-essential]').count(),1);
-    const disclosure=page.locator('.hero-card .gt-fold-toggle');
-    await disclosure.click();
-    assert.equal(await disclosure.getAttribute('aria-expanded'),'false');
-    assert.equal(await page.locator('.hero-card > .card-body').getAttribute('aria-hidden'),'true');
-    await disclosure.click();
-    assert.equal(await disclosure.getAttribute('aria-expanded'),'true');
-    const boxes=await page.evaluate(()=>[...document.querySelectorAll('#screen-container > .hero-card,#screen-container > .card,#screen-container > #daily-wisdom-slot')].map(el=>({top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom})));
+    assert.equal(await page.locator('.family-today .family-row').count(),1);
+    assert.equal(await page.locator('.family-home .gt-growth-launch').count(),1);
+    await page.getByText('Set up Family Sky').click();
+    await page.getByText(/setupFamilyJournal_/).waitFor();
+    await page.keyboard.press('Escape');
+    const boxes=await page.locator('.family-home,.family-today').evaluateAll(items=>items.map(el=>el.getBoundingClientRect().toJSON()));
     assert.ok(boxes.every((b,i)=>i===0||b.top>=boxes[i-1].bottom-1),'Top-level cards do not overlap');
     await page.close();
     console.log('[PASS] Responsive shell '+width+'px');
   }
   // Exercise actual asynchronous loading rather than only instant mock replies.
   const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'no-preference'});
+    page.setDefaultTimeout(5000);
   await page.route('https://fonts.googleapis.com/**',route=>route.abort());
   await page.route('https://fonts.gstatic.com/**',route=>route.abort());
   await page.clock.install();
@@ -168,16 +160,13 @@ try {
       </script><script>
       window.__GT_SESSION_TICKET__`));
   assert.equal(await page.locator('#loading-state').getAttribute('data-loading-kind'),'startup');
-  const startupChrome=await page.evaluate(()=>['.desktop-sidebar','.app-header'].map(sel=>{const s=getComputedStyle(document.querySelector(sel));return [s.backgroundColor,s.backdropFilter,s.borderColor];}));
-  assert.deepEqual(startupChrome[0],startupChrome[1],'Startup chrome shares the same transparent sky tint without a hard divider');
+  assert.equal(await page.locator('.desktop-sidebar').isVisible(),false,'Startup hides navigation');
   assert.equal(await page.locator('.app-header').isVisible(),false,'Startup is a full-screen scene');
   assert.equal(await page.locator('#bottom-nav').isVisible(),false);
   assert.equal(await page.locator('#btn-settings').isDisabled(),true);
   assert.equal(await page.locator('#floating-lumi-dock').isVisible(),false);
   assert.equal(await page.locator('#loading-title').getAttribute('aria-label'),'Welcome home.');
-  await page.clock.runFor(450);
-  const partial=await page.locator('#loading-title .gt-type-text').textContent();
-  assert.ok(partial.length>0 && partial.length<'Welcome home.'.length,'Headline types progressively');
+  assert.equal(await page.locator('#loading-title .gt-type-text').textContent(),'Welcome home.','Immediate by default');
   await page.clock.runFor(2100);
   assert.equal(await page.locator('#loading-title .gt-type-text').textContent(),'Welcome home.');
   assert.ok((await page.locator('#awakening-thought .gt-type-text').textContent()).length>0,'Thought follows headline');
@@ -202,19 +191,12 @@ try {
   assert.ok((await page.locator('#family-greeting').getAttribute('aria-label')).includes('Test Parent'));
   await page.clock.runFor(3200);
   assert.equal(await page.locator('#family-greeting .gt-type-text').textContent(),await page.locator('#family-greeting').getAttribute('aria-label'));
-  await page.locator('#welcome-rotator').click();
-  assert.equal(await page.locator('#welcome-rotator-text .gt-typing').count(),1);
-  await page.evaluate(()=>App.setExperience('floatingLumi',true));
+  await page.evaluate(()=>{App.setExperience('typewriter',true);App.setExperience('floatingLumi',true);});
   await page.locator('#floating-lumi-dock').click();
   assert.equal(await page.locator('#lumi-intro .gt-typing').count(),1);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#lumi-intro .gt-typing').count(),0);
-  await page.evaluate(()=>{document.querySelector('#daily-wisdom-slot .gt-fold-toggle').click();App.setExperience('idleSeconds',30);App.setExperience('idleFold',true);document.activeElement.blur();window.scrollTo(0,0);});
-  await page.clock.fastForward(31000);
-  assert.equal(await page.locator('#daily-wisdom-slot .quote-card').getAttribute('data-gt-idle-folded'),'true');
-  assert.equal(await page.locator('.hero-card').getAttribute('data-gt-idle-folded'),null);
-  await page.evaluate(()=>App.setExperience('idleFold',false));
-  assert.equal(await page.locator('#daily-wisdom-slot .quote-card').getAttribute('data-gt-idle-folded'),null);
+  assert.equal(await page.locator('#daily-wisdom-slot,.gt-role-banner').count(),0);
   await page.locator('#bottom-nav [data-screen="CARE"]').click();
   assert.equal(await page.locator('#loading-state').getAttribute('data-loading-kind'),'screen');
   assert.equal(await page.locator('#loading-skeleton').isVisible(),true);

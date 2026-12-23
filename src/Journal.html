@@ -21,6 +21,7 @@
         { id: 'self', label: 'You', role: 'Self', startYear: nowYear - 34, memoryYear: null, self: true },
         { id: 'dad', label: 'Dad', role: 'Parent', startYear: nowYear - 34, memoryYear: null, self: false },
         { id: 'partner', label: 'Partner', role: 'Partner', startYear: nowYear - 7, memoryYear: null, self: false },
+        { id: 'friend', label: 'Childhood friend', role: 'Friend', startYear: nowYear - 18, memoryYear: null, self: false },
         { id: 'kid', label: 'Child', role: 'Child', startYear: nowYear - 3, memoryYear: null, self: false }
       ];
       const safeLoad = () => {
@@ -545,14 +546,14 @@
           ctx.font = (t.p.self || t.ended || t.lit ? '600 ' : '500 ') + (narrow ? '11px' : '12px') + ' system-ui,sans-serif';
           ctx.textAlign = 'center';
           const rawName = t.ended ? '✧ ' + t.p.label : (t.lit ? '✦ ' + t.p.label : t.p.label);
-          const width = Math.max(24, Math.min(pad * 1.65, spacing * (narrow ? 1.7 : 0.96)));
+          const width = Math.max(24, Math.min(pad * 1.65, spacing * (narrow ? 1.76 : 0.96) - 14));
           let name = rawName;
           if (ctx.measureText(name).width > width) {
             const chars = Array.from(name);
             while (chars.length > 1 && ctx.measureText(chars.join('') + '…').width > width) chars.pop();
             name = chars.join('') + '…';
           }
-          const labelY = t.ended && Number.isFinite(t.starY) ? t.starY - 18 : t.y1 - (narrow && t.index % 2 ? 34 : 19);
+          const labelY = narrow ? Math.max(headerHeight + 46,canopyBaseY) - (t.index % 2 ? 32 : 5) : (t.ended && Number.isFinite(t.starY) ? t.starY : t.y1) - 19;
           if (!narrow || spacing >= 24 || hoverThread?.id === t.id) {
             // Highlighted luminous capsule tag when someone logs & shines!
             if (t.lit && !t.ended) {
@@ -875,7 +876,7 @@
                 <input id="in-label" placeholder="Name or role" maxlength="28" required />
                 <select id="in-role" aria-label="Relationship">
                   <option value="relative">Family</option><option>Parent</option><option>Grandparent</option>
-                  <option>Child</option><option>Partner</option>
+                  <option>Child</option><option>Partner</option><option>Friend</option>
                 </select>
                 <select id="in-mood" aria-label="Thread temperament"></select>
                 <input id="in-start" type="number" placeholder="Joined yr" aria-label="Start year" required />
@@ -997,7 +998,7 @@
           const child = role === 'child';
           $('#toggle-cfg').hidden = child;
           $('#in-mem').hidden = child;
-          $('#reset').hidden = sheetSynced || child;
+          $('#reset').hidden = !demo || sheetSynced || child;
           $('#sub').textContent = child ? 'Our family sky · shared moments'
             : demo ? 'Fictional sample · configure your circle'
             : sheetSynced ? 'Your family circle' : 'Configure your circle to get started';
@@ -1053,6 +1054,7 @@
           cursorYear = Number(e.target.value);
           dismiss();
           syncYear();
+          wake();
         };
         $('#toggle-cfg').onclick = () => {
           if (role === 'child') return;
@@ -1502,6 +1504,8 @@
         if (fullscreen) {
           onChange.forEach((fn) => fn());
           ov.shadowRoot.querySelector('#close')?.focus();
+          if(!people.length && role==='parent' && ov.shadowRoot.querySelector('#cfg').hidden)
+            ov.shadowRoot.querySelector('#toggle-cfg').click();
         } else lastFocus?.focus?.();
         wake();
       }
@@ -1516,8 +1520,7 @@
           guideChoices = Array.isArray(data.choices) ? data.choices : [];
           if (!demo) {
             sheetSynced = !!data.circle?.configured;
-            people = sheetSynced ? data.circle.members
-              : !data.circle || role === 'child' || data.circle.hidden ? [] : safeLoad();
+            people = sheetSynced ? data.circle.members : [];
             // A child without a registry sees only the shared journal, never an adult's device circle.
             if (!sheetSynced && role === 'child' && data.circle && !data.circle.hidden)
               people = [{ id: 'self', label: 'Our moments', role: 'Child', self: true, startYear: nowYear }];
@@ -1534,8 +1537,8 @@
         setPerspective(older ? perspective : []);
         if (!demo && !sheetSynced && role === 'child' && people.length)
           people[0].startYear = Math.min(nowYear, ...byYear.keys());
-        if (saved && recovery(saved) && !stillSky()) {
-          pulse = { time: elapsed, ids: saved.pair || [] };
+        if (saved && (saved.thanksTo || recovery(saved)) && !stillSky()) {
+          pulse = { time: elapsed, ids: saved.thanksTo ? [saved.thanksTo] : saved.pair || [] };
         }
         onChange.forEach(fn => fn());
         emitSnapshot();
@@ -1563,7 +1566,7 @@
       return api;
     })();
 
-    // Mount ambient Life Threads sky immediately so it lives gently behind the whole app.
+    // Mount ambient Family Sky immediately so it lives gently behind the whole app.
     if (document.body) lifeThreadsEngine.ensureCanvas();
     else document.addEventListener('DOMContentLoaded', () => lifeThreadsEngine.ensureCanvas(), { once: true });
 
@@ -1597,7 +1600,18 @@
         input,select{border-radius:12px}
         summary{padding:7px 0;font-size:12.5px}form{display:grid;gap:10px;margin-top:10px}input,select{width:100%}
         nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}article{padding:10px 0;border-top:1px solid rgba(130,151,174,.20)}
-        #revisit [hidden]{display:none}
+        [hidden]{display:none!important}
+        :host-context([data-theme=light]) section{padding:18px;background:#0b192a;border-radius:22px}
+        option{background:#0d1829;color:white}
+        .thank-card{box-sizing:border-box;width:min(420px,94vw);background:radial-gradient(ellipse at top,#513646,#14152e 48%,#071120);color:#fff4de;border:1px solid #ffdb9859;border-radius:28px;padding:28px;text-align:center}
+        .thank-card::backdrop{background:#020516da;backdrop-filter:blur(9px)}
+        .thank-card .dismiss{position:absolute;top:10px;right:10px;font-size:21px;background:transparent;color:white;box-shadow:none}
+        .thank-card label{display:grid;gap:6px;text-align:left}.thank-card input,.thank-card select{box-sizing:border-box;min-height:44px}
+        .thank-card form button{background:#ffe3a8;color:#221c31;min-height:44px}
+        .thank-card p{font:19px/1.55 Georgia;color:#ffeac1;margin-top:20px}
+        .gold-star{font-size:50px;text-shadow:0 0 25px #ffbc57;color:#ffdc93}
+        .lit .gold-star{font-size:84px;text-shadow:0 0 28px #ffbd42,0 0 64px #f39843}
+        @media(prefers-reduced-motion:no-preference){.lit .gold-star{animation:lightUp 1.3s ease-out}@keyframes lightUp{0%{transform:scale(.15) rotate(-80deg);opacity:0}50%{transform:scale(1.3);filter:brightness(2)}}}
         #revisit small{display:block;margin-top:6px}
         .actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
         .actions button{font-size:12px;padding:5px 11px;min-height:32px}
@@ -1621,10 +1635,10 @@
         <div id="guide"></div>
         <div class="threads-strip">
           <div>
-            <strong>Life Threads sky</strong>
-            <small>Living softly behind this universe · expand for full view</small>
+            <strong>Family Sky</strong>
+            <small>Explore people and moments by year</small>
           </div>
-          <button id="open-threads" disabled type="button">Full screen</button>
+          <button id="open-threads" disabled type="button">Open sky</button>
         </div>
         <form hidden style="display:none">
           <label>What happened?<select required></select></label>
@@ -1737,7 +1751,7 @@
             await fn();
           } catch (_) {
             status.textContent =
-              'Could not confirm the journal. Refresh to check before trying again.';
+              'Journal unavailable. Check the shared journal setup and family account, then select Refresh.';
           } finally {
             pending = false;
           }
@@ -1829,7 +1843,7 @@
           const data = await call('readFamilyJournal', older ? before : 0);
           if (!this.isConnected) return;
           if (!older) {
-            if (!demo) data.circle = await call('readFamilyMembers').catch(() => null);
+            if (!demo) data.circle = await call('readFamilyMembers');
             if (!this.isConnected) return;
             chapter.querySelector('[value=lesson]')?.remove();
             if (data.role === 'parent') chapter.add(new Option('Setback / Lesson', 'lesson'));
@@ -1846,9 +1860,7 @@
                 ? 'You and your parents can read this.'
                 : 'You and your child can read this.';
             const guide = el('#guide');
-            if (demo)
-              el('nav button:last-child').textContent =
-                data.role === 'child' ? 'Try parent view' : 'Try child view';
+
             guide.replaceChildren();
             const rules = el('#rules');
             rules.replaceChildren(rules.querySelector('summary'));
@@ -1876,16 +1888,18 @@
           lifeThreadsEngine.update(data, older, saved);
           circleOptions();
           el('#open-threads').disabled = false;
-          if (this.hasAttribute('data-open-threads') && !older) {
+          if (queued && !older) {
+            const action = queued;
+            queued='';
             this.removeAttribute('data-open-threads');
-            if (data.role === 'parent') lifeThreadsEngine.setFullscreen(true);
+            if (data.role === 'parent') this.requestAction(action);
           }
           data.entries.forEach((e) => {
             const row = put(list, 'article', '');
             put(
               row,
               'small',
-              e.date + ' · ' + e.author + ' · ' + choices.find((p) => p.key === e.key).label
+              e.date + ' · ' + e.author + ' · ' + (choices.find((p) => p.key === e.key)?.label || 'Moment')
             );
             if (e.chapter) put(row, 'small', ' · ' + (e.thanksTo ? gratitudeLabel(e) : e.chapter));
             if (e.note) put(row, 'p', e.note);
@@ -1894,23 +1908,76 @@
           before = data.before;
           el('#more').hidden = !before;
         }
-        if (demo) {
-          const switcher = put(el('nav'), 'button', 'Try child view');
-          switcher.onclick = () =>
-            run(async () => {
-              form.reset();
-              toggle(false);
-              await call('switchDemoJournal');
-              await load();
-            });
-        }
         add.onclick = () => toggle(form.hidden);
-        el('#thank').onclick = () => {
-          if (choices.some(c => c.key === 'connect')) el('select').value = 'connect';
-          chapter.value = 'gratitude';
-          chapter.onchange();
-          toggle(true);
-          el('#thanks-to').focus();
+        // Share through the same role-checked journal as every other moment.
+        const thank = document.createElement('dialog');
+        thank.className='thank-card';
+        thank.setAttribute('aria-label','Say thank you');
+        thank.innerHTML = '<button type="button" aria-label="Close thank you" class="dismiss">×</button>'+
+          '<div aria-hidden="true" class="gold-star">✦</div><h2>Thank you</h2>'+
+          '<form><label>For<select required></select></label><label>What did they do?<input placeholder="You made my day when…" required maxlength="240"></label>'+
+          '<small>Shared in your family journal</small><button>Light a star</button></form><p role="status"></p>';
+        root.append(thank);
+        const letter = thank.querySelector('form');
+        const recipient = letter.querySelector('select');
+        const thanksNote = letter.querySelector('input');
+        const feedback = thank.querySelector('p');
+        thank.querySelector('.dismiss').onclick=()=>thank.close();
+        const showThanks=()=>{
+          const people=lifeThreadsEngine.circle();
+          if (!people.length) {
+            status.textContent='Add someone in Family Sky first, then you can thank them.';
+            lifeThreadsEngine.setFullscreen(true);
+            return;
+          }
+          if (!thank.open) {
+            recipient.replaceChildren(new Option('Choose a person…',''), ...people.map(p=>new Option(p.label,p.id)));
+            thank.classList.remove('lit');
+            letter.hidden=false;
+            letter.querySelector('button').disabled=false;
+            feedback.textContent='';
+            thank.showModal();
+            recipient.focus();
+          }
+        };
+        letter.onsubmit = async e=>{
+          e.preventDefault();
+          const note=thanksNote.value.trim();
+          if (!note || /^[=+@-]/.test(note)) { feedback.textContent='Start with a word.';return; }
+          const person=recipient.selectedOptions[0].textContent;
+          const details={chapter:'gratitude',thanksTo:recipient.value,pair:[],takeaway:''};
+          const key=choices.find(c=>c.key==='connect')?.key || choices[0].key;
+          letter.querySelector('button').disabled=true;
+          feedback.textContent='Saving…';
+          try {
+            const result=await call('recordFamilyMoment',key,note,crypto.randomUUID(),details);
+            if(!result?.saved) throw Error();
+          } catch (_) {
+            feedback.textContent='Could not confirm this star. Refresh the journal before retrying.';
+            return;
+          }
+          letter.hidden=true;
+          thank.classList.add('lit');
+          feedback.textContent=person+' · “'+note+'”'+(demo?' — saved in this preview':' — shared with family');
+          letter.reset();
+          await run(()=>load(false,{key,...details}));
+        };
+        el('#thank').onclick=showThanks;
+        let queued=this.hasAttribute('data-open-threads')?'sky':'';
+        this.requestAction=mode=>{
+          if(el('#open-threads').disabled){
+            queued=mode;
+            if(!pending) run(()=>load());
+            status.textContent='Opening your family journal…';
+            this.scrollIntoView({block:'center'});
+            return;
+          }
+          if(mode==='sky') lifeThreadsEngine.setFullscreen(true);
+          else if(mode==='thank') showThanks();
+          else {
+            if(form.hidden) add.click();
+            form.scrollIntoView({block:'center'});
+          }
         };
         el('#more').onclick = () => run(() => load(true));
         el('#refresh').onclick = () => run(() => load());

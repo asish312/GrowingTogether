@@ -9,11 +9,11 @@
 You don't need to maintain a complicated tracker or chase streaks. Open the app when it helps, do one small thing, and put your phone back down.
 
 - **Together (`Home`)** — Your calm starting point:
-  - A short greeting and **Smart Brief** showing upcoming clinic visits, milestones, and best dates so nothing slips through the cracks.
+  - A short greeting and **Up next** showing upcoming clinic visits, milestones, and best dates so nothing slips through the cracks.
   - **Our Living Light** — a quiet night sky driven only by real saved records (care completed, memories kept, thank-yous, and wins). No fake stars, no guilt when a day is quiet.
   - **Guiding Stars *(adults only)*** — if you remember a loved one in `FAMILY_MEMBERS` with a `memory_year`, they rest quietly above as a golden star whose halo glows brighter whenever your family logs progress or gratitude.
 - **Vitality (`Care`)** — `Immunisation Schedule`, `Growth & Checkups`, and `Health History`. You can update dates, notes, and completion right inside the app without opening Excel.
-- **Future (`Plan`)** — `MASTER TIMELINE` and `DOCUMENTS & IDENTITY` (plus optional financial planning views for parents).
+- **Possibilities** — `MASTER TIMELINE` and `DOCUMENTS & IDENTITY` with a link to FINORA for finances.
 - **Family Sky (`Life Threads`)** — The emotional heart of the app, on a pitch-dark sky with no ugly timeline ruler:
   - Every living core family member (**keep it small — 3 to 6 people**) is a **flowing silk ribbon** rising gently skyward.
   - **Shared moments** draw glowing arcs between two people.
@@ -48,7 +48,7 @@ Your private Google Sheet holds all real data and family configuration. The app 
 | `APP CONFIG` | Feature toggles (`AI_ENABLED`, `COMPANION_ENABLED`), screen/source registries, privacy switch, welcome notes | Owner (rarely needed) |
 | `FAMILY_MEMBERS` | Core family circle: `member_id`, `display_name`, `role`, `joined_year`, optional `memory_year` (adult-only), `thread_color`, access flags, `active` | Parents (via **Family Sky → Configure**) |
 | `Child_Guide` | `stage`, `focus`, `principle`, and `practice` — **controls the guidance and congratulatory messages** shown when logging moments | Parents (edit column D freely in Sheets) |
-| `Shared_Moments` | Every real kept moment, win, comeback, or thank-you (`recorded_at`, `author`, `activity`, `shared_note`, `request_id`, optional links) | Whole family (via app) |
+| `Shared_Moments` | Journal moments and thank-yous (`recorded_at`, `author`, `activity`, `shared_note`, `request_id`, optional links) | Whole family (via app) |
 | Care & Plan tabs | `Immunisation Schedule`, `Growth & Checkups`, `MASTER TIMELINE`, `DOCUMENTS & IDENTITY`, etc. | Parents (inline `UPDATE` in app or in Sheets) |
 
 ---
@@ -71,6 +71,6 @@ One life, three calm layers:
 ---
 
 ## A healthy 20-second day with Growing Together
-1. Open **Together** once — glance at `Smart Brief` if there's an upcoming clinic visit or milestone.
+1. Open **Together** once — glance at `Up next` if there's an upcoming clinic visit or milestone.
 2. Tap **Family Sky** (or **`+ Add`**) when something real happened — a small choice, a tough hour you came back from, or someone you want to thank.
 3. Read the quiet confirmation, watch the sky glow, **close the app, and go enjoy the people in the room.**

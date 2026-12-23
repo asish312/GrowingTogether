@@ -280,7 +280,7 @@ var SpreadsheetRepository = (function() {
   /**
    * Updates specific editable cells in an existing row while protecting formula columns.
    */
-  function updateRecord_(sheetName, headerRowIdx, firstDataRowIdx, rowIndex, valuesByHeader, editableHeaders) {
+  function updateRecord_(sheetName, headerRowIdx, firstDataRowIdx, rowIndex, valuesByHeader, editableHeaders, expected) {
     var lock = LockService.getScriptLock();
     lock.waitLock(10000);
     try {
@@ -298,7 +298,16 @@ var SpreadsheetRepository = (function() {
       var lastCol = sheet.getLastColumn();
       var headers = sheet.getRange(headerRowIdx, 1, 1, lastCol).getValues()[0]
         .map(function(h) { return String(h || '').trim(); });
-      var existingFormulas = sheet.getRange(rowIndex, 1, 1, lastCol).getFormulas()[0];
+      var current = sheet.getRange(rowIndex, 1, 1, lastCol);
+      var existingFormulas = current.getFormulas()[0];
+      if (expected) {
+        var values = current.getValues()[0];
+        Object.keys(expected).forEach(function(key) {
+          var value = values[headers.indexOf(key)];
+          if (value instanceof Date) value = AppUtils.formatIsoDate_(value);
+          if (value !== expected[key]) throw Error('This record changed. Refresh before editing.');
+        });
+      }
 
       var writes = [];
       for (var h in valuesByHeader) {

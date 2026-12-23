@@ -16,6 +16,13 @@
     {'Vaccine Name':'Rotavirus Dose 1 (Example)','Age Stage':'6 Weeks','Offset (Days)':42,'🔒 Due Date':'2027-01-10','Done':false,'🔒 Status':'Upcoming','Type / Route':'Oral (Drops)','Notes / Reminders':'Fictional oral drops at the same visit.'},
     {'Vaccine Name':'6-in-1 Primary Dose 2 (Example)','Age Stage':'10 Weeks','Offset (Days)':70,'🔒 Due Date':'2027-02-07','Done':false,'🔒 Status':'Upcoming','Type / Route':'Intramuscular (Injection)','Notes / Reminders':'Fictional follow-up visit.'}
   ],writeMode:'READ_ONLY'};
+  immDemo.writeMode='CONTROLLED_UPDATE';
+  immDemo.editableHeaders=['Given Date','Done','Brand Name','Manufacturer','Batch No.','Expiry Date','Place & Doctor','Notes / Reminders'];
+  immDemo.rows.push({'Vaccine Name':'Rotavirus Dose 2 (Example)','Age Stage':'10 Weeks','Offset (Days)':70,'🔒 Due Date':'2027-02-07','Done':false,'🔒 Status':'Upcoming'});
+  immDemo.rows.forEach((row,i)=>{
+    row._rowIndex=i+12;
+    for(const h of immDemo.editableHeaders) if(!(h in row)) row[h]='';
+  });
   payloads.CARE.sections=[immDemo,section('demo-care','Care and everyday wellbeing',[['Family walk','Enjoy time outdoors together','Planned'],['Care appointment','Example routine check-in','Upcoming']])];
   payloads.EXPLORE.sections=[section('demo-explore','Discover through play',[['Picture books','Read together and notice curiosity','Active'],['Nature discovery','Explore textures and sounds','Planned']])];
   payloads.FUTURE.sections=[section('demo-future','Intentional future',[['Family emergency fund','Review the fictional goal together','In progress'],['Learning experiences','Make space for curiosity','Planned']])];
@@ -33,6 +40,14 @@
     return {...entry,chapter,...(demoRole==='parent' && takeaway ? {takeaway} : {})};
   });
   const demoActions={
+    updateSourceRecord:(key,id,values)=>{
+      if(demoRole!=='parent'||key!==immDemo.sourceKey)throw Error('Preview dose only');
+      const r=immDemo.rows.find(row=>row._rowIndex===id);
+      if(!r)throw Error('Unknown demo dose');
+      for(const h of immDemo.editableHeaders) if(h in values)r[h]=values[h];
+      r['🔒 Status']=r.Done||r['Given Date']?'Completed':id===14?'Superseded':'Upcoming';
+      return {rowIndex:id};
+    },
     switchDemoJournal:()=>demoRole=demoRole==='parent'?'child':'parent',
     readFamilyJournal:()=>{
       const principles=root.demoPrinciples;

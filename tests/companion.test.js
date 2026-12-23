@@ -488,8 +488,8 @@ function testFrontendContracts() {
   assert.ok(!/[\u0B00-\u0B7F]/.test(jsHtml), 'Frontend JS should be English-only');
   assert.ok(jsHtml.includes('Journey Constellation'), 'Journey Constellation UI required');
   assert.ok(jsHtml.includes('Thumbs-Up Jar'), 'Thumbs-Up Jar UI required');
-  assert.ok(jsHtml.includes('Empty Box'), 'Empty Box Philosophy UI required');
-  assert.ok(jsHtml.includes('Daily Evening Reflection'), 'Daily Evening Reflection UI required');
+  assert.ok(jsHtml.includes('Say thank you') && jsHtml.includes('App.journalAction'), 'Gratitude belongs in the shared journal');
+  assert.doesNotMatch(jsHtml, /Daily Evening Reflection|Focus Notes|App.setFamilyRole/);
   assert.ok(jsHtml.includes('renderActionQueue'), 'Action Queue UI required');
   assert.ok(jsHtml.includes('clinicalBaseline'), 'Clinical Baseline UI required');
   assert.ok(jsHtml.includes('financialHighlights'), 'Financial Highlights UI required');

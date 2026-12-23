@@ -86,7 +86,7 @@ assert.match(appConfig, /AI_EXTERNAL_PROCESSING_CONSENT:\s*'false'/, 'External-p
 assert.match(security, /ALLOWED_USERS/, 'Optional access policy must exist in Script Properties');
 assert.match(aiAdvisor, /generativelanguage\.googleapis\.com/, 'Gemini Story Advisor must use the Gemini API');
 assert.equal(manifest.runtimeVersion, 'V8', 'Apps Script must use the V8 runtime');
-assert.equal(packageConfig.scripts.test, 'node tests/companion.test.js && node tests/journal.test.cjs', 'npm test must run the companion and journal suites');
+assert.equal(packageConfig.scripts.test, 'node tests/companion.test.js && node tests/journal.test.cjs && node tests/family-records.test.cjs', 'npm test must run the companion, journal and family record suites');
 
 const textFiles = projectFiles.filter((name) =>
   /\.(gs|html|mjs|json|md|yml|yaml)$/.test(name)

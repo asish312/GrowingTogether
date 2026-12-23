@@ -2,7 +2,7 @@
 
 One family workbook covers one child. Children and parents can add an activity and an optional note, see who recorded it and revisit earlier moments. A child can always choose to skip a note. This is a shared journal. Keep confidential notes elsewhere.
 
-Try **Our moments → Try child view** in the [fictional preview](https://asish312.github.io/GrowingTogether/). Share an imaginary moment, then return to the parent view. Refreshing the browser clears the sample changes. This preview switch demonstrates the journal only.
+On Together, choose **Keep a moment** or **Say thank you**. Open **Family Sky** to revisit linked memories. The fictional preview clears changes on reload. In private use, access follows the signed-in account.
 
 ## Private setup
 

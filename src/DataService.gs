@@ -2114,6 +2114,16 @@ var DataService = (function() {
     return sym + Math.round(n).toLocaleString('en-IN');
   }
 
+  // Both the detail view and server mutations use the same column policy.
+  function recordInputs_(src, headers, fields) {
+    if (src.writeMode !== 'CONTROLLED_UPDATE') return [];
+    return headers.filter(function(h) {
+      if (!h || /^(_|🔒|WHO )/.test(h) || h === src.primaryHeader || /^(Age Stage|Target Age \(Days\)|Offset \(Days\))$/i.test(h)) return false;
+      const rule = fields[h];
+      return !rule || (rule.editable && rule.visible !== false);
+    });
+  }
+
   function loadSourceSection_(src, config, hidePersonalData) {
     var maxRows = (src.sourceKey === 'FINANCIAL_GOALS') ? 6 : (src.sourceKey === 'FINANCIAL_ACCOUNTS' ? 3 : (src.sourceKey === 'FINANCIAL_PROJECTIONS' ? 7 : null));
     var fetched = SpreadsheetRepository.fetchSheetRows_(src.sheetName, src.headerRow, src.firstDataRow, maxRows);
@@ -2157,6 +2167,7 @@ var DataService = (function() {
       title: src.sheetName,
       missing: fetched.missing,
       writeMode: src.writeMode,
+      editableHeaders: hidePersonalData ? [] : recordInputs_(src, fetched.headers, fieldConfigs),
       isReferenceGuide: src.sourceKey === 'CLINICAL_GUIDE',
       hideGenericCard: src.sourceKey === 'FINANCIAL_SHORTFALL',
       primaryHeader: src.primaryHeader || (displayFields[0] ? displayFields[0].headerName : ''),
@@ -2923,13 +2934,25 @@ var DataService = (function() {
     var targetRow = (fetched.rows || []).filter(function(r) { return Number(r._rowIndex) === rIdx; })[0];
     if (!targetRow) throw new Error('Record #' + rIdx + ' not found. Please refresh.');
     var formulas = Array.isArray(targetRow._formulaColumns) ? targetRow._formulaColumns : [];
-    var editableHeaders = (fetched.headers || []).filter(function(h) {
-      return h && h !== sourceDef.primaryHeader && !/^🔒/.test(h) && formulas.indexOf(h) === -1;
-    });
+    if (AppUtils.parseBoolean_((config.settings||{}).HIDE_PERSONAL_DATA, false))
+      throw new Error('Personal records are hidden.');
+    var editableHeaders = recordInputs_(sourceDef, fetched.headers, (config.fieldsBySource||{})[key]||{});
     var cleanValues = {};
     Object.keys(formValues || {}).forEach(function(k) {
-      if (k === '_rowIndex' || formulas.indexOf(k) !== -1) return;
-      if (editableHeaders.indexOf(k) !== -1) cleanValues[k] = formValues[k];
+      if (k === '_rowIndex' || k === '_expected') return;
+      if (formulas.indexOf(k) !== -1 || editableHeaders.indexOf(k) === -1) return;
+      var v = formValues[k];
+      if (!['string','boolean','number'].includes(typeof v)) throw Error('Invalid value.');
+      if (k === 'Done' && typeof v !== 'boolean') throw Error('Invalid completion state.');
+      if (/date/i.test(k) && v !== '') {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw Error('Use a valid date.');
+        const zone = SpreadsheetRepository.getSpreadsheet_().getSpreadsheetTimeZone();
+        const parsed = Utilities.parseDate(v,zone,'yyyy-MM-dd');
+        if (Utilities.formatDate(parsed,zone,'yyyy-MM-dd') !== v ||
+            (k === 'Given Date' && v > Utilities.formatDate(new Date(), zone, 'yyyy-MM-dd'))) throw Error('Check the date.');
+        v = parsed;
+      }
+      cleanValues[k] = v;
     });
     if (Object.keys(cleanValues).length === 0) throw new Error('No editable changes to save.');
     return SpreadsheetRepository.updateRecord_(
@@ -2938,7 +2961,8 @@ var DataService = (function() {
       sourceDef.firstDataRow || 2,
       rIdx,
       cleanValues,
-      editableHeaders
+      editableHeaders,
+      formValues._expected
     );
   }
 

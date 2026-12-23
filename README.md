@@ -4,7 +4,7 @@
 
 ### Growing together through every stage of life.
 
-This world belongs to YUTORI. Use the ringed planet in the top bar to switch worlds. Change destinations under **Settings → World links**. [Set up links and account restrictions](https://github.com/asish312/YUTORI/blob/main/docs/WORLDS.md).
+This world belongs to YUTORI. Use the orbit button in the top bar to switch between the Sun (YUTORI), Earth (Growing Together) and Saturn (FINORA). Change destinations under **Settings → World links**. [Set up links and account restrictions](https://github.com/asish312/YUTORI/blob/main/docs/WORLDS.md).
 
 *Life is here. Live it.*
 
@@ -43,6 +43,18 @@ Open the app to a quiet sky of shimmering stars. A familiar greeting welcomes yo
 When the day doesn't go as planned, put a small win into the **Thumbs-Up Jar**. When someone you love needs you, remember the **Empty Box**: relationships grow through what we put into them.
 
 A rhythm, not a race. Progress, not perfection.
+
+## Shared family care
+
+Each authorized adult sees the same family overview. Child accounts keep their own restricted journal access. Open **Settings → Child & Family** for the child's display name, birth date and reminder windows. Use **Navigation** for the bottom bar. Personal tasks belong in YUTORI and financial review in FINORA.
+
+Open **Immunisation progress** to filter doses and page through five records at a time. Select a row to review its details. **Remove administration** clears the recorded dose while preserving the scheduled row, formulas and notes. Other records follow their workbook permissions. Use the plus button for append-only logs.
+
+For Family Sky and thank-you stars, follow [journal setup](docs/FAMILY_JOURNAL.md). Each jar star recalls a saved win. Local wins stay on this device, and workbooks with the companion entry form also receive a copy. A demo reload clears changes.
+
+### Optional debugging
+
+In Apps Script properties, set `GT_ACCESS_LOG` to `TRUE` to log authorized app opens in the same workbook. Everyone with spreadsheet access can read this tab. It contains a timestamp, Google email when available, access role and event. The latest 2,000 entries are retained. Logging may skip an event when busy or unavailable. This is a diagnostic record of opens, including reloads. It cannot track Google sign-ins or denied requests. Remove the property to stop new entries.
 
 ## Six experiences, one connected story
 

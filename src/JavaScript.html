@@ -93,14 +93,6 @@
       { key: 'caregiver', label: 'Caregiver', emoji: '🤍', hint: 'Today’s schedule, care & quick log', homeOrder: 'care' }
     ];
 
-    var FAMILY_ACTIVITIES = [
-      { key: 'jar', label: '👍 Thumbs-Up Jar', tag: 'Thumbs-Up Win', type: 'Thumbs-Up Win', prompt: 'Celebrate one small effort, recovery, or steady step today.', placeholder: 'e.g. Stayed calm during evening routine...' },
-      { key: 'emptybox', label: '💛 Empty Box', tag: 'Empty Box', type: 'Empty Box', prompt: 'Put care, appreciation, or quiet help into your family before expecting anything back.', placeholder: 'e.g. Made warm tea without being asked...' },
-      { key: 'gratitude', label: '🙏 Gratitude', tag: 'Gratitude Spark', type: 'Thumbs-Up Win', prompt: 'Thank someone in the family for one specific quiet thing they did today.', placeholder: 'e.g. Thank you for handling the clinic visit calmly...' },
-      { key: 'rhythm', label: '🏡 Home Rhythm', tag: 'Home Rhythm', type: 'Daily Priority', prompt: 'Finish one small household loop (bag, bills, kitchen reset, or walk) so home feels lighter.', placeholder: 'e.g. Packed baby clinic file & extra clothes...' },
-      { key: 'capsule', label: '💬 Memory Spark', tag: 'Memory Spark', type: 'Thumbs-Up Win', prompt: 'Write one tiny sentence about today’s smile, sound, or moment to look back on years from now.', placeholder: 'e.g. Smiled wide when hearing morning singing...' }
-    ];
-
     var FAMILY_TAGLINE = 'Growing together through every stage of life.';
     var EXPERIENCE_NAMES = {HOME:['Home','Together'],CARE:['Care','Vitality'],EXPLORE:['Explore','Discovery'],FUTURE:['Future','Possibilities'],JOURNAL:['Journal','Memories'],ROADMAP:['Roadmap','Journey']};
     var DAILY_RITUALS = [
@@ -469,14 +461,10 @@
           state.appearance = normalizeExperience(Object.assign({}, state.appearance || experienceDefaults(), data.userMemberPrefs));
           if (data.userMemberPrefs.theme === 'light' || data.userMemberPrefs.theme === 'dark') state.theme = data.userMemberPrefs.theme;
           writeStorage(STORAGE_KEYS.EXPERIENCE, state.appearance);
-        } else if ((!storedExp.familyRole || storedExp.familyRole === 'parent') && data.userMemberPrefs.familyRole && data.userMemberPrefs.familyRole !== 'parent') {
-          state.appearance = normalizeExperience(Object.assign({}, state.appearance || experienceDefaults(), {
-            familyRole: data.userMemberPrefs.familyRole,
-            familyMemberName: storedExp.familyMemberName || data.userMemberPrefs.familyMemberName || ''
-          }));
-          writeStorage(STORAGE_KEYS.EXPERIENCE, state.appearance);
         }
       }
+      state.appearance.familyRole='parent';
+      state.appearance.familyMemberName='';
       state.viewerLabel = typeof data.viewerLabel==='string' && /^[A-Za-z][A-Za-z ._-]{0,31}$/.test(data.viewerLabel) ? data.viewerLabel : '';
       state.familyJournal = data.familyJournal === true;
       state.spreadsheetUrl = /^https:\/\/docs\.google\.com\/spreadsheets\//.test(String(data.spreadsheetUrl || ''))
@@ -561,8 +549,8 @@
         setLoading(false);
         navigate(state.screens[0].key);
       }
-      var quoteEpoch=state.cacheEpoch;
-      if(!state.dailyQuote)setTimeout(function(){if(quoteEpoch===state.cacheEpoch)loadDailyWisdom(false);},100);
+
+
     }
 
     function resolveInitialIntent(screens) {
@@ -609,6 +597,9 @@
           if(res && !res.success && /access restricted|session expired/i.test(String(res.error||''))){onError(res.error);return;}
           if (res && res.success && res.data && res.data.screens) {
             var map = res.data.screens;
+            const link=document.getElementById('care-progress');
+            const doses=map.CARE?.sections?.find(s=>s.sourceKey===scheduleKey);
+            if(link && doses && !state.privacyMode) link.innerHTML=progressLink(buildClientImmunisationOverview(doses));
             Object.keys(map).forEach(function(k) {
               if (!state.screenCache[k]) {
                 state.screenCache[k] = map[k];
@@ -944,7 +935,7 @@
       var desktopNav = document.getElementById('desktop-nav');
 
       mobileNav.innerHTML = screens.map(function(scr) {
-        var emoji = getEmojiForIcon(scr.iconKey, scr.displayName);
+        var emoji=({HOME:'⌂',CARE:'♡',EXPLORE:'◎',FUTURE:'◇',JOURNAL:'☷',ROADMAP:'↝'})[scr.key]||'·';
         return '<button class="nav-item" data-screen="' + escapeHtml(scr.key) + '" onclick="App.navigate(\'' + escapeHtml(scr.key) + '\')">' +
           '<span class="nav-emoji">' + emoji + '</span>' +
           '<span>' + escapeHtml(experienceName(scr.key,scr.displayName)) + '</span>' +
@@ -953,7 +944,7 @@
 
       if (desktopNav) {
         desktopNav.innerHTML = '<span id="gt-sidebar-glide" aria-hidden="true"></span>'+screens.map(function(scr) {
-          var emoji = getEmojiForIcon(scr.iconKey, scr.displayName);
+          var emoji=({HOME:'⌂',CARE:'♡',EXPLORE:'◎',FUTURE:'◇',JOURNAL:'☷',ROADMAP:'↝'})[scr.key]||'·';
           return '<button class="sidebar-nav-btn" data-screen="' + escapeHtml(scr.key) + '" onclick="App.navigate(\'' + escapeHtml(scr.key) + '\')" title="' + escapeHtml(experienceName(scr.key,scr.displayName)) + '">' +
             '<span style="font-size:1.05rem;">' + emoji + '</span>' +
             '<span class="sidebar-nav-lbl">' + escapeHtml(experienceName(scr.key,scr.displayName)) + '</span>' +
@@ -969,11 +960,7 @@
       pill.style.transform='translateY('+active.offsetTop+'px)';pill.style.height=active.offsetHeight+'px';pill.style.opacity='1';
     }
     function syncSidebarDisclosure() {
-      var af=document.getElementById('app-frame'),btn=document.getElementById('btn-sidebar-collapse');
-      if(!af||!btn)return;
-      var expanded=!af.classList.contains('sidebar-collapsed');
-      [btn,document.getElementById('gt-header-nav')].filter(Boolean).forEach(function(b){b.setAttribute('aria-expanded',String(expanded));b.setAttribute('aria-label',expanded?'Hide navigation':'Show navigation');});
-      btn.textContent=expanded?'«':'»';syncSidebarGlide();
+      document.body.toggleAttribute('data-hide-nav',document.getElementById('app-frame').classList.contains('sidebar-collapsed'));
     }
     function toggleSidebarCollapse() {
       var af = document.getElementById('app-frame');
@@ -1066,10 +1053,11 @@
       return root;
     }
 
-    function navigate(screenKey, focusId) {
+    function navigate(screenKey, focusId, source, rowIndex) {
       if (!state.hasInitialized || state.loadingKind==='refresh') return;
       var request = ++state.navigationRequest;
       var epoch = state.cacheEpoch;
+      if(screenKey!==state.activeScreen || source || focusId) chapterView={section:0,page:0,filter:'all',source,rowIndex};
       state.activeScreen = screenKey;
       state.searchQuery = '';
       state.groupBy = '';
@@ -1134,7 +1122,7 @@
       var screenKeyUpper = String(screen.key || '').toUpperCase();
       document.documentElement.setAttribute('data-gt-chapter', screenKeyUpper || 'HOME');
       var defaultCollapsed = screen.layoutType !== 'DASHBOARD' && screenKeyUpper !== 'HOME';
-      if (defaultCollapsed) html += renderChapterIntro(screenKeyUpper);
+      if (screenKeyUpper==='ROADMAP') html += renderChapterIntro(screenKeyUpper);
 
       if (payload.proactiveAlerts) {
         state.proactiveAlerts = payload.proactiveAlerts;
@@ -1158,38 +1146,19 @@
         html += renderRoadmapScreen(payload);
       } else {
         stopLivingLight();
-        html += renderToolbar(payload.sections || []);
-        if (screenKeyUpper === 'JOURNAL' && payload.storyChronicle) {
-          html += renderJournalStoryTimeline(payload.storyChronicle);
-        }
-        if (screenKeyUpper === 'EXPLORE' && payload.ageFocusStream) {
-          html += renderExploreAgeFocus(payload.ageFocusStream);
-        }
-        if (payload.domainInsights && payload.domainInsights.length > 0) {
-          html += renderDomainInsights(payload.domainInsights, false);
-        }
-        if (payload.analytics) {
-          html += renderAnalytics(payload.analytics);
-        }
-        if (screenKeyUpper === 'CARE') {
-          var careImmSec = (payload.sections || []).filter(function(s) { return s.sourceKey === 'IMMUNISATION_SCHEDULE'; })[0] || null;
-          var careImmOv = payload.analytics && payload.analytics.immunisationOverview;
-          if ((careImmSec && !careImmSec.missing && careImmSec.rows && careImmSec.rows.length > 0) || careImmOv) {
-            html += renderImmunisationScheduleCard(careImmSec, careImmOv, state.searchQuery);
-          }
-        }
-        if (payload.littleWins && payload.littleWins.enabled) {
-          html += renderLittleWins(payload.littleWins);
-        }
-        if (payload.charts && payload.charts.length > 0) {
-          html += '<div class="analytics-charts-grid">' + renderCharts(payload.charts) + '</div>';
-        }
-        html += '<div class="sections-grid">' + renderSections(payload.sections || [], defaultCollapsed) + '</div>';
+        html += renderRecords(payload);
       }
 
       container.classList.remove('animate-screen');
       container.innerHTML = html;
-      installCardFolds(container);
+      if(screenKeyUpper==='HOME') state.openThreads=false;
+      if(chapterView.rowIndex && screenKeyUpper!=='HOME'){
+        const rowIndex=chapterView.rowIndex;
+        delete chapterView.rowIndex;
+        const index=recordSections(payload)[chapterView.section]?.rows?.findIndex(r=>Number(r._rowIndex)===Number(rowIndex));
+        if(index>=0) inspectRecord(index);
+      }
+      if(screenKeyUpper==='ROADMAP') installCardFolds(container);
       installGraphInteractions(container);
       syncFamilyAtmosphere(payload);
       syncFamilyHorizon();
@@ -1209,7 +1178,7 @@
       installSectionGuidance(container);
 
       if (screen.layoutType === 'DASHBOARD' || screenKeyUpper === 'HOME') {
-        startLiveClock();
+
         startHomeNarration(animateEntrance);
       }
     }
@@ -1525,31 +1494,6 @@
       }
       saveMemberPrefsToServer();
     }
-    function openFamilyRoleModal() {
-      if (!state.hasInitialized) return;
-      var p = state.appearance || experienceDefaults();
-      var role = currentFamilyRole();
-      var childName = visibleChildName(false);
-      document.getElementById('modal-title').textContent = '👪 Family Member & Child View';
-      var body = document.getElementById('modal-body');
-      var rolesHtml = FAMILY_ROLES.map(function(r) {
-        return '<button type="button" class="gt-role-btn" aria-pressed="' + String(r.key === role.key) + '" onclick="App.setFamilyRole(\'' + r.key + '\'); App.openFamilyRoleModal();">' +
-          '<strong>' + r.emoji + ' ' + escapeHtml(r.label) + '</strong>' +
-          '<small>' + escapeHtml(r.hint) + '</small></button>';
-      }).join('');
-      body.innerHTML =
-        '<p class="item-sub">Choose who is opening Growing Together right now — every family member gets a tailored greeting, home focus, and Lumi perspective on the same shared records.</p>' +
-        '<div class="gt-role-grid">' + rolesHtml + '</div>' +
-        '<form onsubmit="event.preventDefault(); App.setFamilyRole(\'' + escapeHtml(role.key) + '\', this.elements.memberName.value); App.closeModal(); App.showToast(\'ok\', \'View updated\', \'Now viewing as ' + escapeHtml(role.label) + '.\');">' +
-          '<div class="form-group"><label class="form-label">Your Display Name (optional, this device)</label>' +
-            '<input class="form-control" name="memberName" value="' + escapeHtml(p.familyMemberName || '') + '" placeholder="e.g. Mom, Dad, Babai, Nani, ' + escapeHtml(childName || 'Name') + '"></div>' +
-          '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
-            '<button type="submit" class="btn-primary">Save Member View</button>' +
-            '<button type="button" class="btn-secondary" onclick="App.closeModal(); App.openSettings(\'profile\');">⚙️ Configure Child Name &amp; DOB</button>' +
-          '</div>' +
-        '</form>';
-      openDialog('modal-backdrop');
-    }
     function getPersonalGreeting() {
       var base=getTimeGreeting(),alias=visibleViewerLabel();
       var p=state.appearance||experienceDefaults();
@@ -1794,14 +1738,14 @@
       (state.screens||[]).forEach(function(s){items.push({kind:'page',title:experienceName(s.key,s.displayName),detail:'Experience',key:s.key});});
       (state.forms||[]).forEach(function(f){items.push({kind:'form',title:f.title||f.formKey,detail:'Quick entry',key:f.formKey});});
       [['app','Appearance'],['universe','Living Universe'],['profile','Child & Family'],['together','Together preferences'],['domains','Intelligence & Lumi'],['guide','Family Guide'],['advanced','Privacy & Advanced']].forEach(function(v){items.push({kind:'settings',title:v[1],detail:'Settings',key:v[0]});});
-      if(companionAllowed())[['priorities','Today’s priorities'],['jar','Little wins'],['emptybox','Empty Box'],['reflect','Evening reflection']].forEach(function(v){items.push({kind:'companion',title:v[1],detail:'Local guide',key:v[0]});});
+      if(companionAllowed())[['jar','Thumbs-Up Jar']].forEach(function(v){items.push({kind:'companion',title:v[1],detail:'Local guide',key:v[0]});});
       var seen=Object.create(null);
       Object.keys(state.screenCache).forEach(function(k){
         var payload=state.screenCache[k]||{};
         if(!state.screens.some(function(s){return s.key===k;}))return;
         (payload.sections||[]).forEach(function(s){
           var id=k+'|'+s.sourceKey;if(seen[id])return;seen[id]=true;
-          items.push({kind:'page',title:s.title||s.sourceTitle||s.sourceKey,detail:currentExperienceName(k)+' · Section',key:k});
+          items.push({kind:'page',title:s.title||s.sourceTitle||s.sourceKey,detail:currentExperienceName(k)+' · Section',source:s.sourceKey,key:k});
           // Only visible primary labels from already loaded records. No notes,
           // sensitive fields, identifiers or remote requests in the search index.
           if(state.privacyMode||s.hideGenericCard||!s.primaryHeader||!Array.isArray(s.fields)||!Array.isArray(s.rows))return;
@@ -1809,7 +1753,7 @@
           if(!field||field.sensitive||field.visible===false||isPersonalField(s.primaryHeader,field)||/name|birth|dob|email|phone|address|account|policy|number|id\b|bank|folio/i.test(s.primaryHeader))return;
           (s.rows||[]).slice(0,200).forEach(function(row){
             var label=String(row[s.primaryHeader]||'').trim();if(!label||label.indexOf('••')!==-1)return;
-            items.push({kind:'record',title:label.slice(0,120),detail:currentExperienceName(k)+' · Loaded record',key:k,query:label});
+            items.push({kind:'record',title:label.slice(0,120),detail:currentExperienceName(k)+' · Loaded record',key:k,source:s.sourceKey,rowIndex:row._rowIndex,query:label});
           });
         });
       });
@@ -1874,8 +1818,8 @@
     }
     function chooseDiscovery(i){
       var v=discoveryItems[i];if(!v)return;closeDiscovery();
-      if(v.kind==='page')navigate(v.key);
-      else if(v.kind==='record'&&!state.privacyMode){if(v.key==='HOME')state.collapsedSections.__HOME_OVERVIEW__=false;navigate(v.key);onSearch(v.query);}
+      if(v.kind==='page')navigate(v.key,'',v.source);
+      else if(v.kind==='record'&&!state.privacyMode){if(v.key==='HOME')state.collapsedSections.__HOME_OVERVIEW__=false;navigate(v.key,'',v.source,v.rowIndex);if(!v.rowIndex)onSearch(v.query);}
       else if(v.kind==='form')openQuickForm(v.key);
       else if(v.kind==='settings')openSettings(v.key);
       else if(v.kind==='companion')openCompanion(v.key);
@@ -2329,16 +2273,12 @@
         return '<div class="card"><div class="item-sub">Roadmap eras are being prepared...</div></div>';
       }
       if (state.roadmapEraIndex === null || state.roadmapEraIndex >= rm.eras.length) {
-        state.roadmapEraIndex = rm.currentIndex || 1;
+        state.roadmapEraIndex = rm.currentIndex ?? 0;
       }
       var idx = state.roadmapEraIndex;
       var era = rm.eras[idx];
 
       var html = '';
-      if (payload.analytics) {
-        html += renderAnalytics(payload.analytics);
-      }
-
       var trackHtml = '<div class="roadmap-track">' + rm.eras.map(function(e, i) {
         var isCurr = e.status === 'current';
         var isAct = i === idx;
@@ -2361,7 +2301,7 @@
 
       html += '<div class="card living-story-card">' +
         '<div class="card-title">' +
-          '<span>🗺️ Interactive Family Roadmap · Past ↔ Present ↔ Future</span>' +
+          '<span>Our journey</span>' +
           '<div class="item-actions-right">' +
             '<button type="button" class="quote-refresh-btn" ' + (idx <= 0 ? 'disabled style="opacity:0.45;"' : 'onclick="App.selectRoadmapEra(' + (idx - 1) + ')"') + '>◀ Earlier</button>' +
             '<button type="button" class="quote-refresh-btn" ' + (idx >= rm.eras.length - 1 ? 'disabled style="opacity:0.45;"' : 'onclick="App.selectRoadmapEra(' + (idx + 1) + ')"') + '>Later ▶</button>' +
@@ -2383,11 +2323,6 @@
         '</div>' +
       '</div>';
 
-      if(!state.privacyMode) html += renderFourPillarSpectrum(payload);
-
-      if (payload.domainInsights && payload.domainInsights.length > 0) {
-        html += renderDomainInsights(payload.domainInsights, true);
-      }
       return html;
     }
 
@@ -2485,15 +2420,6 @@
       '</div>';
     }
 
-    function getPrioritiesForToday() {
-      var today = getTodayIso();
-      var stored = readStorage(STORAGE_KEYS.PRIORITIES, { date: today, items: [] });
-      if (stored.date !== today) {
-        return { date: today, items: [] };
-      }
-      return stored;
-    }
-
     function showToast(type, title, msg, durationMs, undoFn) {
       var stack = document.getElementById('toast-stack');
       if (!stack) return;
@@ -2538,41 +2464,9 @@
       }
     }
 
-    function toggleTodayPriority(idx) {
-      var store = getPrioritiesForToday();
-      if (store.items[idx]) {
-        store.items[idx].done = !store.items[idx].done;
-        writeStorage(STORAGE_KEYS.PRIORITIES, store);
-        if (store.items[idx].done) {
-          markStreakToday();
-          celebrateSparkle('✓ Priority Completed!', 'Clean closure creates calm momentum.');
-        }
-        refreshActiveHomeOrCompanion();
-      }
-    }
-
-    function addTodayPriority(text) {
-      var clean = String(text || '').trim();
-      if (!clean) return;
-      var store = getPrioritiesForToday();
-      if (store.items.length >= 3) {
-        showToast('warn', 'Focus Limit Reached', 'Keep max 3 daily priorities. Park extra tasks in Lumi\'s Batch List.', 4200);
-        return;
-      }
-      store.items.push({ text: clean, done: false });
-      writeStorage(STORAGE_KEYS.PRIORITIES, store);
-      refreshActiveHomeOrCompanion();
-    }
-
-    function removeTodayPriority(idx) {
-      var store = getPrioritiesForToday();
-      store.items.splice(idx, 1);
-      writeStorage(STORAGE_KEYS.PRIORITIES, store);
-      refreshActiveHomeOrCompanion();
-    }
-
+    var sessionWins;
     function getLocalJarWins() {
-      return readStorage(STORAGE_KEYS.THUMBS_UP_JAR, []);
+      return sessionWins || readStorage(STORAGE_KEYS.THUMBS_UP_JAR, []);
     }
 
     function syncCompanionEntryToSheet(type, entryText, tag, doneBool) {
@@ -2595,6 +2489,7 @@
     function dropJarWin(label, tag) {
       var clean = String(label || '').trim();
       if (!clean) return;
+      jarPage=0;
       var list = getLocalJarWins();
       list.unshift({
         id: Date.now(),
@@ -2602,11 +2497,15 @@
         label: clean,
         tag: tag || 'Small Win'
       });
-      writeStorage(STORAGE_KEYS.THUMBS_UP_JAR, list.slice(0, 60));
+      try {
+        window.localStorage.setItem(STORAGE_KEYS.THUMBS_UP_JAR, JSON.stringify(list.slice(0,60)));
+        sessionWins=null;
+      } catch (_) { sessionWins=list.slice(0,60); }
       markStreakToday();
       syncCompanionEntryToSheet('Thumbs-Up Win', clean, tag || 'Small Win', true);
-      celebrateSparkle('👍 Win Dropped in Jar', clean);
-      refreshActiveHomeOrCompanion();
+      renderCompanionTab('jar');
+      const star=document.querySelector('.win-jar button');
+      if(star) recallWin(star);
     }
 
     function getStreakDays() {
@@ -2803,94 +2702,6 @@
           '<div class="item-sub" style="margin-bottom:4px;">Filled dynamically from your saved memories, wins &amp; workbook closures (' + todayCount + ' added today).</div>' +
         '</div>' +
       '</div>';
-    }
-
-    function renderHomePhilosophyStrip(payload) {
-      var priorities = getPrioritiesForToday().items;
-      var localWins = getLocalJarWins();
-      var todayWins = localWins.filter(function(w) { return w.date === getTodayIso(); });
-      var sheetMoments = (payload.littleWins && payload.littleWins.momentsCaptured) || 0;
-      var sheetToday = Array.isArray(payload.completedToday) ? payload.completedToday.length : 0;
-      var dynamicJarTotal = localWins.length + sheetMoments + sheetToday;
-      var comp = payload.companion || {};
-
-      var priHtml = '<div class="card is-collapsed">' +
-        '<div class="card-title"><span>🎯 Focus Notes · Optional (also in YUTORI)</span>' +
-          '<button type="button" class="quote-refresh-btn" onclick="App.openCompanion(\'priorities\')">Manage</button></div>' +
-        '';
-
-      if (priorities.length === 0) {
-        priHtml += '<div class="item-sub" style="margin-bottom:4px;">Optional gentle priorities (personal daily tasks live in YUTORI).</div>';
-      } else {
-        priorities.forEach(function(item, idx) {
-          priHtml += '<div class="priority-row' + (item.done ? ' is-done' : '') + '">' +
-            '<div style="display:flex;align-items:center;gap:9px;min-width:0;">' +
-              '<button type="button" class="priority-check-btn" onclick="App.toggleTodayPriority(' + idx + ')" aria-label="Toggle priority">' + (item.done ? '✓' : '') + '</button>' +
-              '<span class="priority-text" style="font-size:0.86rem;font-weight:600;">' + escapeHtml(item.text) + '</span>' +
-            '</div>' +
-            '<button type="button" class="inline-edit-btn" onclick="App.removeTodayPriority(' + idx + ')" aria-label="Remove">✕</button>' +
-          '</div>';
-        });
-      }
-      if (priorities.length < 3) {
-        priHtml += '<form class="gt-priority-form" onsubmit="event.preventDefault(); var inp=this.querySelector(\'input\'); App.addTodayPriority(inp.value); inp.value=\'\';">' +
-          '<input class="form-control" type="text" placeholder="Add priority (' + (3 - priorities.length) + ' left)..." maxlength="90">' +
-          '<button type="submit" class="inline-edit-btn" style="padding:0 14px;min-height:44px;">Add</button></form>';
-      }
-      priHtml += '</div>';
-
-      var activeTab = state.livingActivityTab || 'jar';
-      var activeAct = FAMILY_ACTIVITIES.find(function(a) { return a.key === activeTab; }) || FAMILY_ACTIVITIES[0];
-      var tabsHtml = FAMILY_ACTIVITIES.map(function(a) {
-        return '<button type="button" class="gt-living-tab" aria-pressed="' + String(a.key === activeAct.key) + '" onclick="App.setLivingActivityTab(\'' + a.key + '\')">' + escapeHtml(a.label) + '</button>';
-      }).join('');
-
-      var quickChips = activeAct.key === 'jar'
-        ? '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">' +
-            (comp.thumbsUpQuickWins || []).slice(0, 3).map(function(w) {
-              return '<button type="button" class="pill-tab" onclick="App.dropJarWin(\'' + escapeHtml(w.label) + '\', \'' + escapeHtml(w.tag) + '\')">+ ' + escapeHtml(w.label) + '</button>';
-            }).join('') +
-          '</div>'
-        : '';
-
-      var jarVisual = activeAct.key === 'jar' ? renderVisualThumbsUpJar(todayWins.length + sheetToday, dynamicJarTotal) : '';
-      var jarHtml = '<div class="card gt-star-jar-showcase" data-flow="wins" data-gt-start-open="true">' +
-        '<div class="card-title"><span>👍 Thumbs-Up Star Jar · Family Moments</span>' +
-          '<button type="button" class="quote-refresh-btn" onclick="App.openCompanion(\'jar\')">Open Jar (' + dynamicJarTotal + ')</button></div>' +
-        '<div class="gt-living-tabs" role="group" aria-label="Family living activities">' + tabsHtml + '</div>' +
-        jarVisual +
-        '<div style="font-size:0.81rem;margin-bottom:8px;"><strong>' + escapeHtml(activeAct.label) + ':</strong> ' + escapeHtml(activeAct.key === 'emptybox' && comp.emptyBoxPrompt ? comp.emptyBoxPrompt : activeAct.prompt) + '</div>' +
-        quickChips +
-        '<form class="gt-priority-form" onsubmit="event.preventDefault(); var inp=this.querySelector(\'input\'); App.submitLivingActivityEntry(\'' + activeAct.key + '\', inp.value); inp.value=\'\';">' +
-          '<input class="form-control" type="text" placeholder="' + escapeHtml(activeAct.placeholder) + '" maxlength="160">' +
-          '<button type="submit" class="inline-edit-btn" style="padding:0 14px;min-height:44px;">Drop Star</button>' +
-        '</form>' +
-      '</div>';
-
-      var cards=(homeWidget('wins')?jarHtml:'')+(homeWidget('priorities')?priHtml:'');return cards?'<div class="philosophy-strip">'+cards+'</div>':'';
-    }
-
-    function setLivingActivityTab(tabKey) {
-      if (!FAMILY_ACTIVITIES.some(function(a) { return a.key === tabKey; })) return;
-      state.livingActivityTab = tabKey;
-      if (state.screenCache[state.activeScreen]) renderActiveScreen(state.screenCache[state.activeScreen], false);
-    }
-
-    function submitLivingActivityEntry(tabKey, text) {
-      var clean = String(text || '').trim();
-      if (!clean) return;
-      var act = FAMILY_ACTIVITIES.find(function(a) { return a.key === tabKey; }) || FAMILY_ACTIVITIES[0];
-      if (act.key === 'jar' || act.key === 'gratitude' || act.key === 'capsule') {
-        dropJarWin(clean, act.tag);
-      } else {
-        var list = readStorage(STORAGE_KEYS.EMPTY_BOX_NOTES, []);
-        list.unshift({ id: Date.now(), date: getTodayIso(), text: clean, tag: act.tag });
-        writeStorage(STORAGE_KEYS.EMPTY_BOX_NOTES, list.slice(0, 60));
-        markStreakToday();
-        syncCompanionEntryToSheet(act.type, clean, act.tag, true);
-        celebrateSparkle(act.label + ' Saved', clean);
-        refreshActiveHomeOrCompanion();
-      }
     }
 
     function renderActionQueue(items) {
@@ -3244,6 +3055,7 @@
         canvas.height = Math.round(h * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
+      let valley;
       function draw(ms) {
         livingLightRaf = 0;
         if (!canvas.isConnected || document.hidden) return;
@@ -3271,6 +3083,41 @@
         ctx.fillStyle = g1;
         ctx.beginPath(); ctx.arc(0, 0, auraR, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
+
+        // A valley beneath the family lights. Cache the landscape between resizes.
+        if (!valley || valley.width !== canvas.width || valley.height !== canvas.height || valley.light !== isLight) {
+          valley = document.createElement('canvas');
+          valley.width = canvas.width; valley.height = canvas.height; valley.light = isLight;
+          const ink=valley.getContext('2d');
+          ink.scale(dpr,dpr);
+          const dusk=ink.createLinearGradient(0,0,0,h);
+          dusk.addColorStop(0,'#24284c00'); dusk.addColorStop(.48,'#486fa555');
+          dusk.addColorStop(.76,isLight?'#f9bf6988':'#ffad6d99'); dusk.addColorStop(1,'#22254200');
+          ink.fillStyle=dusk; ink.fillRect(0,0,w,h);
+          for (let j=1;j<w*.48;j++) {
+            ink.globalAlpha=.2+.7*(j%7)/7;
+            ink.fillStyle=isLight?'#2d385c':'#fff7d6';
+            ink.beginPath();
+            ink.arc((j*.618034%1)*w,(j*j*.41693%1)*h*.7,j%17?.65:1.35,0,2*Math.PI);
+            ink.fill();
+          }
+          ink.globalAlpha=1;
+          for(let j=0;j<4;j++) {
+            ink.beginPath(); ink.moveTo(0,h);
+            for(let x=0;x<=w+2;x+=2) {
+              const t=x/w;
+              const y=.78+.055*j-.53*Math.abs(t-.5)+.05*Math.sin(t*18+4*j)+.026*Math.cos(t*38+j)+.009*Math.sin(t*111+j);
+              ink.lineTo(x,h*y);
+            }
+            ink.lineTo(w,h);ink.closePath();
+            ink.fillStyle=['#5a5276aa','#293952cd','#122139','#070e1e'][j];ink.fill();
+          }
+          ink.globalCompositeOperation='destination-in';
+          const edge=ink.createLinearGradient(0,0,0,h);
+          edge.addColorStop(0,'#0000');edge.addColorStop(.15,'#000');edge.addColorStop(.8,'#000');edge.addColorStop(1,'#0000');
+          ink.fillStyle=edge;ink.fillRect(0,0,w,h);
+        }
+        ctx.drawImage(valley,0,0,w,h);
 
         // Delicate thread links between adjacent kept lights
         ctx.strokeStyle = isLight ? 'rgba(138,104,42,0.22)' : 'rgba(245,214,152,0.12)';
@@ -3454,10 +3301,12 @@
       canvas.onclick = function(e) {
         var r = canvas.getBoundingClientRect();
         burst(e.clientX - r.left, e.clientY - r.top);
+        if (canOpenThreads()) openLifeThreadsFromMenu();
       };
       canvas.onkeydown = function(e) {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
+          if (canOpenThreads()) return openLifeThreadsFromMenu();
           burst(w * (0.25 + Math.random() * 0.5), h * (0.3 + Math.random() * 0.4));
         }
       };
@@ -3512,191 +3361,258 @@
       livingLightRaf = requestAnimationFrame(draw);
     }
 
-    function renderLivingLightStage(payload) {
-      var counts = computeLivingLightCounts(payload);
-      var isChild = currentFamilyRole().key === 'child';
-      var guiding = getVisibleGuidingStars();
-      var pills = [];
-      if (!counts.hidden) {
-        if (guiding.length > 0) pills.push('<span class="gt-light-stat gold">✧ ' + guiding.length + ' guiding star' + (guiding.length === 1 ? '' : 's') + '</span>');
-        if (counts.gratitude > 0) pills.push('<span class="gt-light-stat gold">✦ ' + counts.gratitude + ' gratitude</span>');
-        if (counts.memories > 0) pills.push('<span class="gt-light-stat sky">◉ ' + counts.memories + ' memor' + (counts.memories === 1 ? 'y' : 'ies') + ' kept</span>');
-        if (counts.wins > 0) pills.push('<span class="gt-light-stat mint">★ ' + counts.wins + ' star' + (counts.wins === 1 ? '' : 's') + '</span>');
-        if (counts.careDone > 0) pills.push('<span class="gt-light-stat emerald">● ' + counts.careDone + ' care protected</span>');
-      }
-      var headline = counts.hidden
-        ? 'Your lights stay private here.'
-        : guiding.length > 0
-          ? 'Progress & gratitude light up the Guiding Stars above.'
-          : counts.total > 0
-            ? counts.total + ' living light' + (counts.total === 1 ? '' : 's') + ' — time passes, kept moments stay infinite.'
-            : 'You are never alone — tap the sky or keep your first light.';
-      var openThreadsBtn = (!counts.hidden)
-        ? '<button type="button" class="gt-light-btn" onclick="if(window.__gtThreads)window.__gtThreads.open();">✶ Family Sky</button>'
-        : '';
-      var mapBody = isChild
-        ? '<li><strong>Our living sky:</strong> Every kind moment, win, and shared memory becomes a warm light right here.</li>' +
-          '<li><strong>Family Sky:</strong> Opens everyone’s rising threads side by side, connected by shared-moment arcs.</li>'
-        : '<li><strong>Family threads (GrowingTogether):</strong> Each person rises through the years side by side. Shared moments draw glowing arcs between two people.</li>' +
-          '<li><strong>Guiding Stars above:</strong> Loved ones remembered by a Memory Year in <em>Family Sky → Configure</em> rest in the upper canopy. Every win, care step, or thank-you sends golden light upward so their star glows brighter.</li>' +
-          '<li><strong>Our Living Light &amp; YUTORI:</strong> Only real saved records add lights — missing days stay calm, never treated as failure.</li>' +
-          '<li><strong>Foundations (FINORA, parents only):</strong> Financial clarity stays quietly behind the scenes so your heart stays with family.</li>';
-      return '<section class="gt-living-light" aria-label="Our Living Light — gratitude and kept moments">' +
-        '<div class="gt-living-light-top">' +
-          '<div><div class="gt-chapter-kicker" style="margin:0 0 2px;">✦ Our Living Light</div>' +
-          '<p id="gt-living-whisper" class="gt-living-whisper">' + escapeHtml(headline) + '</p></div>' +
-          (pills.length ? '<div class="gt-light-stats">' + pills.join('') + '</div>' : '') +
-        '</div>' +
-        '<canvas id="gt-living-light-canvas" class="gt-living-light-canvas' + (guiding.length ? ' has-stars' : '') + '" role="button" tabindex="0" aria-label="Tap or press Enter to send a warm gratitude spark upward through your living sky" title="Tap anywhere in the sky to send a warm spark"></canvas>' +
-        '<div class="gt-living-light-actions">' +
-          '<button type="button" class="gt-light-btn warm" onclick="App.openCompanion(\'jar\')">✦ Say thank you</button>' +
-          '<button type="button" class="gt-light-btn" onclick="App.openQuickAdd()">+ Keep a moment</button>' +
-          openThreadsBtn +
-          '<button type="button" class="gt-growth-launch gt-light-btn subtle" aria-haspopup="dialog" aria-controls="gt-growth" onclick="App.openGrowth()">▶ Story of growth</button>' +
-        '</div>' +
-        '<details class="gt-sky-map"><summary>How everything connects</summary><ul>' + mapBody + '</ul></details>' +
-      '</section>';
+    function homeSteps(payload) {
+      const seen = new Set();
+      return [...(payload.proactiveAlerts||[]), ...(payload.actionQueue||[])].filter(step=>{
+        const id = step.rowIndex ? step.sourceKey+'|'+step.rowIndex : step.title;
+        if (!step.title || seen.has(id)) return false;
+        seen.add(id); return true;
+      });
     }
-
+    function followStep(index) {
+      const step=homeSteps(state.screenCache.HOME||{})[index];
+      if (!step) return;
+      const screen=step.screenKey || 'CARE';
+      if (screen==='HOME' || !state.screens.some(s=>s.key===screen)) return openDiscovery('attention');
+      navigate(screen, '', step.sourceKey, step.rowIndex);
+    }
+    function skySetup() {
+      document.getElementById('modal-title').textContent='Family Sky';
+      document.getElementById('modal-body').innerHTML='<p>Family Sky uses the shared journal. Ask the workbook owner to enable it for your family.</p><p>For owners, add the parent account to ALLOWED_USERS and FAMILY_PARENT_USERS in Apps Script properties. Run setupFamilyJournal_ as that parent, then reload and configure your circle.</p>';
+      openDialog('modal-backdrop');
+    }
+    function keepMoment() {
+      if (!canOpenThreads()) return;
+      if (!document.querySelector('family-journal')) navigate('HOME');
+      journalAction('add');
+    }
+    function journalAction(mode) {
+      const host=document.querySelector('family-journal');
+      if (!host) return;
+      if(host.parentElement.tagName==='DETAILS') host.parentElement.open=true;
+      host.requestAction(mode);
+    }
     function renderDashboard(payload) {
-      var child = payload.child || {};
-      var hidePersonal = state.privacyMode || Boolean(child.hidden);
-      var togetherText = hidePersonal ? 'Age & DOB hidden' : (child.togetherText || 'Growing together every day');
-      var stageLabel = hidePersonal ? '🔒 Privacy Mode' : getStageLabel(child.totalMonths);
-      var greeting = getPersonalGreeting();
-      var childName=visibleChildName(hidePersonal);
-      var role = currentFamilyRole();
-
-      var heroCardHtml = '<div class="hero-card gt-home-welcome" data-flow="today clock">' +
-        '<div class="hero-top"><div class="gt-welcome-main">' +
-          '<div class="gt-chapter-kicker">✦ Today, together</div>'+
-          '<h2 id="family-greeting" class="hero-greeting">' + narrativeMarkup(greeting) + '</h2>' +
-          '<div id="live-datetime" class="hero-datetime"></div>' +
-        '</div>' +
-        '<button type="button" class="gt-journey-meta gt-hero-meta-btn" onclick="App.openSettings(\'profile\')" title="Edit child name, DOB &amp; plan"><span class="gt-journey-label">'+escapeHtml(childName?'Growing with '+childName:'Our time together')+'</span>'+
-          '<strong class="gt-journey-age">' + escapeHtml(togetherText.replace(/ passed together$/i,'')) + '</strong>'+
-          '<span class="gt-journey-stage">' + escapeHtml(stageLabel) + '</span></button></div>' +
-        '<button type="button" id="welcome-rotator" class="hero-welcome-rotator" onclick="App.cycleWelcomeMessage()" title="Tap for next thought">' +
-          '<span class="gt-thought-mark" aria-hidden="true">✧</span>'+
-          '<span id="welcome-rotator-text" class="hero-welcome-text">' + narrativeMarkup('') + '</span>' +
-          '<span aria-hidden="true" class="gt-thought-next">↻</span>' +
-        '</button>' +
-      '</div>' + renderLivingLightStage(payload);
-
-      var constellationHtml = homeWidget('constellation') && payload.journeyConstellation && !hidePersonal
-        ? renderJourneyConstellation(payload.journeyConstellation)
-        : '';
-
-      var html = heroCardHtml;
-      var memberChosen = false;
-      try { memberChosen = window.localStorage.getItem('gt.memberChosen.v1') === '1'; } catch (e) {}
-      if (!memberChosen && !hidePersonal && role.key === 'parent') {
-        html += '<div class="gt-role-banner" style="flex-wrap:wrap;gap:8px;align-items:center;">' +
-          '<span><strong>Welcome — who is using this device?</strong> We will remember your view next time.</span>' +
-          '<div style="display:flex;flex-wrap:wrap;gap:6px;">' +
-            '<button type="button" class="quote-refresh-btn" onclick="try{window.localStorage.setItem(\'gt.memberChosen.v1\',\'1\');}catch(e){} App.setFamilyRole(\'mother\',\'Mom\');">Mom</button>' +
-            '<button type="button" class="quote-refresh-btn" onclick="try{window.localStorage.setItem(\'gt.memberChosen.v1\',\'1\');}catch(e){} App.setFamilyRole(\'father\',\'Dad\');">Dad</button>' +
-            '<button type="button" class="quote-refresh-btn" onclick="try{window.localStorage.setItem(\'gt.memberChosen.v1\',\'1\');}catch(e){} App.setFamilyRole(\'grandparent\');">Grandparent</button>' +
-            '<button type="button" class="quote-refresh-btn" onclick="try{window.localStorage.setItem(\'gt.memberChosen.v1\',\'1\');}catch(e){} App.setFamilyRole(\'child\');">Child</button>' +
-            '<button type="button" class="quote-refresh-btn" onclick="try{window.localStorage.setItem(\'gt.memberChosen.v1\',\'1\');}catch(e){} this.closest(\'.gt-role-banner\').remove();">Dismiss</button>' +
-          '</div></div>';
-      }
-      var journalHtml = '';
-      if (state.familyJournal && !hidePersonal && role.key !== 'child') {
-        journalHtml = state.openThreads ? '<family-journal data-open-threads></family-journal>' : '<family-journal></family-journal>';
-        state.openThreads = false;
-      }
-      if (role.key !== 'parent' && !hidePersonal && !memberChosen && !(state.appearance && state.appearance.familyMemberName)) {
-        var roleTips = {
-          mother: 'Maternal care rhythm, feeding & comfort notes, and gentle daily priorities.',
-          father: 'Vaccine logistics, clinic dates, SSY/SIP timing, and family presence.',
-          grandparent: 'Warmth, blessings, milestones & Star Jar wins without ledger clutter.',
-          aunt_uncle: 'Playful bonding sparks, story moments & keepsake gifts.',
-          child: 'Keepsake view: stories, memories, and your glowing Thumbs-Up Star Jar.',
-          caregiver: 'Daily care cadence, safety details & clinic schedules.'
-        };
-        html += '<div class="gt-role-banner"><span><strong>' + role.emoji + ' ' + escapeHtml(role.label) + ' Lens:</strong> ' + escapeHtml(roleTips[role.key] || role.hint) + '</span>' +
-          '<button type="button" class="quote-refresh-btn" onclick="App.openFamilyRoleModal()">Switch</button></div>';
-      }
-      var reminders=role.key==='child'?'':renderProactiveSpotlight(payload.proactiveAlerts,payload.actionQueue);
-      var predictionsCard=role.key==='child'?'':renderProactivePredictionsCard(payload);
-      var doneTodayCard=role.key==='child'?'':renderCompletedTodayCard(payload.completedToday);
-      var rawAq = payload.actionQueue || [];
-      var alertKeys = {};
-      (payload.proactiveAlerts || []).forEach(function(a) {
-        if (a.sourceKey && a.rowIndex) alertKeys[a.sourceKey + '|' + Number(a.rowIndex)] = true;
-      });
-      var dedupedAq = rawAq.filter(function(it) {
-        return !(it.sourceKey && it.rowIndex && alertKeys[it.sourceKey + '|' + Number(it.rowIndex)]);
-      });
-      var nextActions=role.key!=='child'&&dedupedAq.length?renderActionQueue(dedupedAq):(role.key!=='child'&&rawAq.length?renderActionQueue(rawAq):'');
-      var oxygen=renderIntentionalLiving();
-      if(reminders||predictionsCard||doneTodayCard||nextActions){
-        html+='<div class="gt-story-divider"><span>01</span><div><strong>Smart Brief &amp; Next Steps</strong></div></div>';
-      }
-      html+='<div class="gt-priorities"><div class="gt-brief">'+reminders+predictionsCard+doneTodayCard+'</div>'+
-        (nextActions ? '<div class="gt-home-today">'+nextActions+'</div>' : '')+'</div>';
-      if(journalHtml) html += journalHtml;
-      var quietExtras = '';
-      if (oxygen) quietExtras += '<div id="intentional-living-slot">'+oxygen+'</div>';
-      if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() !== 'false') {
-        var practices=renderHomePhilosophyStrip(payload);
-        if(practices) quietExtras += practices;
-      }
-      if (quietExtras) {
-        html += '<details class="gt-more-quiet"><summary>More tools · Daily rhythm, Star Jar &amp; Focus Notes</summary><div class="gt-more-quiet-body">' + quietExtras + '</div></details>';
-      }
-      var story = homeWidget('chapter')?renderLivingStoryCard(payload):'';
-      if(constellationHtml || story || homeWidget('wisdom') || homeWidget('constellation'))html+='<div class="gt-story-divider"><span>02</span><div><strong>Explore chapters &amp; records</strong></div></div>';
-      if(constellationHtml || story) html += '<div class="gt-home-story-grid">'+story+constellationHtml+'</div>';
-      if(homeWidget('constellation')&&!constellationHtml && !hidePersonal) html += renderFourPillarSpectrum(payload);
-      if(homeWidget('wisdom'))html += '<div id="daily-wisdom-slot">'+renderWisdomCard()+'</div>';
-      // Detailed records remain accessible without repeating every experience.
-      var overview='';
-      if (payload.domainInsights && payload.domainInsights.length > 0) {
-        overview += renderDomainInsights(payload.domainInsights, true);
-      }
-
-      if (payload.analytics) {
-        overview += renderAnalytics(payload.analytics);
-      }
-
-      if (payload.littleWins && payload.littleWins.enabled && String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() === 'false') {
-        overview += renderLittleWins(payload.littleWins);
-      }
-
-      if (payload.highlights && payload.highlights.length > 0) {
-        if(state.collapsedSections['__HIGHLIGHTS__']===undefined)state.collapsedSections['__HIGHLIGHTS__']=true;
-        var hlCollapsed = state.collapsedSections['__HIGHLIGHTS__']&&!state.searchQuery ? ' is-collapsed' : '';
-        overview += '<div class="card' + hlCollapsed + '"><div class="card-title is-collapsible" onclick="App.toggleSection(this, \'__HIGHLIGHTS__\')"><span>✦ Journey Snapshot</span><span class="collapse-chevron">▾</span></div><div class="card-body"><div class="card-body-inner">';
-        payload.highlights.forEach(function(h) {
-          var emoji = getEmojiForIcon(h.iconKey, h.screenName);
-          overview += '<div class="item-row"'+recordLinks(h)+' style="cursor:pointer;" onclick="App.navigate(\'' + escapeHtml(h.screenKey) + '\')">' +
-            '<div class="item-top"><div class="item-main">' + emoji + ' ' + escapeHtml(experienceName(h.screenKey,h.screenName)) + '</div>' +
-            '<span class="badge">' + h.totalRecords + '</span></div>' +
-            '<div class="item-sub">' + escapeHtml(h.sourceTitle) + '</div>' +
-            '</div>';
-        });
-        overview += '</div></div></div>';
-      }
-
-      if (payload.sections && payload.sections.length > 0) {
-        overview += '<div class="sections-grid">' + renderSections(payload.sections, true) + '</div>';
-      }
-
-      if(overview&&(homeWidget('overview')||state.searchQuery)){
-        if(state.collapsedSections['__HOME_OVERVIEW__']===undefined)state.collapsedSections['__HOME_OVERVIEW__']=true;
-        var folded=state.collapsedSections['__HOME_OVERVIEW__']&&!state.searchQuery?' is-collapsed':'';
-        html+='<div class="card gt-home-overview'+folded+'"><div class="card-title is-collapsible" onclick="App.toggleSection(this, \'__HOME_OVERVIEW__\')"><span>✦ Family overview</span><span class="gt-quiet-label">Facts, summaries &amp; records</span><span class="collapse-chevron">▾</span></div><div class="card-body"><div class="card-body-inner gt-overview-content">'+overview+'</div></div></div>';
-      }
-      return html;
+      const child=payload.child||{}, hidden=state.privacyMode||child.hidden;
+      const name=visibleChildName(hidden), age=hidden?'':child.togetherText||'';
+      const journal=!hidden && canOpenThreads();
+      const steps=hidden?[]:homeSteps(payload);
+      const story=payload.livingStory||{};
+      const invitation=(!hidden && story.livingMomentText)||'Let your child choose something to show you. Give them five minutes of your full attention.';
+      const care=state.screenCache.CARE?.sections?.find(s=>s.sourceKey===scheduleKey);
+      const ov=care && !hidden ? buildClientImmunisationOverview(care) : null;
+      const home='<section class="family-home"><div class="family-overline">Today, together</div>'+
+        '<h2 id="family-greeting" aria-label="'+escapeHtml(getPersonalGreeting())+'">'+narrativeMarkup(getPersonalGreeting())+'</h2>'+
+        (age||name?'<button class="family-age" onclick="App.openSettings(\'profile\')">'+escapeHtml([name,age].filter(Boolean).join(' · '))+'</button>':'')+
+        '<canvas class="gt-living-light-canvas" id="gt-living-light-canvas" role="button" tabindex="0" aria-label="'+(journal?'Open Family Sky':'Light up the sky')+'"></canvas>'+
+        '<div class="family-tools">'+
+        (journal?'<button class="warm" onclick="App.journalAction(\'thank\')">✦ Say thank you</button>'+
+         '<button onclick="App.journalAction(\'add\')">+ Keep a moment</button><button onclick="App.openLifeThreadsFromMenu()">Family Sky</button>':
+         !hidden?'<button onclick="App.openQuickAdd()">+ Add a record</button><button onclick="App.skySetup()">Set up Family Sky</button>':'')+
+        '<button class="gt-growth-launch" onclick="App.openGrowth()">Story of growth</button>'+
+        (!hidden && companionAllowed()?'<button onclick="App.openCompanion(\'jar\')">Thumbs-Up Jar</button>':'')+'</div></section>';
+      return home+'<div class="family-today"><section><div class="family-overline">Up next</div>'+
+        steps.slice(0,2).map((a,i)=>'<button class="family-row" onclick="App.followStep('+i+')"><span><strong>'+escapeHtml(a.title)+'</strong><small>'+
+          escapeHtml(a.dueText||a.dueDate||a.status||currentExperienceName(a.screenKey||'CARE'))+'</small></span><span>›</span></button>').join('')+
+        (!steps.length?'<p>'+(hidden?'Personal details are hidden.':'No reminders waiting.')+'</p>':'')+
+        (steps.length>2?'<details><summary>'+(steps.length-2)+' more reminders</summary>'+steps.slice(2).map((a,i)=>'<button class="family-row" onclick="App.followStep('+(i+2)+')">'+escapeHtml(a.title)+'</button>').join('')+'</details>':'')+
+        '<div id="care-progress">'+progressLink(ov)+'</div></section><section><div class="family-overline">Try this together</div><p>'+
+        escapeHtml(invitation)+'</p>'+(companionAllowed()&&!hidden?'<button class="family-link" onclick="App.openContextualLumi()">Ask Lumi for an idea ›</button>':'')+
+        '</section></div>'+(journal?'<details class="family-journal-wrap"'+(state.openThreads?' open':'')+'><summary>Our shared journal</summary><family-journal'+
+          (state.openThreads?' data-open-threads':'')+'></family-journal></details>':'');
+    }
+    function progressLink(ov) {
+      return ov?.total?'<button class="family-link" onclick="App.navigate(\'CARE\',\'immunisation-schedule-card\')">Immunisation progress · '+ov.pct+'% ›</button>':'';
     }
 
-    // ========================================================================
-    // Stage 1 Living Companion & Stage 2 Gemini Story Advisor Drawer
-    // ========================================================================
-    // Local context signals are not attached to AI requests. Drafts contain
-    // general questions only and require explicit submission.
+    // One chapter, one list. Store only the selection and page, never copies of records.
+    var chapterView = { section: 0, page: 0, filter: 'all' };
+    var scheduleKey = 'IMMUNISATION_SCHEDULE';
+    function recordSections(payload) {
+      return (payload.sections || []).filter(s => !s.hideGenericCard && !s.missing &&
+        !/^FINANCIAL_(ACCOUNTS|PROJECTIONS|SHORTFALL)$/.test(s.sourceKey));
+    }
+    function selectChapter(section, filter, page) {
+      chapterView = {section, filter, page};
+      state.searchQuery = '';
+      renderActiveScreen(state.screenCache[state.activeScreen], false);
+    }
+    function chapterTitle(s) {
+      return ({IMMUNISATION_SCHEDULE:'Immunisation', GROWTH_CHECKUPS:'Growth & checkups',
+        HEALTH_HISTORY:'Health history',CLINICAL_GUIDE:'Clinical guide'})[s.sourceKey] || s.title || s.sourceKey;
+    }
+    function pageButtons(page, total, command) {
+      if (total <= 1) return '';
+      return '<div class="family-pages"><button '+(page?'':'disabled')+' onclick="'+command+'('+(page-1)+')">Previous</button>'+
+        '<span aria-live="polite">'+(page+1)+' of '+total+'</span><button '+(page+1<total?'':'disabled')+' onclick="'+command+'('+(page+1)+')">Next</button></div>';
+    }
+    function renderRecords(payload) {
+      const sections = recordSections(payload), key = state.activeScreen;
+      const view = chapterView;
+      if (state.focusSectionId === 'immunisation-schedule-card') { view.source = scheduleKey; state.focusSectionId = ''; }
+      if (view.source) {
+        view.section = Math.max(0, sections.findIndex(s=>s.sourceKey===view.source));
+        delete view.source;
+      }
+      if (!sections[view.section]) view.section = 0;
+      const s = sections[view.section];
+      const heading = {CARE:'Care at a glance',EXPLORE:'What sparked curiosity?',FUTURE:'Plans for the years ahead',JOURNAL:'Moments to remember'};
+      let html = '<section class="family-book"><div class="family-overline">'+escapeHtml(currentExperienceName(key))+'</div><h2>'+
+        escapeHtml(heading[key] || currentExperienceName(key))+'</h2>';
+      const idea = !state.privacyMode && payload.ageFocusStream?.items?.find(item=>item.idea);
+      if (key==='EXPLORE' && idea) html+='<p><strong>'+escapeHtml(idea.title)+'</strong> · '+escapeHtml(idea.idea)+'</p>';
+      if (key==='JOURNAL' && canOpenThreads()) html += '<family-journal></family-journal>';
+      if (key==='FUTURE') {
+        const finance=readConfiguredWorldLinks().finora;
+        html += finance ? '<a class="family-link" target="_top" href="'+escapeHtml(finance)+'">Financial review in FINORA ↗</a>' :
+          '<button class="family-link" data-worlds>Find FINORA in the solar system</button>';
+      }
+      if (!s) return html+'<p>No records available here yet.</p></section>';
+      html += '<div class="family-tabs">'+sections.map((item,i)=>
+        '<button aria-pressed="'+(i===view.section)+'" onclick="App.selectChapter('+i+',\'all\',0)">'+escapeHtml(chapterTitle(item))+'</button>').join('')+'</div>';
+      if (state.privacyMode) return html+'<p>Privacy mode is on. Turn it off in Settings to review personal records.</p></section>';
+      const vaccination = s.sourceKey===scheduleKey;
+      let rows = (s.rows||[]).map((r,i)=>({r,i}));
+      if (vaccination) {
+        const ov = buildClientImmunisationOverview(s);
+        rows = ov.items.map(item=>({...rows[item.order],item}));
+        html += '<button class="family-progress" id="immunisation-schedule-card" onclick="App.selectChapter('+view.section+',\'all\',0);document.getElementById(\'dose-filters\').focus()">'+
+          '<span>Immunisation progress <b>'+ov.pct+'%</b></span><progress value="'+ov.done+'" max="'+(ov.total||1)+'"></progress>'+
+          '<span>'+ov.done+' of '+ov.total+' completed · '+(ov.total-ov.done)+' pending'+(ov.overdue?' · '+ov.overdue+' overdue':'')+'</span></button>';
+        const groups = {all:'All active',pending:'Pending',done:'Completed'};
+        if (ov.inactiveCount) groups.inactive='Other';
+        if (!groups[view.filter]) view.filter='all';
+        html += '<div id="dose-filters" tabindex="-1" class="family-tabs small">'+Object.keys(groups).map(k=>
+          '<button aria-pressed="'+(view.filter===k)+'" onclick="App.selectChapter('+view.section+',\''+k+'\',0)">'+groups[k]+'</button>').join('')+'</div>';
+        rows = rows.filter(({item})=>item.inactive ? view.filter==='inactive' :
+          view.filter==='all'||(view.filter==='pending'&&!item.done)||(view.filter==='done'&&item.done));
+      }
+      if (state.searchQuery) rows=rows.filter(({r})=>String(r[s.primaryHeader]||'').toLowerCase().includes(state.searchQuery.toLowerCase()));
+      const count = 5, total = Math.ceil(rows.length/count);
+      view.page = Math.max(0,Math.min(view.page,total-1));
+      html += '<div class="family-list">'+rows.slice(view.page*count,(view.page+1)*count).map(({r,i,item})=>{
+        const title = item ? item.vaccineName : r[s.primaryHeader] || r.Title || ('Record '+(i+1));
+        const status = item ? item.status : r[s.statusHeader] || '';
+        const detail = item ? [item.ageStage,item.done?item.givenDateReadable:item.dueDateReadable].filter(Boolean).join(' · ')
+          : r[s.dateHeader] || r[s.secondaryHeader] || r.Detail || '';
+        return '<button class="family-row" onclick="App.inspectRecord('+i+')"><span><strong>'+escapeHtml(title)+'</strong><small>'+escapeHtml(detail)+'</small></span>'+
+          '<em class="'+(item?.done?'kept':item?.isOverdue?'late':'')+'">'+escapeHtml(status)+'</em><span aria-hidden="true">›</span></button>';
+      }).join('')+(rows.length?'':'<p>No matching records.</p>')+'</div>'+pageButtons(view.page,total,'App.recordPage');
+      const add = (state.forms||[]).find(f=>f.sourceKey===s.sourceKey && f.mode==='APPEND');
+      if (add) html+='<button class="family-link" data-key="'+escapeHtml(add.formKey)+'" onclick="App.openQuickForm(this.dataset.key)">+ '+escapeHtml(add.title)+'</button>';
+      if (key==='CARE' && payload.charts?.length && s.sourceKey==='GROWTH_CHECKUPS')
+        html+='<details><summary>Growth charts</summary>'+renderCharts(payload.charts)+'</details>';
+      return html+'</section>';
+    }
+
+    function inspectRecord(i) {
+      if(state.privacyMode) return;
+      const s = recordSections(state.screenCache[state.activeScreen])[chapterView.section];
+      const r = s?.rows[i];
+      if (!r) return;
+      const body = document.getElementById('modal-body');
+      document.getElementById('modal-title').textContent = r[s.primaryHeader] || chapterTitle(s);
+      const dose = s.sourceKey===scheduleKey;
+      const done = dose && buildClientImmunisationOverview({rows:[r]}).done>0;
+      const allowed = s.editableHeaders || [];
+      const canWrite = Number.isInteger(r._rowIndex) && allowed.length>0;
+      const visible = s.fields?.map(f=>f.headerName);
+      const fields = Object.keys(r).filter(h=>!h.startsWith('_') && h!==s.primaryHeader && (!visible || visible.includes(h) || allowed.includes(h)));
+      const editable = fields.filter(h=>canWrite && allowed.includes(h) && !(r._formulaColumns||[]).includes(h));
+      const readonly = fields.filter(h=>!editable.includes(h) && r[h]!=null && r[h]!=='');
+      const form = document.createElement('form');
+      form.className = 'family-editor';
+      const inputs = new Map();
+      const extra = document.createElement('details');
+      extra.innerHTML = '<summary>Brand, batch and clinic</summary>';
+      for (const h of editable) {
+        const label = document.createElement('label');
+        label.textContent = h;
+        const input = document.createElement(/notes|remarks|detail|description/i.test(h)?'textarea':'input');
+        input.className = 'form-control';
+        if (h==='Done'||typeof r[h]==='boolean') {
+          input.type='checkbox';
+          input.checked=h==='Done'?done:r[h];
+          input.className='';
+        } else {
+          if (/date/i.test(h)) input.type='date';
+          else if (typeof r[h]==='number'||/^Actual (Weight|Length|Head)/.test(h)) { input.type='number';input.step='any'; }
+          input.value = r[h]??'';
+        }
+        label.append(input);
+        if (dose && ['Brand Name','Manufacturer','Batch No.','Expiry Date','Place & Doctor'].includes(h)) extra.append(label);
+        else form.append(label);
+        inputs.set(h,input);
+      }
+      if(extra.children.length>1) form.append(extra);
+      const given = inputs.get('Given Date'), check=inputs.get('Done');
+      if (given) given.max = getTodayIso();
+      if(dose && given && check) {
+        given.oninput = () => { check.checked=!!given.value; };
+        check.onchange = () => { if(!check.checked) given.value=''; };
+      }
+      const details = document.createElement('dl');
+      for (const h of readonly) {
+        const name=document.createElement('dt'), value=document.createElement('dd');
+        name.textContent=h.replace(/^🔒\s*/,''); value.textContent=String(r[h]);
+        details.append(name,value);
+      }
+      form.prepend(details);
+      const message = document.createElement('p');
+      message.setAttribute('role','status');
+      form.append(message);
+      const read = input => input.type==='checkbox'?input.checked:input.type==='number' && input.value!==''?Number(input.value):input.value;
+      const initial = new Map([...inputs].map(([k,input])=>[k,read(input)]));
+      let saving=false;
+      function save(remove) {
+        if(saving || state.privacyMode) return;
+        const changes = {};
+        if(remove) {
+          if (!confirm('Remove the administration date, brand, batch and clinic details? The scheduled dose and notes will stay.')) return;
+          for(const h of ['Done','Given Date','Brand Name','Manufacturer','Batch No.','Expiry Date','Place & Doctor'])
+            if(inputs.has(h)) changes[h]=h==='Done'?false:'';
+        } else {
+          for(const [h,input] of inputs) if(read(input)!==initial.get(h)) changes[h]=read(input);
+          if (dose && check && given && check.checked && !given.value && (!done || initial.get('Given Date'))) {
+            message.textContent='Enter the date the vaccine was given.';given.focus();return;
+          }
+          if (dose && given?.value && check && !done) changes.Done=true;
+        }
+        if (!Object.keys(changes).length) { message.textContent='No changes to save.';return; }
+        changes._expected = {};
+        for(const h of [s.primaryHeader,...editable]) changes._expected[h]=r[h]??'';
+        saving=true;
+        form.querySelectorAll('button').forEach(b=>b.disabled=true);
+        message.textContent='Saving…';
+        function failed() {
+          message.textContent='Save could not be confirmed. Close and refresh before retrying.';
+        }
+        google.script.run.withFailureHandler(failed).withSuccessHandler(res=>{
+          if(!res?.success){ message.textContent=res?.error||'Save failed. Refresh and retry.';return; }
+          if (form.isConnected) closeModal();
+          if(dose) chapterView.filter='all';
+          showToast('ok',remove?'Administration removed':'Record saved',chapterTitle(s));
+          requestInitialData(true);
+        }).updateSourceRecord(s.sourceKey,r._rowIndex,changes,crypto.randomUUID(),SESSION_TICKET);
+      }
+      if (editable.length) {
+        const saveBtn=document.createElement('button');
+        saveBtn.className='btn-primary';saveBtn.textContent=dose&&!done?'Save dose details':'Save changes';
+        form.append(saveBtn);
+        if (done && given && (check || r._formulaColumns?.includes('Done'))) {
+          const remove=document.createElement('button');
+          remove.type='button';remove.className='family-link';remove.textContent='Remove administration';
+          remove.onclick=()=>save(true);
+          form.append(remove);
+        }
+      } else {
+        message.textContent=s.writeMode==='APPEND_ONLY'?'This log accepts new entries only.':'Read-only record';
+      }
+      form.onsubmit=e=>{e.preventDefault();save(false);};
+      body.replaceChildren(form);
+      openDialog('modal-backdrop');
+    }
+
     function lumiSuggestions(screenKey){
       var k=String(screenKey||'HOME').toUpperCase(),p=state.screenCache[k]||{},home=state.screenCache.HOME||{};
       var q=state.privacyMode?[]:(home.actionQueue||p.actionQueue||[]),alerts=state.privacyMode?[]:(home.proactiveAlerts||state.proactiveAlerts||[]);
@@ -3777,7 +3693,7 @@
     function openCompanion(tabKey) {
       if (!state.hasInitialized || state.loadingKind==='refresh') return;
       if (String(state.settings.COMPANION_ENABLED || 'true').toLowerCase() === 'false') { showToast('info', 'Lumi is off', 'Enable the companion in Settings to use it.'); return; }
-      state.companionTab = tabKey || 'story';
+      state.companionTab = tabKey === 'jar' ? 'jar' : 'story';
       openDialog('companion-backdrop');
       syncLumiIdentity();
       renderCompanionTab(state.companionTab);
@@ -3828,7 +3744,7 @@
       var tabs = [
         {key:'app',label:'Appearance',icon:'◐',description:'Palette and light or dark mode'},
         {key:'universe',label:'Living Universe',icon:'✧',description:'Background, motion and welcome'},
-        {key:'together',label:'Together',icon:'♡',description:'Daily rhythm and home sections'},
+        {key:'together',label:'Navigation',icon:'◇',description:'Show or hide the bottom bar'},
         {key:'profile',label:'Child & Family',icon:'⌂',description:'Shared family profile'},
         {key:'domains',label:'Intelligence & Lumi',icon:'✦',description:'Assistant, guidance and priorities'},
         {key:'advanced',label:'Privacy & Advanced',icon:'◇',description:'Shared configuration and privacy'},
@@ -3840,14 +3756,7 @@
       if(!selected){
         state.settingsTab='overview';
         tabEl.innerHTML='';
-        var activeRole = currentFamilyRole();
-        var chosenAt = '';
-        try {
-          var rawTs = window.localStorage.getItem('gt.memberChosenAt');
-          if (rawTs) chosenAt = ' · remembered ' + new Date(rawTs).toLocaleDateString();
-        } catch (e) {}
-        body.innerHTML='<div class="gt-settings-intro"><h3>Make this space yours</h3><p class="item-sub">Choose what to change. Your family records stay as they are.</p></div><div class="gt-settings-menu">'+
-          '<button type="button" class="gt-settings-destination" onclick="App.closeSettings();App.openFamilyRoleModal();"><span class="gt-discover-icon" aria-hidden="true">'+activeRole.emoji+'</span><span class="gt-discover-copy"><strong>Who is using this device</strong><small>Viewing as '+escapeHtml(activeRole.label)+escapeHtml(chosenAt)+' · switch view here</small></span><span aria-hidden="true">›</span></button>'+
+        body.innerHTML='<div class="gt-settings-menu">'+
           tabs.map(function(t){return '<button type="button" class="gt-settings-destination" data-settings-key="'+t.key+'" onclick="App.renderSettingsTab(this.dataset.settingsKey)"><span class="gt-discover-icon" aria-hidden="true">'+t.icon+'</span><span class="gt-discover-copy"><strong>'+t.label+'</strong><small>'+t.description+'</small></span><span aria-hidden="true">›</span></button>';}).join('')+'</div>';
         body.querySelector('.gt-settings-menu').insertAdjacentHTML('afterbegin','<button type="button" class="gt-settings-destination" data-world-settings><span class="gt-discover-icon" aria-hidden="true">◎</span><span class="gt-discover-copy"><strong>World links</strong><small>YUTORI, GrowingTogether and FINORA</small></span><span aria-hidden="true">›</span></button>');
         body.scrollTop=0;
@@ -3857,7 +3766,7 @@
       if (state.settingsTab === 'app') body.innerHTML = renderAppearanceStudio();
       else if (state.settingsTab === 'universe') body.innerHTML = renderUniverseStudio();
       else if (state.settingsTab === 'advanced') body.innerHTML = renderSettingsAppView(sp);
-      else if (state.settingsTab === 'together') body.innerHTML = renderHomePreferences()+renderIntentionalSettings();
+      else if (state.settingsTab === 'together') body.innerHTML='<label class="family-toggle"><input type="checkbox" onchange="App.toggleSidebarCollapse()" '+(document.body.hasAttribute('data-hide-nav')?'':'checked')+'> Show bottom navigation</label><p class="item-sub">You can always use Find to open a chapter.</p>';
       else if (state.settingsTab === 'profile') body.innerHTML = renderSettingsProfileView(sp);
       else if (state.settingsTab === 'guide') body.innerHTML = renderFamilyGuide();
       else body.innerHTML = renderLumiPreferences()+renderSettingsDomainsView(sp);
@@ -3870,7 +3779,6 @@
         '<div class="gt-family-dedication"><strong>✦ '+escapeHtml(name?'Inspired by '+name+' — our little light.':'Inspired by our little light.')+'</strong><p>A reminder to bring warmth to others, hope to new beginnings, and grace to ordinary moments.</p></div>'+
         FAMILY_PILLARS.map(function(p){return '<details class="gt-principle"><summary><strong>'+p[0]+'</strong><span>'+escapeHtml(p[1])+'</span></summary><p>'+escapeHtml(p[2])+'</p></details>';}).join('')+
         '<details class="gt-principle"><summary><strong>Digital freedom</strong><span>Be social, not scroll-driven</span></summary><p>Family preference: avoid routine screen entertainment and reels before age two. After two, choose purposeful, supervised use, with an optional 30-minute family limit. Adults model phone-free meals, movement and conversations. Child routines follow age, development and care needs.</p></details>'+
-        '<details class="gt-principle"><summary><strong>Return to stillness</strong><span>Night reflection</span></summary><p>What mattered today? What did I finish? What small wins can I acknowledge? Where did I lose focus? Did I restart? What did I contribute to my relationships? What is one thing to improve tomorrow?</p><button class="btn-secondary" onclick="App.closeSettings();App.openCompanion(\'reflect\')">Open reflection</button></details>'+
         '<p class="gt-quiet-label">No child, relationship or happiness scores. Feeling upset is human; peace includes honest emotions, boundaries and seeking help when needed.</p></div>';
     }
     function renderFamilyGuide() {
@@ -3975,33 +3883,15 @@
 
     function renderSettingsProfileView(sp) {
       var p = sp.profile || {};
-      var stepNum = parseFloat(String(p.stepUpPctRaw || '10').replace(/[^\d.]/g, ''));
-      if (isNaN(stepNum)) stepNum = 10;
-      else if (stepNum <= 1) stepNum = Math.round(stepNum * 100);
-
-      var role = currentFamilyRole();
-      var roleSelector = '<div class="card gt-studio" style="margin-bottom:12px;"><div class="card-title">Active Family Member Perspective</div>' +
-        '<p class="item-sub">Switch between family members (Mother, Father, Grandparent, Uncle/Aunt, Child) — each member gets a tailored home perspective.</p>' +
-        '<div class="gt-role-grid">' + FAMILY_ROLES.map(function(r) {
-          return '<button type="button" class="gt-role-btn" aria-pressed="' + String(r.key === role.key) + '" onclick="App.setFamilyRole(\'' + r.key + '\'); App.renderSettingsTab(\'profile\');">' +
-            '<strong>' + r.emoji + ' ' + escapeHtml(r.label) + '</strong><small>' + escapeHtml(r.hint) + '</small></button>';
-        }).join('') + '</div></div>';
-
-      return roleSelector + '<form onsubmit="event.preventDefault(); App.submitDynamicSettings(\'profile\', this);">' +
-        '<div class="item-sub" style="margin-bottom:10px;">Safely updates non-formula parameters in <strong>SETUP &amp; MASTER DATA</strong> &amp; <strong>FINANCIAL PLANNING</strong> (formula cells remain locked).</div>' +
+      if (state.privacyMode) return '<p>Turn off privacy mode to edit the family profile.</p>';
+      return '<form onsubmit="event.preventDefault(); App.submitDynamicSettings(\'profile\', this);">' +
         '<div class="analytics-charts-grid" style="margin-bottom:10px;gap:10px;">' +
           '<div class="form-group"><label class="form-label">Child Display Name</label><input class="form-control" name="childName" value="' + escapeHtml(p.childName || '') + '"></div>' +
-          '<div class="form-group"><label class="form-label">Central Date of Birth</label><input class="form-control" type="date" name="dob" value="' + escapeHtml(normalizeDateForInput(p.dob || '')) + '"></div>' +
+          '<div class="form-group"><label class="form-label">Date of birth</label><input class="form-control" type="date" name="dob" value="' + escapeHtml(normalizeDateForInput(p.dob || '')) + '"></div>' +
           '<div class="form-group"><label class="form-label">Due Soon Alert Window (Days)</label><input class="form-control" type="number" min="7" max="180" name="dueSoonDays" value="' + escapeHtml(p.dueSoonDays || '30') + '"></div>' +
           '<div class="form-group"><label class="form-label">Document Renewal Window (Days)</label><input class="form-control" type="number" min="15" max="365" name="docAlertDays" value="' + escapeHtml(p.docAlertDays || '90') + '"></div>' +
-          '<div class="form-group"><label class="form-label">Planned Monthly SSY (₹)</label><input class="form-control" type="number" min="0" step="250" name="plannedSsyMonthly" value="' + escapeHtml(String(p.plannedSsyMonthly || '2500').replace(/[^\d.]/g, '')) + '"></div>' +
-          '<div class="form-group"><label class="form-label">Planned Monthly MF SIP (₹)</label><input class="form-control" type="number" min="0" step="250" name="plannedMfMonthly" value="' + escapeHtml(String(p.plannedMfMonthly || '1000').replace(/[^\d.]/g, '')) + '"></div>' +
-          '<div class="form-group"><label class="form-label">Tentative Investment Start Date</label><input class="form-control" type="date" name="plannedStartDate" value="' + escapeHtml(normalizeDateForInput(p.plannedStartDate || '')) + '"></div>' +
-          '<div class="form-group"><label class="form-label">Comfortable Monthly Push (₹)</label><input class="form-control" type="number" min="500" step="500" name="comfortablePush" value="' + escapeHtml(String(p.comfortablePush || '5000').replace(/[^\d.]/g, '')) + '"></div>' +
-          '<div class="form-group"><label class="form-label">Annual SIP Step-Up (%)</label><input class="form-control" type="number" min="0" max="25" step="1" name="stepUpPctRaw" value="' + stepNum + '"></div>' +
-          '<div class="form-group"><label class="form-label">Schooling Buffer (Ages 3–17 ₹)</label><input class="form-control" type="number" min="0" step="1000" name="schoolingBuffer" value="' + escapeHtml(String(p.schoolingBuffer || '0').replace(/[^\d.]/g, '')) + '"></div>' +
         '</div>' +
-        '<button type="submit" class="btn-primary">💾 Update Child Profile &amp; Financial Plan</button>' +
+        '<button type="submit" class="btn-primary">Save family profile</button>' +
       '</form>';
     }
 
@@ -4079,12 +3969,6 @@
           dob: String(fd.get('dob') || ''),
           dueSoonDays: String(fd.get('dueSoonDays') || '30'),
           docAlertDays: String(fd.get('docAlertDays') || '90'),
-          plannedSsyMonthly: String(fd.get('plannedSsyMonthly') || '2500'),
-          plannedMfMonthly: String(fd.get('plannedMfMonthly') || '1000'),
-          plannedStartDate: String(fd.get('plannedStartDate') || ''),
-          comfortablePush: String(fd.get('comfortablePush') || '5000'),
-          stepUpPctRaw: String(fd.get('stepUpPctRaw') || '10'),
-          schoolingBuffer: String(fd.get('schoolingBuffer') || '0')
         };
       } else if (sectionKey === 'domains') {
         payload.domainInsight = {
@@ -4122,8 +4006,7 @@
             invalidateScreenCache();
             closeSettings();
             celebrateSparkle('⚙️ Dynamic Settings Saved', 'Workbook synced cleanly — reloading live views.');
-            navigate(state.activeScreen || 'HOME');
-            prefetchRemainingScreens(state.activeScreen || 'HOME');
+            requestInitialData(true);
           } else {
             if (btn) { btn.disabled = false; btn.textContent = 'Save Settings'; }
             showToast('err', 'Settings Save Failed', (res && res.error) || 'Could not update sheet settings.');
@@ -4138,16 +4021,13 @@
 
     function renderCompanionTab(tabKey) {
       finishNarrativeWriter('lumi');
-      state.companionTab = tabKey || 'story';
+      state.companionTab = tabKey === 'jar' ? 'jar' : 'story';
       var homePayload = state.screenCache.HOME || state.screenCache[state.activeScreen] || {};
       var comp = homePayload.companion || {};
 
       var tabs = [
         { key: 'story', label: '✦ Ask Lumi' },
-        { key: 'priorities', label: '🎯 2–3 Priorities' },
-        { key: 'jar', label: '👍 Thumbs-Up Jar' },
-        { key: 'emptybox', label: '💛 Empty Box & Rules' },
-        { key: 'reflect', label: '🌙 Reflection' }
+        { key: 'jar', label: 'Thumbs-Up Jar' }
       ];
 
       document.getElementById('companion-tabs').innerHTML = tabs.map(function(t) {
@@ -4155,7 +4035,7 @@
       }).join('');
 
       var body = document.getElementById('companion-body');
-      document.getElementById('companion-title').textContent=state.companionTab==='story'?'Ask Lumi':'Family practices';
+      document.getElementById('companion-title').textContent=state.companionTab==='story'?'Ask Lumi':'Thumbs-Up Jar';
       body.classList.toggle('gt-lumi-workspace',state.companionTab==='story'&&!state.privacyMode);
       if (state.companionTab === 'story') {
         body.innerHTML = renderCompanionStoryView(comp);
@@ -4164,14 +4044,8 @@
           state.lumiIntroPlayed=true;
           writeNarrative('lumi','lumi-intro','You belong here. What would help you live with more care today?');
         }
-      } else if (state.companionTab === 'priorities') {
-        body.innerHTML = renderCompanionPrioritiesView();
       } else if (state.companionTab === 'jar') {
         body.innerHTML = renderCompanionJarView(comp);
-      } else if (state.companionTab === 'emptybox') {
-        body.innerHTML = renderCompanionEmptyBoxView(comp);
-      } else if (state.companionTab === 'reflect') {
-        body.innerHTML = renderCompanionReflectionView(comp);
       }
     }
 
@@ -4192,7 +4066,8 @@
         (items?'<strong>Moments we kept</strong><ul>'+items+'</ul>':'<p class="item-sub">'+(journal?'No dated memories in the loaded recent journal for this period.':'Open Memories to load its recent journal.')+'</p>')+
         (wins?'<strong>Little wins</strong><ul>'+wins+'</ul>':'')+
         (model.days?'<p class="item-sub">Reflections saved on '+model.days+' day'+(model.days===1?'':'s')+' on this browser.</p>':'')+
-        '<p>What brought us closer? What can we make room for next week?</p><button type="button" class="btn-secondary" onclick="App.renderCompanionTab(\'reflect\')">Write a reflection</button></details>';
+        '<p>What brought us closer this week?</p><button type="button" class="btn-secondary" onclick="App.closeCompanion();App.navigate(\'JOURNAL\')">Visit Memories</button></details>';
+
     }
     function renderCompanionStoryView(comp) {
       if(state.privacyMode)return '<p class="item-sub">Personal reflections are hidden in visual privacy mode.</p>';
@@ -4241,7 +4116,7 @@
         ? '<div class="gt-ai-diag-box"><div><strong>🔑 GEMINI_API_KEY is saved</strong> — turn on explicit AI consent once to activate Gemini answers &amp; predictions.</div>' +
           '<button type="button" class="gt-quick-done-btn" onclick="App.enableGeminiWithConsent(true)">✦ Activate Gemini AI Now</button></div>'
         : '';
-      return '<div class="gt-lumi-scroll"><div class="gt-lumi-context"><span>'+escapeHtml(currentExperienceName(state.activeScreen||'HOME'))+' · '+escapeHtml(roleHint.label)+'</span>'+aiBadge+'<button type="button" class="gt-settings-back" onclick="App.resetLumiConversation()"'+(state.advisorBusy?' disabled':'')+'>New conversation</button></div>'+aiUnlockBanner+focusPillHtml+chartCtxHtml+
+      return '<div class="gt-lumi-scroll"><div class="gt-lumi-context"><span>'+escapeHtml(currentExperienceName(state.activeScreen||'HOME'))+' · '+ 'Family' +'</span>'+aiBadge+'<button type="button" class="gt-settings-back" onclick="App.resetLumiConversation()"'+(state.advisorBusy?' disabled':'')+'>New conversation</button></div>'+aiUnlockBanner+focusPillHtml+chartCtxHtml+
         (!state.advisorHistory.length?'<div class="gt-lumi-welcome"><span class="gt-lumi-welcome-star" aria-hidden="true">✦</span><h3>'+(focusItem?escapeHtml(focusItem.title):'What is on your mind?')+'</h3><div id="lumi-intro" class="gt-lumi-intro">'+narrativeMarkup(focusItem?(focusItem.detail||'Ask anything about timing, preparation, or next steps for this item.'):'You belong here. What would help you live with more care today?')+'</div><div class="gt-lumi-suggestion-label">Ways Lumi can help · '+(focusItem?'tailored to this item':'based on this experience')+'</div><div class="gt-lumi-prompts">'+contextPrompts+'</div></div>':'')+
         '<details class="gt-lumi-reflections"><summary>Family reflections &amp; little wins</summary>'+renderWeeklyReflection()+
         (celebrationsHtml?'<div class="card"><div class="card-title">Little wins</div>'+celebrationsHtml+'</div>':'')+
@@ -4298,181 +4173,43 @@
       runCompanionRequest(q);
     }
 
-    function renderCompanionPrioritiesView() {
-      var store = getPrioritiesForToday();
-      var batch = readStorage(STORAGE_KEYS.BATCH_TASKS, []);
-
-      var priList = store.items.map(function(item, idx) {
-        return '<div class="priority-row' + (item.done ? ' is-done' : '') + '">' +
-          '<div style="display:flex;align-items:center;gap:9px;">' +
-            '<button type="button" class="priority-check-btn" onclick="App.toggleTodayPriority(' + idx + ')">' + (item.done ? '✓' : '') + '</button>' +
-            '<span class="priority-text">' + escapeHtml(item.text) + '</span>' +
-          '</div>' +
-          '<button type="button" class="inline-edit-btn" onclick="App.removeTodayPriority(' + idx + ')">Remove</button></div>';
-      }).join('') || '<div class="item-sub">Choose 2–3 must-finish priorities for today.</div>';
-
-      var batchList = batch.map(function(b, idx) {
-        return '<div class="priority-row' + (b.done ? ' is-done' : '') + '">' +
-          '<div style="display:flex;align-items:center;gap:9px;">' +
-            '<button type="button" class="priority-check-btn" onclick="App.toggleBatchTask(' + idx + ')">' + (b.done ? '✓' : '') + '</button>' +
-            '<span class="priority-text">' + escapeHtml(b.text) + '</span>' +
-          '</div>' +
-          '<button type="button" class="inline-edit-btn" onclick="App.removeBatchTask(' + idx + ')">Remove</button></div>';
-      }).join('') || '<div class="item-sub">Smaller quick tasks go here so they do not clutter your top 3 priorities.</div>';
-
-      return '<div class="card" style="margin-bottom:12px;">' +
-        '<div class="card-title"><span>🎯 Must-Finish Priorities (Max 3)</span><span class="badge">' + store.items.length + ' / 3</span></div>' +
-        priList +
-        (store.items.length < 3
-          ? '<form style="display:flex;gap:8px;margin-top:10px;" onsubmit="event.preventDefault(); var i=this.querySelector(\'input\'); App.addTodayPriority(i.value); i.value=\'\';">' +
-            '<input class="form-control" type="text" placeholder="Add an important priority..." required>' +
-            '<button type="submit" class="inline-edit-btn" style="padding:0 16px;min-height:44px;">Add</button></form>'
-          : '<div class="item-sub" style="margin-top:8px;">3 priorities active — protect your attention and finish one before adding more.</div>') +
-        '</div>' +
-        '<div class="card" style="margin-bottom:0;">' +
-        '<div class="card-title"><span>🧺 Batch List (Quick Tasks)</span><span class="badge">' + batch.length + '</span></div>' +
-        batchList +
-        '<form style="display:flex;gap:8px;margin-top:10px;" onsubmit="event.preventDefault(); var i=this.querySelector(\'input\'); App.addBatchTask(i.value); i.value=\'\';">' +
-          '<input class="form-control" type="text" placeholder="Park a smaller quick task for later..." required>' +
-          '<button type="submit" class="inline-edit-btn" style="padding:0 16px;min-height:44px;">Park</button></form>' +
-        '</div>';
+    var jarPage=0;
+    function jarEntries(comp) {
+      const wins=getLocalJarWins().slice();
+      for(const e of comp.sharedLog||[]) {
+        if(!/win/i.test(e.type)||!e.entry||wins.some(w=>w.label===e.entry && w.date===e.date)) continue;
+        wins.push({label:e.entry,tag:e.tag||'Shared win',date:e.date});
+      }
+      return wins.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
     }
-
-    function addBatchTask(text) {
-      var clean = String(text || '').trim();
-      if (!clean) return;
-      var list = readStorage(STORAGE_KEYS.BATCH_TASKS, []);
-      list.push({ text: clean, done: false });
-      writeStorage(STORAGE_KEYS.BATCH_TASKS, list);
-      renderCompanionTab('priorities');
-    }
-
-    function toggleBatchTask(idx) {
-      var list = readStorage(STORAGE_KEYS.BATCH_TASKS, []);
-      if (list[idx]) {
-        list[idx].done = !list[idx].done;
-        writeStorage(STORAGE_KEYS.BATCH_TASKS, list);
-        renderCompanionTab('priorities');
+    function turnJar(n) { jarPage=n;renderCompanionTab('jar'); }
+    function recallWin(btn) {
+      const jar=btn.closest('.win-jar');
+      jar.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+      const note=document.getElementById('win-note');
+      note.querySelector('strong').textContent=btn.dataset.label;
+      note.querySelector('small').textContent=btn.dataset.detail;
+      if(!prefersReducedMotion() && !document.documentElement.hasAttribute('data-gt-still')){
+        jar.classList.remove('release');void jar.offsetWidth;jar.classList.add('release');
       }
     }
-
-    function removeBatchTask(idx) {
-      var list = readStorage(STORAGE_KEYS.BATCH_TASKS, []);
-      list.splice(idx, 1);
-      writeStorage(STORAGE_KEYS.BATCH_TASKS, list);
-      renderCompanionTab('priorities');
-    }
-
     function renderCompanionJarView(comp) {
-      var wins = getLocalJarWins();
-      var quickBtns = (comp.thumbsUpQuickWins || []).map(function(w) {
-        return '<button type="button" class="pill-tab" onclick="App.dropJarWin(\'' + escapeHtml(w.label) + '\', \'' + escapeHtml(w.tag) + '\')">👍 ' + escapeHtml(w.label) + '</button>';
-      }).join('');
-
-      var listHtml = wins.slice(0, 15).map(function(w) {
-        return '<div class="item-row row-tone-success">' +
-          '<div class="item-top"><div class="item-main">👍 ' + escapeHtml(w.label) + '</div><span class="badge badge-success">' + escapeHtml(w.tag || 'Win') + '</span></div>' +
-          '<div class="item-sub">' + escapeHtml(w.date) + '</div></div>';
-      }).join('') || '<div class="item-sub">Your Thumbs-Up Jar is waiting for its first win today.</div>';
-
-      var sharedHtml = (comp.sharedLog && comp.sharedLog.length > 0)
-        ? '<div class="card" style="margin-bottom:0;margin-top:12px;"><div class="card-title"><span>👨‍👩‍👧 Shared Family Log</span><span class="badge badge-success">Synced</span></div>' +
-          comp.sharedLog.slice(0, 6).map(function(entry) {
-            return '<div class="item-row row-tone-success"><div class="item-top"><div class="item-main">' + escapeHtml(entry.entry) + '</div>' +
-              '<span class="badge badge-neutral">' + escapeHtml(entry.type) + '</span></div>' +
-              '<div class="item-sub">' + escapeHtml(entry.date) + (entry.tag ? ' · ' + escapeHtml(entry.tag) : '') + '</div></div>';
-          }).join('') + '</div>'
-        : '';
-
-      return '<div class="card" style="margin-bottom:12px;">' +
-        '<div class="card-title"><span>👍 Collect Small Wins, Not Failures</span><span class="badge badge-warning">' + wins.length + ' in jar</span></div>' +
-        '<div class="item-sub" style="margin-bottom:10px;">Do not turn a bad morning into a bad day. Restart calmly whenever you notice lost momentum.</div>' +
-        '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">' + quickBtns + '</div>' +
-        '<form style="display:flex;gap:8px;" onsubmit="event.preventDefault(); var i=this.querySelector(\'input\'); App.dropJarWin(i.value, \'Custom Win\'); i.value=\'\';">' +
-          '<input class="form-control" type="text" placeholder="Write a small win or recovery..." required>' +
-          '<button type="submit" class="inline-edit-btn" style="padding:0 16px;min-height:44px;">Drop Win</button></form>' +
-        '</div>' +
-        '<div class="card" style="margin-bottom:0;">' +
-        '<div class="card-title"><span>Recent Local Jar Victories</span></div>' +
-        listHtml +
-        '<div class="item-sub" style="margin-top:10px;">Note: ' + escapeHtml(comp.mindsetNote || 'Mindset and self-management principle, not a substitute for professional care.') + '</div>' +
-        '</div>' + sharedHtml;
+      if(state.privacyMode) return '<p>Personal wins are hidden in privacy mode.</p>';
+      const wins=jarEntries(comp), pages=Math.ceil(wins.length/9);
+      jarPage=Math.max(0,Math.min(jarPage,pages-1));
+      const stars=wins.slice(jarPage*9,jarPage*9+9);
+      const colors=['#ffde93','#8de6ec','#ccacff','#ff9cb5'];
+      return '<section class="win-scene"><div class="family-overline">Thumbs-Up Jar · '+wins.length+'</div>'+
+        '<div class="win-jar"><div class="win-lid"></div>'+stars.map((w,i)=>{
+          const detail=escapeHtml([w.date,w.tag].filter(Boolean).join(' · '));
+          return '<button type="button" data-label="'+escapeHtml(w.label)+'" data-detail="'+detail+'" aria-label="'+escapeHtml(w.label)+' · '+detail+'" title="'+
+            escapeHtml(w.label)+'" style="--c:'+colors[i%4]+';--i:'+i+';--dx:'+(1-i%3)*48+'px;--dy:'+(-86-48*Math.floor(i/3))+'px" onclick="App.recallWin(this)">✦</button>';
+        }).join('')+'</div><div id="win-note" aria-live="polite"><strong>'+(wins.length?'Touch a star to revisit a win.':'What went well today?')+
+        '</strong><small></small></div>'+pageButtons(jarPage,pages,'App.turnJar')+
+        '<form onsubmit="event.preventDefault();App.dropJarWin(this.elements.win.value,\'Small win\')"><input class="form-control" maxlength="240" name="win" placeholder="A little win…" aria-label="A little win" required><button class="btn-primary">Add star</button></form>'+
+        '<small>'+(sessionWins?'Device storage is unavailable. These stars last until reload.':state.forms.some(f=>f.formKey==='ADD_COMPANION_ENTRY')?'New wins are saved on this device and sent to the family log.':'New wins stay on this device.')+'</small></section>';
     }
 
-    function renderCompanionEmptyBoxView(comp) {
-      var notes = readStorage(STORAGE_KEYS.EMPTY_BOX_NOTES, []);
-      var rulesHtml = (comp.allRules || []).map(function(rule, i) {
-        return '<div class="item-row"><div class="item-main">' + (i + 1) + '. ' + escapeHtml(rule) + '</div></div>';
-      }).join('');
-
-      var notesHtml = notes.slice(0, 6).map(function(n) {
-        return '<div class="item-row row-tone-info"><div class="item-main">💛 ' + escapeHtml(n.text) + '</div><div class="item-sub">' + escapeHtml(n.date) + '</div></div>';
-      }).join('');
-
-      return '<div class="card" style="margin-bottom:12px;">' +
-        '<div class="card-title"><span>💛 The Empty Box Philosophy</span><span class="badge">J. Allan Petersen</span></div>' +
-        '<div class="quote-meaning" style="margin-bottom:10px;">Marriage and family are initially an empty box — you must put love, appreciation, service, and time in before taking anything out.</div>' +
-        '<form style="display:flex;gap:8px;margin-bottom:10px;" onsubmit="event.preventDefault(); var i=this.querySelector(\'input\'); App.addEmptyBoxDeposit(i.value); i.value=\'\';">' +
-          '<input class="form-control" type="text" placeholder="What did you put into the box today?" required>' +
-          '<button type="submit" class="inline-edit-btn" style="padding:0 16px;min-height:44px;">Save</button></form>' +
-        notesHtml +
-        '</div>' +
-        '<div class="card" style="margin-bottom:0;">' +
-        '<div class="card-title"><span>How we help our children</span></div>' +
-        rulesHtml +
-        '</div>';
-    }
-
-    function addEmptyBoxDeposit(text) {
-      var clean = String(text || '').trim();
-      if (!clean) return;
-      var notes = readStorage(STORAGE_KEYS.EMPTY_BOX_NOTES, []);
-      notes.unshift({ date: getTodayIso(), text: clean });
-      writeStorage(STORAGE_KEYS.EMPTY_BOX_NOTES, notes.slice(0, 30));
-      syncCompanionEntryToSheet('Empty Box', clean, 'Relationship', true);
-      dropJarWin('Put care into the Empty Box', 'Relationship');
-      renderCompanionTab('emptybox');
-    }
-
-    function renderCompanionReflectionView(comp) {
-      var today = getTodayIso();
-      var all = readStorage(STORAGE_KEYS.REFLECTIONS, {});
-      var current = all[today] || {};
-      var prompts = comp.reflectionPrompts || [];
-
-      var fieldsHtml = prompts.map(function(q, idx) {
-        var val = current['q_' + idx] || '';
-        return '<div class="form-group"><label class="form-label">' + (idx + 1) + '. ' + escapeHtml(q) + '</label>' +
-          '<textarea class="form-control gt-note-editor" rows="3" name="q_'+idx+'" placeholder="Brief honest note…">'+escapeHtml(val)+'</textarea></div>';
-      }).join('');
-
-      return '<div class="card" style="margin-bottom:0;">' +
-        '<div class="card-title"><span>🌙 Daily Evening Reflection</span><span class="badge">' + escapeHtml(today) + '</span></div>' +
-        '<div class="item-sub" style="margin-bottom:12px;">Progress is consistently returning to what matters, recognizing small victories, and investing in the people you love.</div>' +
-        '<form onsubmit="event.preventDefault(); App.saveEveningReflection(this);">' +
-          fieldsHtml +
-          '<button type="submit" class="btn-primary">Save Today\'s Reflection</button>' +
-        '</form></div>';
-    }
-
-    function saveEveningReflection(formEl) {
-      var today = getTodayIso();
-      var all = readStorage(STORAGE_KEYS.REFLECTIONS, {});
-      var entry = {};
-      for (var i = 0; i < 7; i++) {
-        var el = formEl.elements.namedItem('q_' + i);
-        entry['q_' + i] = el ? String(el.value || '').trim() : '';
-      }
-      all[today] = entry;
-      writeStorage(STORAGE_KEYS.REFLECTIONS, all);
-      markStreakToday(today);
-      celebrateSparkle('🌙 Evening Reflection Saved', 'Rest calmly — captured for ' + today + '.');
-      refreshActiveHomeOrCompanion();
-    }
-
-    // ========================================================================
-    // Charts, Sections, Search, Group-By & Quick-Entry Forms
-    // ========================================================================
     function buildSmoothCurvePath(coords) {
       if (!coords || coords.length === 0) return '';
       if (coords.length === 1) return 'M' + coords[0].x.toFixed(1) + ' ' + coords[0].y.toFixed(1);
@@ -5697,13 +5434,7 @@
       if (!canOpenThreads()) return;
       closeModal();
       var host = document.querySelector('family-journal');
-      if (state.activeScreen === 'HOME' && host) {
-        var btn = host.shadowRoot && host.shadowRoot.getElementById('open-threads');
-        if (btn && !btn.disabled) btn.click();
-        else host.setAttribute('data-open-threads', '');
-        return;
-      }
-      // Let the journal consume the request once its role-checked data arrives.
+      if (host) { journalAction('sky');return; }
       state.openThreads = true;
       navigate('HOME');
     }
@@ -5742,7 +5473,7 @@
       var otherForms = allForms.filter(function(f) { return f.screenKey !== state.activeScreen; });
 
       var html = '';
-      if (allForms.length === 0) {
+      if (allForms.length === 0 && !canOpenThreads()) {
         html += '<p class="item-sub" style="margin-bottom:8px;">' +
           (isChild
             ? 'No moment forms are enabled yet.'
@@ -5765,8 +5496,7 @@
       if (!isChild) {
         var links = readConfiguredWorldLinks();
         var actions = [];
-        if (canOpenThreads()) actions.push('<button type="button" class="btn-secondary" onclick="App.openLifeThreadsFromMenu()">✦ Life Threads</button>');
-        actions.push('<button type="button" class="btn-secondary" onclick="App.openFamilyRoleModal()">Switch view (' + escapeHtml(role.label) + ')</button>');
+        if (canOpenThreads()) actions.push('<button type="button" class="btn-secondary" onclick="App.closeModal();App.keepMoment()">+ Keep a moment</button>','<button type="button" class="btn-secondary" onclick="App.openLifeThreadsFromMenu()">✦ Family Sky</button>');
         if (state.spreadsheetUrl) {
           actions.push('<a class="btn-secondary" href="' + escapeHtml(state.spreadsheetUrl) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-flex;align-items:center;">Open Sheet ↗</a>');
         }
@@ -6425,6 +6155,8 @@
     }
 
     return {
+      turnJar,recallWin,selectChapter,inspectRecord,followStep,skySetup,keepMoment,journalAction,
+      recordPage:function(n){chapterView.page=n;renderActiveScreen(state.screenCache[state.activeScreen],false);},
       init: init,toggleHomeWidget:toggleHomeWidget,restoreHomeWidgets:restoreHomeWidgets,handleDialogKey:handleDialogKey,
       openDiscovery:openDiscovery, closeDiscovery:closeDiscovery, setDiscoveryMode:setDiscoveryMode,renderDiscovery:renderDiscovery,chooseDiscovery:chooseDiscovery,discoveryKey:discoveryKey,
       toggleRitual:toggleRitual,
@@ -6453,10 +6185,6 @@
       askLumiPrediction: askLumiPrediction,
       clearFocusItemContext: clearFocusItemContext,
       requestProactiveBriefing: requestProactiveBriefing,
-      setFamilyRole: setFamilyRole,
-      openFamilyRoleModal: openFamilyRoleModal,
-      setLivingActivityTab: setLivingActivityTab,
-      submitLivingActivityEntry: submitLivingActivityEntry,
       openGrowth: openGrowth,
       toggleTheme: toggleTheme,
       toggleAmbientSky: toggleAmbientSky,
@@ -6465,9 +6193,6 @@
       resetDeviceAppearance: resetDeviceAppearance,
       togglePrivacy: togglePrivacy,
       cycleWelcomeMessage: cycleWelcomeMessage,
-      toggleTodayPriority: toggleTodayPriority,
-      addTodayPriority: addTodayPriority,
-      removeTodayPriority: removeTodayPriority,
       dropJarWin: dropJarWin,
       toggleStreakDay: toggleStreakDay,
       openCompanion: openCompanion,
@@ -6482,11 +6207,6 @@
       renderCompanionTab: renderCompanionTab,
       requestStoryBrief: requestStoryBrief,
       submitAdvisorQuestion: submitAdvisorQuestion,
-      addBatchTask: addBatchTask,
-      toggleBatchTask: toggleBatchTask,
-      removeBatchTask: removeBatchTask,
-      addEmptyBoxDeposit: addEmptyBoxDeposit,
-      saveEveningReflection: saveEveningReflection,
       requestDomainInsight: requestDomainInsight,
       refreshInlineStory: refreshInlineStory,
       dropComebackWin: dropComebackWin,

@@ -12,6 +12,7 @@ function doGet(e) {
     if (missing.length) throw new Error('Missing or invalid backend modules: ' + missing.join(', '));
     stage = 'authorization';
     var familyRole = Security.enforceAuthorization_(null, true);
+    logAuthorizedOpen_(familyRole);
     if (familyRole === 'child') {
       // No parent template, application configuration, universe links or AI tools.
       return HtmlService.createHtmlOutput('<!doctype html><html lang="en"><body style="background:#080c17;margin:6vh auto;max-width:620px;padding:16px">' +
@@ -57,6 +58,30 @@ function doGet(e) {
     // Stage codes and file names are fixed application metadata, not exception text.
     console.error('Growing Together startup failed [' + stage + ']: ' + String(err && err.message || err));
     return startupErrorPage_(stage, missing, err);
+  }
+}
+
+// Opt-in because everyone with direct workbook access can read this tab.
+// An authorized page open is observable. A Google sign-in event is not.
+function logAuthorizedOpen_(role) {
+  let lock;
+  try {
+    if (typeof PropertiesService==='undefined' || PropertiesService.getScriptProperties().getProperty('GT_ACCESS_LOG') !== 'TRUE') return;
+    const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+    const book = SpreadsheetRepository.getSpreadsheet_();
+    lock = LockService.getScriptLock();
+    if (!lock.tryLock(500)) return;
+    const sheet = book.getSheetByName('GT_ACCESS_LOG') || book.insertSheet('GT_ACCESS_LOG');
+    const header = ['Opened at', 'Google account', 'Access', 'Event'];
+    if (!sheet.getLastRow()) sheet.appendRow(header);
+    else if (sheet.getRange(1,1,1,4).getValues()[0].join('|') !== header.join('|')) return;
+    sheet.appendRow([new Date(), Security.sanitizeInput_(email || 'Unavailable'), role || 'authorized', 'App opened']);
+    if (sheet.getLastRow() > 2001) sheet.deleteRows(2, sheet.getLastRow()-2001);
+    SpreadsheetApp.flush();
+  } catch (_) {
+    console.warn('Access log unavailable.');
+  } finally {
+    if (lock && lock.hasLock()) lock.releaseLock();
   }
 }
 
