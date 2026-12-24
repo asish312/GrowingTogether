@@ -121,6 +121,16 @@ function startupErrorPage_(stage, missing, err) {
       'GT-AUTH-06': ['This account is in ALLOWED_USERS but missing from the family role lists.', 'Add your email to FAMILY_PARENT_USERS (or FAMILY_CHILD_USERS for journal-only access).'],
       'GT-AUTH-07': ['This account is blocked by WORLD_ALLOWED_USERS.', 'Check WORLD_ALLOWED_USERS in Script Properties to confirm this account is included.']
     };
+    if (typeof worldUnauthorizedPage_ === 'function') {
+      return worldUnauthorizedPage_({
+        appName: 'Growing Together',
+        hint: (authCode && authHints[authCode] && authHints[authCode][0]) || 'This account does not have access to this family app.',
+        code: authCode || 'GT-START-03',
+        fallbackUrl: 'https://growingtogether.hello-ishavipanda.workers.dev/',
+        accent: '#FFE1A4',
+        buttonLabel: 'Continue to Growing Together'
+      });
+    }
     if (authCode && authHints[authCode]) {
       issue = ['GT-START-03', authHints[authCode][0], authHints[authCode][1]];
       subCode = ' (' + authCode + ')';
