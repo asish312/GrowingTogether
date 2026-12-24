@@ -175,33 +175,9 @@ var GTGalaxy = (function () {
       ctx.beginPath();ctx.moveTo(m.x-m.vx*.12,m.y-m.vy*.12);ctx.lineTo(m.x,m.y);ctx.stroke();
       ctx.globalAlpha=a*.85;ctx.fillStyle='#FFF2D2';ctx.fillRect(m.x,m.y,1.5,1.5);
     }
-    // Suspended cells drift in and out of the field of view. The membrane
-    // and granules share one local coordinate system, like a microscope slide.
-    function paintCells(power, profile) {
-      if(settings.particles===false || mode==='natural' || mode==='planetary')return;
-      var count=profile===PROFILES.quiet?3:w<768?5:9;
-      var colors=settings.theme==='light'?['#5e499a','#006b6a','#ac4b24']:['#be99ff','#6bf8e1','#ffbf79'];
-      for(var i=0;i<count;i++){
-        var seed=i*2.399, phase=seed+clock*.16;
-        var radius=(i%3===0?38:14+i%4*4)*(w<768?.68:1)*(1+.07*Math.sin(phase*3));
-        var x=w*(i%2===0?.045:.955)+Math.cos(phase)*w*.07+pointer.x*18;
-        var y=h*((i+.5)/count)+Math.sin(phase*1.5)*68+pointer.y*15;
-        var color=colors[i%3], density=power*(.55+.27*Math.sin(phase*2));
-        ctx.save();
-        ctx.translate(x,y);ctx.rotate(phase);
-        ctx.fillStyle=ctx.strokeStyle=color;
-        ctx.globalAlpha=density*.09;
-        ctx.beginPath();ctx.ellipse(0,0,radius,radius*.94,0,0,TAU);ctx.fill();
-        ctx.globalAlpha=density*.47;ctx.lineWidth=1;ctx.stroke();
-        ctx.globalAlpha=density*.75;ctx.lineWidth=1.5;
-        ctx.beginPath();ctx.arc(0,0,radius*.87,phase,phase+1.35);ctx.stroke();
-        for(var k=0;k<18;k++){
-          var a=k*2.4+phase, r=radius*.82*Math.sqrt(k/18);
-          ctx.globalAlpha=density*(k?.59:1);
-          ctx.beginPath();ctx.arc(r*Math.cos(a),r*Math.sin(a),k?.7:radius*.15,0,TAU);ctx.fill();
-        }
-        ctx.restore();
-      }
+    function paintCells() {
+      // Retired floating microscope-ring blobs so the Moonlit Dusk sky stays calm and cinematic.
+      return;
     }
     function paintAtmosphere(clock, power) {
       // Keep each sky's silhouette even on devices that render WebGL haze.

@@ -3430,6 +3430,7 @@
         '<div class="family-lead">' +
         '<h2 id="family-greeting" class="family-lead-title" aria-label="'+escapeHtml(greetShort)+'">'+narrativeMarkup(greetShort)+'</h2>' +
         (childMeta ? '<button class="family-age" onclick="App.openSettings(\'profile\')">'+escapeHtml(childMeta)+'</button>' : '') +
+        (!hidden && invitation ? '<p class="family-whisper">'+escapeHtml(invitation)+'</p>' : '') +
         '</div>' +
         (primaryActions ? '<div class="family-tools">'+primaryActions+'</div>' : '') +
         secondaryLinks +
@@ -3444,8 +3445,7 @@
         steps.slice(0,2).map(renderStepRow).join('')+
         (!steps.length?'<p>'+(hidden?'Personal details are hidden.':'No reminders waiting.')+'</p>':'')+
         (steps.length>2?'<details><summary>'+(steps.length-2)+' more reminders</summary>'+steps.slice(2).map((a,i)=>renderStepRow(a,i+2)).join('')+'</details>':'')+
-        '<div id="care-progress">'+progressLink(ov)+'</div></section><section class="family-stage-card family-moment-card"><div class="family-overline">Today’s invitation</div><p>'+
-        escapeHtml(invitation)+'</p></section></div>'+(journal?'<details class="family-journal-wrap"'+(state.openThreads?' open':'')+'><summary>Our shared journal</summary><family-journal'+
+        '<div id="care-progress">'+progressLink(ov)+'</div></section></div>'+(journal?'<details class="family-journal-wrap"'+(state.openThreads?' open':'')+'><summary>Our shared journal</summary><family-journal'+
           (state.openThreads?' data-open-threads':'')+'></family-journal></details>':'');
     }
     function progressLink(ov) {
