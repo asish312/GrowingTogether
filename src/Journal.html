@@ -662,7 +662,7 @@
         skyCanvas.id = 'gt-life-threads-sky';
         skyCanvas.setAttribute('aria-hidden', 'true');
         skyCanvas.style.cssText =
-          'position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none;transition:opacity 420ms ease,filter 420ms ease;opacity:0.22;-webkit-mask-image:radial-gradient(ellipse 84% 78% at 50% 50%,rgba(0,0,0,0.12) 0%,rgba(0,0,0,0.85) 100%);mask-image:radial-gradient(ellipse 84% 78% at 50% 50%,rgba(0,0,0,0.12) 0%,rgba(0,0,0,0.85) 100%);';
+          'position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none;transition:opacity 420ms ease,filter 420ms ease;opacity:0;';
         // Insert cleanly behind the shell without referencing parent-only DOM IDs.
         document.body.prepend(skyCanvas);
         ctx = skyCanvas.getContext('2d');
@@ -1574,7 +1574,7 @@
         skyCanvas.style.zIndex = fullscreen ? '9998' : '0';
         skyCanvas.style.background = fullscreen ? '#02040a' : 'transparent';
         skyCanvas.style.pointerEvents = fullscreen ? 'auto' : 'none';
-        skyCanvas.style.opacity = fullscreen ? '1' : '0.22';
+        skyCanvas.style.opacity = fullscreen ? '1' : '0';
         const ambientMask = 'radial-gradient(ellipse 84% 78% at 50% 50%,rgba(0,0,0,0.12) 0%,rgba(0,0,0,0.85) 100%)';
         skyCanvas.style.webkitMaskImage = fullscreen ? 'none' : ambientMask;
         skyCanvas.style.maskImage = fullscreen ? 'none' : ambientMask;
@@ -1682,7 +1682,7 @@
         small,summary{color:#a8d9d4}p{margin:4px 0 10px;overflow-wrap:anywhere;font-size:13.5px;color:rgba(232,240,255,.88)}
         button,input,select{font:inherit;border-radius:999px;min-height:38px;padding:7px 16px;background:rgba(255,255,255,.05);color:#f6f3ef;border:1px solid rgba(200,220,248,.18);max-width:100%;font-size:12.5px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);transition:border-color .22s,background-color .22s,transform .2s,box-shadow .25s}
         button:hover{border-color:rgba(242,203,130,.62);background:rgba(255,255,255,.10);transform:translateY(-1px);box-shadow:0 6px 20px rgba(242,203,130,.14)}
-        button,summary{cursor:pointer}button:first-child,form button{background:linear-gradient(135deg,#c9f3e5,#91d9c6);color:#092126;border:0;font-weight:700;box-shadow:0 4px 18px rgba(145,217,198,.26)}
+        button,summary{cursor:pointer}button:first-child,form button{background:#f2cb82;color:#161411;border:0;font-weight:700;box-shadow:0 6px 20px rgba(242,203,130,.22)}
         form button{justify-self:start;min-width:196px;padding:10px 22px}
         input,select{border-radius:12px}
         summary{padding:7px 0;font-size:12.5px}form{display:grid;gap:12px;margin-top:12px}input,select{width:100%}
