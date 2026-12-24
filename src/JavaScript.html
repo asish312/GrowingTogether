@@ -870,6 +870,7 @@
     }
 
     function updatePrivacyButton() {
+      document.documentElement.setAttribute('data-gt-privacy', state.privacyMode ? 'on' : 'off');
       var universe = document.getElementById('living-universe');
       if (universe) universe.toggleAttribute('data-threads', !!canOpenThreads());
       if (!canOpenThreads()) state.openThreads = false;
@@ -3418,8 +3419,7 @@
       const childMeta = [name, age].filter(Boolean).join(' · ');
       const primaryActions = journal
         ? '<button class="warm" onclick="App.journalAction(\'thank\')">✦ Say thank you</button>' +
-          '<button onclick="App.journalAction(\'add\')">+ Keep a moment</button>' +
-          '<button onclick="App.openLifeThreadsFromMenu()">Open sky</button>'
+          '<button onclick="App.journalAction(\'add\')">+ Keep a moment</button>'
         : (!hidden
           ? '<button class="warm" onclick="App.openQuickAdd()">+ Add a record</button>' +
             '<button onclick="App.skySetup()">Set up Family Sky</button>'
@@ -3428,7 +3428,7 @@
         '<div class="family-explore-links">' +
         '<button class="gt-growth-launch" onclick="App.openGrowth()">Story of growth ›</button>' +
         (!hidden && companionAllowed() ? '<button onclick="App.openCompanion(\'jar\')">Thumbs-Up Jar ›</button>' : '') +
-        (journal ? '<button onclick="App.journalAction(\'add\')">Shared journal ›</button>' : '') +
+        (journal ? '<button onclick="App.openLifeThreadsFromMenu()">Edit family sky ›</button>' : '') +
         '</div>';
       const home = '<section class="family-home">' +
         '<div class="family-lead">' +

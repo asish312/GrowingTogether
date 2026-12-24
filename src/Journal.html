@@ -244,7 +244,7 @@
         const spacing = Math.max(1, w - 2 * pad) / Math.max(1, people.length - 1);
         const tracks = new Map();
         const active = p => !perspective.length || perspective.some(person => person.id === p.id);
-        const scale = fullscreen ? 1 : 0.55;
+        const scale = fullscreen ? 1 : 0.78;
         const still = stillSky();
         hitStars = [];
         hitThreads = [];
@@ -253,7 +253,7 @@
         const bounce = pulse && !still ? elapsed - pulse.time : Infinity;
         if (bounce > 1.9) pulse = null;
         const blessingBoost = bounce < 1.9 ? Math.sin((bounce / 1.9) * Math.PI) : 0;
-        const canopyBaseY = fullscreen ? Math.max(headerHeight + 34, yForYear(nowYear) - 18) : 14;
+        const canopyBaseY = fullscreen ? Math.max(headerHeight + 34, yForYear(nowYear) - 18) : 92;
         // Real logged activity highlights living ribbons & their floating name tags (no fabricated highlights).
         const highlighted = new Set();
         for (const [yr, grp] of byYear) {
@@ -316,7 +316,7 @@
           tracks.set(p.id, t);
           if (fullscreen) hitThreads.push(t);
           if (!ended) {
-            const vis = (!active(p) && !hover ? 0.14 : (hover ? 1 : lit ? 0.92 : p.self ? 0.72 : 0.48) * (fullscreen ? 1 : 0.38)) * kFade;
+            const vis = (!active(p) && !hover ? 0.14 : (hover ? 1 : lit ? 0.92 : p.self ? 0.72 : 0.52) * (fullscreen ? 1 : 0.64)) * kFade;
             const buildPath = () => {
               ctx.beginPath();
               ctx.moveTo(xAt(y0), y0);
@@ -541,9 +541,11 @@
             continue;
           }
           drawHead(t, scale, t.ended ? blessingBoost : 0);
-          if (!fullscreen) continue;
+          const showAmbientName = !fullscreen && document.documentElement.getAttribute('data-gt-privacy') !== 'on' &&
+            (document.documentElement.getAttribute('data-gt-chapter') || 'HOME') === 'HOME';
+          if (!fullscreen && !showAmbientName) continue;
           const narrow = spacing < 110 && people.length > 1;
-          ctx.font = (t.p.self || t.ended || t.lit ? '600 ' : '500 ') + (narrow ? '11px' : '12px') + ' system-ui,sans-serif';
+          ctx.font = (t.p.self || t.ended || t.lit ? '600 ' : '500 ') + (narrow ? '11px' : (fullscreen ? '12px' : '11px')) + ' system-ui,sans-serif';
           ctx.textAlign = 'center';
           const rawName = t.ended ? '✧ ' + t.p.label : (t.lit ? '✦ ' + t.p.label : t.p.label);
           const width = Math.max(24, Math.min(pad * 1.65, spacing * (narrow ? 1.76 : 0.96) - 14));
@@ -553,10 +555,10 @@
             while (chars.length > 1 && ctx.measureText(chars.join('') + '…').width > width) chars.pop();
             name = chars.join('') + '…';
           }
-          const labelY = narrow ? Math.max(headerHeight + 46,canopyBaseY) - (t.index % 2 ? 32 : 5) : (t.ended && Number.isFinite(t.starY) ? t.starY : t.y1) - 19;
+          const labelY = narrow ? Math.max(fullscreen ? headerHeight + 46 : 112, canopyBaseY) - (t.index % 2 ? 26 : 4) : (t.ended && Number.isFinite(t.starY) ? t.starY : t.y1) - (fullscreen ? 19 : 14);
           if (!narrow || spacing >= 24 || hoverThread?.id === t.id) {
             // Highlighted luminous capsule tag when someone logs & shines!
-            if (t.lit && !t.ended) {
+            if (fullscreen && t.lit && !t.ended) {
               const tw = ctx.measureText(name).width;
               const pw = tw + 16, ph = 21, rx = t.x - pw / 2, ry = labelY - 14.5;
               ctx.save();
@@ -572,8 +574,15 @@
               ctx.stroke();
               ctx.restore();
             }
+            ctx.save();
+            if (!fullscreen) {
+              ctx.globalAlpha = 0.78;
+              ctx.shadowColor = 'rgba(4,8,18,0.92)';
+              ctx.shadowBlur = 8;
+            }
             ctx.fillStyle = t.ended ? '#ffe5aa' : (t.lit ? '#fff7e0' : (t.p.self ? '#ffebb8' : 'rgba(222,235,255,0.82)'));
             ctx.fillText(name, t.x, labelY);
+            ctx.restore();
           }
         }
       }
@@ -663,8 +672,8 @@
         skyCanvas.setAttribute('aria-hidden', 'true');
         skyCanvas.style.cssText =
           'position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none;transition:opacity 420ms ease,filter 420ms ease;opacity:0;';
-        // Insert cleanly behind the shell without referencing parent-only DOM IDs.
-        document.body.prepend(skyCanvas);
+        // Append so ambient Life Threads float ABOVE the dusk meadow canvas and BELOW the glass UI.
+        document.body.appendChild(skyCanvas);
         ctx = skyCanvas.getContext('2d');
         const refreshSize = () => { resize(); wake(); };
         window.addEventListener('resize', refreshSize);
@@ -676,19 +685,47 @@
             springs.clear();
             arrival = pulse = null;
           }
+          syncAmbient();
           syncYear();
           wake();
         };
         reduce.addEventListener?.('change', motionChanged);
         new MutationObserver(motionChanged).observe(document.documentElement, {
-          attributes: true, attributeFilter: ['data-gt-motion']
+          attributes: true, attributeFilter: ['data-gt-motion', 'data-gt-chapter', 'data-gt-privacy']
         });
         document.addEventListener('visibilitychange', () => { lastMs = 0; refreshLight(); wake(); });
         document.addEventListener('keydown', (e) => {
           if (e.key === 'Escape' && fullscreen) setFullscreen(false);
         });
         resize();
+        syncAmbient();
         wake();
+      }
+
+      function syncAmbient() {
+        if (!skyCanvas) return;
+        if (fullscreen) {
+          skyCanvas.style.transition = 'none';
+          skyCanvas.style.zIndex = '9998';
+          skyCanvas.style.background = '#02040a';
+          skyCanvas.style.pointerEvents = 'auto';
+          skyCanvas.style.opacity = '1';
+          skyCanvas.style.webkitMaskImage = 'none';
+          skyCanvas.style.maskImage = 'none';
+          return;
+        }
+        const chapter = document.documentElement.getAttribute('data-gt-chapter') || 'HOME';
+        const priv = document.documentElement.getAttribute('data-gt-privacy') === 'on';
+        const hasPeople = people.length > 0;
+        const opacity = (priv || !hasPeople) ? '0' : chapter === 'HOME' ? '0.82' : chapter === 'JOURNAL' ? '0.32' : '0';
+        const ambientMask = 'radial-gradient(ellipse 68% 52% at 50% 66%,rgba(0,0,0,0.16) 0%,rgba(0,0,0,0.88) 72%,rgba(0,0,0,0.96) 100%)';
+        skyCanvas.style.transition = 'opacity 420ms ease,filter 420ms ease';
+        skyCanvas.style.zIndex = '0';
+        skyCanvas.style.background = 'transparent';
+        skyCanvas.style.pointerEvents = 'none';
+        skyCanvas.style.opacity = opacity;
+        skyCanvas.style.webkitMaskImage = ambientMask;
+        skyCanvas.style.maskImage = ambientMask;
       }
 
       function resize() {
@@ -758,8 +795,8 @@
           }
         }
 
-        const topY = fullscreen ? Math.max(headerHeight + 45, h * 0.19) : 28;
-        const botY = fullscreen ? Math.max(topY + 12, h - footerHeight - 28) : h - 18;
+        const topY = fullscreen ? Math.max(headerHeight + 45, h * 0.19) : Math.max(82, h * 0.13);
+        const botY = fullscreen ? Math.max(topY + 12, h - footerHeight - 28) : Math.max(topY + 80, Math.min(h * 0.62, h - 180));
         const span = Math.max(1, nowYear - lo);
         const yForYear = (y) => botY - ((y - lo) / span) * (botY - topY);
 
@@ -1570,14 +1607,7 @@
         resize();
         ov.hidden = !fullscreen;
         ov.style.display = fullscreen ? 'flex' : 'none';
-        skyCanvas.style.transition = fullscreen ? 'none' : 'opacity 420ms ease,filter 420ms ease';
-        skyCanvas.style.zIndex = fullscreen ? '9998' : '0';
-        skyCanvas.style.background = fullscreen ? '#02040a' : 'transparent';
-        skyCanvas.style.pointerEvents = fullscreen ? 'auto' : 'none';
-        skyCanvas.style.opacity = fullscreen ? '1' : '0';
-        const ambientMask = 'radial-gradient(ellipse 84% 78% at 50% 50%,rgba(0,0,0,0.12) 0%,rgba(0,0,0,0.85) 100%)';
-        skyCanvas.style.webkitMaskImage = fullscreen ? 'none' : ambientMask;
-        skyCanvas.style.maskImage = fullscreen ? 'none' : ambientMask;
+        syncAmbient();
         if (!fullscreen) {
           refreshLight();
           setPerspective();
@@ -1628,6 +1658,7 @@
         }
         onChange.forEach(fn => fn());
         emitSnapshot();
+        syncAmbient();
         wake();
       }
 
