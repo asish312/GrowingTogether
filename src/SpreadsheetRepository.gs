@@ -445,12 +445,23 @@ var SpreadsheetRepository = (function() {
 
       var todayIso = AppUtils.formatIsoDate_(new Date());
       var updated = [];
+      // Batch formula checks once for existing settings rows instead of calling getFormula() per key.
+      var existingRowNums = Object.keys(rowByKey).map(function(k) { return rowByKey[k]; });
+      var minSettingsRow = existingRowNums.length ? Math.min.apply(null, existingRowNums) : 0;
+      var maxSettingsRow = existingRowNums.length ? Math.max.apply(null, existingRowNums) : 0;
+      var formulaByRow = {};
+      if (minSettingsRow > 0 && maxSettingsRow >= minSettingsRow) {
+        var fVals = sheet.getRange(minSettingsRow, 2, maxSettingsRow - minSettingsRow + 1, 1).getFormulas();
+        for (var fi = 0; fi < fVals.length; fi++) {
+          if (fVals[fi][0]) formulaByRow[minSettingsRow + fi] = true;
+        }
+      }
       for (var k in updatesMap) {
         if (!Object.prototype.hasOwnProperty.call(updatesMap, k)) continue;
         var cleanVal = Security.sanitizeInput_(updatesMap[k]);
         var targetRow = rowByKey[k];
         if (targetRow) {
-          if (sheet.getRange(targetRow, 2).getFormula()) {
+          if (formulaByRow[targetRow]) {
             throw new Error('Setting "' + k + '" is formula-protected.');
           }
           sheet.getRange(targetRow, 2).setValue(cleanVal);
@@ -500,17 +511,21 @@ var SpreadsheetRepository = (function() {
         throw new Error('Domain "' + domainKey + '" was not found in APP CONFIG.');
       }
 
+      var domainWrites = [];
       if (updates.parentPriority !== undefined) {
-        sheet.getRange(matchRow, 5).setValue(Security.sanitizeInput_(updates.parentPriority));
+        domainWrites.push({ col: 5, value: Security.sanitizeInput_(updates.parentPriority) });
       }
       if (updates.dynamicPrompt !== undefined) {
-        sheet.getRange(matchRow, 6).setValue(Security.sanitizeInput_(updates.dynamicPrompt));
+        domainWrites.push({ col: 6, value: Security.sanitizeInput_(updates.dynamicPrompt) });
       }
       if (updates.offlineRule !== undefined) {
-        sheet.getRange(matchRow, 7).setValue(Security.sanitizeInput_(updates.offlineRule));
+        domainWrites.push({ col: 7, value: Security.sanitizeInput_(updates.offlineRule) });
       }
       if (updates.enabled !== undefined) {
-        sheet.getRange(matchRow, 8).setValue(Boolean(updates.enabled) ? 'TRUE' : 'FALSE');
+        domainWrites.push({ col: 8, value: Boolean(updates.enabled) ? 'TRUE' : 'FALSE' });
+      }
+      if (domainWrites.length) {
+        writeColumnRuns_(sheet, matchRow, domainWrites);
       }
       _executionSheetCache = {};
       return { domainKey: domainKey, rowIndex: matchRow };

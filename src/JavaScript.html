@@ -2760,7 +2760,12 @@
               if(epoch!==state.cacheEpoch)return;
               state.screenCache[res.data.screen.key] = res.data;
               openActionItem(sourceKey, rowIndex, formKey,true);
+            } else {
+              showToast('warn', 'Could not load record', (res && res.error) || 'Please refresh and try again.');
             }
+          })
+          .withFailureHandler(function(err) {
+            showToast('err', 'Load failed', (err && err.message) || 'Could not reach the family sheet. Please retry.');
           })
           .getScreenData(formDef.screenKey || 'CARE', SESSION_TICKET);
         return;
@@ -3091,8 +3096,8 @@
           const ink=valley.getContext('2d');
           ink.scale(dpr,dpr);
           const dusk=ink.createLinearGradient(0,0,0,h);
-          dusk.addColorStop(0,'#24284c00'); dusk.addColorStop(.48,'#486fa555');
-          dusk.addColorStop(.76,isLight?'#f9bf6988':'#ffad6d99'); dusk.addColorStop(1,'#22254200');
+          dusk.addColorStop(0,'#24284c00'); dusk.addColorStop(.45,'#486fa566');
+          dusk.addColorStop(.75,isLight?'#f9bf6999':'#ffb470bb'); dusk.addColorStop(1,'#14193200');
           ink.fillStyle=dusk; ink.fillRect(0,0,w,h);
           for (let j=1;j<w*.48;j++) {
             ink.globalAlpha=.2+.7*(j%7)/7;
@@ -3106,7 +3111,7 @@
             ink.beginPath(); ink.moveTo(0,h);
             for(let x=0;x<=w+2;x+=2) {
               const t=x/w;
-              const y=.78+.055*j-.53*Math.abs(t-.5)+.05*Math.sin(t*18+4*j)+.026*Math.cos(t*38+j)+.009*Math.sin(t*111+j);
+              const y=.79+.05*j-.38*Math.abs(t-.5)+.048*Math.sin(t*18+4*j)+.024*Math.cos(t*38+j)+.008*Math.sin(t*111+j);
               ink.lineTo(x,h*y);
             }
             ink.lineTo(w,h);ink.closePath();
@@ -3392,6 +3397,14 @@
       if(host.parentElement.tagName==='DETAILS') host.parentElement.open=true;
       host.requestAction(mode);
     }
+    function cleanReminderTitle(title, dueLabel) {
+      var t = String(title || '').trim();
+      var d = String(dueLabel || '').trim();
+      if (d && t.slice(-(d.length + 3)) === ' (' + d + ')') {
+        return t.slice(0, -(d.length + 3)).trim();
+      }
+      return t;
+    }
     function renderDashboard(payload) {
       const child=payload.child||{}, hidden=state.privacyMode||child.hidden;
       const name=visibleChildName(hidden), age=hidden?'':child.togetherText||'';
@@ -3408,15 +3421,20 @@
         '<div class="family-tools">'+
         (journal?'<button class="warm" onclick="App.journalAction(\'thank\')">✦ Say thank you</button>'+
          '<button onclick="App.journalAction(\'add\')">+ Keep a moment</button><button onclick="App.openLifeThreadsFromMenu()">Family Sky</button>':
-         !hidden?'<button onclick="App.openQuickAdd()">+ Add a record</button><button onclick="App.skySetup()">Set up Family Sky</button>':'')+
+         !hidden?'<button class="warm" onclick="App.openQuickAdd()">+ Add a record</button><button onclick="App.skySetup()">Set up Family Sky</button>':'')+
         '<button class="gt-growth-launch" onclick="App.openGrowth()">Story of growth</button>'+
         (!hidden && companionAllowed()?'<button onclick="App.openCompanion(\'jar\')">Thumbs-Up Jar</button>':'')+'</div></section>';
-      return home+'<div class="family-today"><section><div class="family-overline">Up next</div>'+
-        steps.slice(0,2).map((a,i)=>'<button class="family-row" onclick="App.followStep('+i+')"><span><strong>'+escapeHtml(a.title)+'</strong><small>'+
-          escapeHtml(a.dueText||a.dueDate||a.status||currentExperienceName(a.screenKey||'CARE'))+'</small></span><span>›</span></button>').join('')+
+      const renderStepRow=(a,i)=>{
+        const dueLabel=a.dueText||a.dueDate||a.status||currentExperienceName(a.screenKey||'CARE');
+        const cleanTitle=cleanReminderTitle(a.title,dueLabel);
+        return '<button class="family-row" onclick="App.followStep('+i+')"><span><strong>'+escapeHtml(cleanTitle)+'</strong><small>'+
+          escapeHtml(dueLabel)+'</small></span><span>›</span></button>';
+      };
+      return home+'<div class="family-today"><section class="family-stage-card"><div class="family-overline">Up next</div>'+
+        steps.slice(0,2).map(renderStepRow).join('')+
         (!steps.length?'<p>'+(hidden?'Personal details are hidden.':'No reminders waiting.')+'</p>':'')+
-        (steps.length>2?'<details><summary>'+(steps.length-2)+' more reminders</summary>'+steps.slice(2).map((a,i)=>'<button class="family-row" onclick="App.followStep('+(i+2)+')">'+escapeHtml(a.title)+'</button>').join('')+'</details>':'')+
-        '<div id="care-progress">'+progressLink(ov)+'</div></section><section><div class="family-overline">Try this together</div><p>'+
+        (steps.length>2?'<details><summary>'+(steps.length-2)+' more reminders</summary>'+steps.slice(2).map((a,i)=>renderStepRow(a,i+2)).join('')+'</details>':'')+
+        '<div id="care-progress">'+progressLink(ov)+'</div></section><section class="family-stage-card family-moment-card"><div class="family-overline">Try this together</div><p>'+
         escapeHtml(invitation)+'</p>'+(companionAllowed()&&!hidden?'<button class="family-link" onclick="App.openContextualLumi()">Ask Lumi for an idea ›</button>':'')+
         '</section></div>'+(journal?'<details class="family-journal-wrap"'+(state.openThreads?' open':'')+'><summary>Our shared journal</summary><family-journal'+
           (state.openThreads?' data-open-threads':'')+'></family-journal></details>':'');
@@ -5373,7 +5391,12 @@
             if (res && res.success && res.data && res.data.screen) {
               state.screenCache[res.data.screen.key] = res.data;
               openInlineEdit(sourceKey, rowIndex, screenKeyHint, true);
+            } else {
+              showToast('warn', 'Could not load section', (res && res.error) || 'Open the pillar once and retry.');
             }
+          })
+          .withFailureHandler(function(err) {
+            showToast('err', 'Load failed', (err && err.message) || 'Could not load record details. Please retry.');
           })
           .getScreenData(screenKeyHint, SESSION_TICKET);
         return;
@@ -5539,7 +5562,12 @@
               if(epoch!==state.cacheEpoch)return;
               state.screenCache[res.data.screen.key] = res.data;
               openQuickForm(formKey,true);
+            } else {
+              showToast('warn', 'Could not load fields', (res && res.error) || 'Please try again.');
             }
+          })
+          .withFailureHandler(function(err) {
+            showToast('err', 'Load failed', (err && err.message) || 'Could not load fields for this section.');
           })
           .getScreenData(formDef.screenKey, SESSION_TICKET);
         return;

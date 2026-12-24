@@ -138,11 +138,12 @@ var GTGalaxy = (function () {
         var tone=tones[mode] || tones.fluid;
         cloud(tw*.25,th*.25,extent*.52,tone[0]);cloud(tw*.76,th*.7,extent*.45,tone[1]);return;
       }
-      cloud(tw*.23,th*.28,extent*.43,'rgba(44,78,173,.28)');
-      cloud(tw*.76,th*.44,extent*.5,'rgba(106,54,161,.18)');
-      cloud(tw*.51,th*.76,extent*.32,'rgba(31,123,143,.15)');
-      var centerX=tw*.65, centerY=th*.40, radius=Math.min(tw,th)*.63;
-      cloud(centerX,centerY,radius*.45,'rgba(170,132,204,.19)');
+      cloud(tw*.20,th*.26,extent*.48,'rgba(52,92,196,.34)');
+      cloud(tw*.80,th*.38,extent*.52,'rgba(122,64,182,.24)');
+      cloud(tw*.50,th*.78,extent*.42,'rgba(36,138,162,.20)');
+      cloud(tw*.50,th*.50,extent*.36,'rgba(240,178,94,.13)');
+      var centerX=tw*.62, centerY=th*.36, radius=Math.min(tw,th)*.68;
+      cloud(centerX,centerY,radius*.48,'rgba(190,148,224,.24)');
       // Low-resolution three-arm galaxy; no per-frame gradients or particle allocation.
       var seed=9173;
       function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647;}

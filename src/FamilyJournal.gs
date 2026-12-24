@@ -448,10 +448,14 @@ function setFamilyTemperament(id, temperament, ticket) {
     throw Error('Invalid temperament.');
   return journalLock_(() => {
     const sheet = familyMembersSheet_(SpreadsheetRepository.getSpreadsheet_(), false);
+    const last = sheet.getLastRow();
+    if (last < 2) throw Error('Unknown member.');
+    const ids = sheet.getRange(2, 1, last - 1, 1).getValues();
+    const idx = ids.findIndex(([value]) => String(value).trim() === id);
+    if (idx === -1) throw Error('Unknown member.');
+    const row = idx + 2;
     const members = readFamilyMemberRows_(sheet, role);
     if (!members.some(m => m.id === id)) throw Error('Unknown member.');
-    const ids = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues();
-    const row = ids.findIndex(([value]) => String(value).trim() === id) + 2;
     if (sheet.getLastColumn() === FAMILY_MEMBERS_HEADERS_.length)
       sheet.getRange(1, 10, 1, 1).setValues([['temperament']]);
     sheet.getRange(row, 10, 1, 1).setValues([[temperament]]);

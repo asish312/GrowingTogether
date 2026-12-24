@@ -114,7 +114,13 @@ var AIAdvisor = (function() {
       return null;
     }
 
-    var parsed = JSON.parse(resp.getContentText());
+    var parsed;
+    try {
+      parsed = JSON.parse(resp.getContentText());
+    } catch (parseErr) {
+      console.warn('Gemini Story Advisor returned invalid JSON.');
+      return null;
+    }
     var candidate = parsed && parsed.candidates && parsed.candidates[0];
     var parts = candidate && candidate.content && candidate.content.parts;
     if (!parts || !parts.length) return null;
@@ -314,7 +320,8 @@ var AIAdvisor = (function() {
       var store=PropertiesService.getUserProperties(), key='GT_DAILY_PRACTICE';
       var context=JSON.stringify(signals);
       var prior=journalLock_(function(){
-        var old=JSON.parse(store.getProperty(key)||'null');
+        var old=null;
+        try { old=JSON.parse(store.getProperty(key)||'null'); } catch (_) { old=null; }
         if(old && old.day===today) return old;
         store.setProperty(key,JSON.stringify({day:today}));
         return null;
