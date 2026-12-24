@@ -47,34 +47,71 @@ var Security = (function() {
     return safe;
   }
 
+  function authError_(code, detail, meta) {
+    // Log structured non-secret diagnostics for Apps Script Executions.
+    try {
+      console.error('Growing Together auth denied [' + code + '] ' + detail + (meta ? (' ' + JSON.stringify(meta)) : ''));
+    } catch (_) {}
+    var err = new Error('Access restricted. [' + code + '] ' + detail);
+    err.authCode = code;
+    return err;
+  }
+
   function enforceAuthorization_(settings, allowJournal) {
     var policy = getAuthorizationPolicy_(settings);
-    if (!policy.valid) throw new Error('Access restricted. The configured account list is invalid or unavailable.');
+    if (!policy.valid) {
+      throw authError_('GT-AUTH-01', 'The configured ALLOWED_USERS list is invalid or unavailable.', {
+        issue: policy.issue
+      });
+    }
     requireWorldAccess_();
     var props = PropertiesService.getScriptProperties();
     var parents = props.getProperty('FAMILY_PARENT_USERS');
     var children = props.getProperty('FAMILY_CHILD_USERS');
     if (!policy.restricted) {
-      if (parents || children) throw Error('Access restricted. Configure ALLOWED_USERS for family accounts.');
+      if (parents || children) {
+        throw authError_('GT-AUTH-02', 'Configure ALLOWED_USERS for family accounts.', {
+          hasParents: Boolean(parents),
+          hasChildren: Boolean(children)
+        });
+      }
       return '';
     }
     var activeEmail = '';
     try {
       if (typeof Session !== 'undefined') activeEmail = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
     } catch (err) {}
-    if (!activeEmail) throw new Error('Access restricted. Your signed-in Google account could not be verified.');
-    if (policy.users.indexOf(activeEmail) === -1) throw new Error('Access restricted. This Google account is not authorized.');
+    if (!activeEmail) {
+      throw authError_('GT-AUTH-03', 'Your signed-in Google account could not be verified.', {
+        allowedCount: policy.users.length
+      });
+    }
+    if (policy.users.indexOf(activeEmail) === -1) {
+      throw authError_('GT-AUTH-04', 'This Google account is not authorized (not listed in ALLOWED_USERS).', {
+        activeDomain: activeEmail.split('@')[1] || '',
+        allowedCount: policy.users.length
+      });
+    }
     if (!parents && !children) return '';
     // These lists only narrow the previously verified deployment and project policy.
     var members = function(raw) {
       return String(raw || '').toLowerCase().split(',').map(function(e){ return e.trim(); }).filter(Boolean);
     };
     var adults = members(parents), kids = members(children);
-    if (!adults.length || adults.some(function(e){return kids.indexOf(e) >= 0;}))
-      throw Error('Access restricted. Check family membership.');
+    if (!adults.length || adults.some(function(e){return kids.indexOf(e) >= 0;})) {
+      throw authError_('GT-AUTH-05', 'Check family membership lists.', {
+        parentCount: adults.length,
+        childCount: kids.length,
+        overlap: adults.some(function(e){return kids.indexOf(e) >= 0;})
+      });
+    }
     if (adults.indexOf(activeEmail) >= 0) return 'parent';
     if (allowJournal === true && kids.indexOf(activeEmail) >= 0) return 'child';
-    throw Error('Access restricted. Family account required.');
+    throw authError_('GT-AUTH-06', 'Family account required.', {
+      allowJournal: Boolean(allowJournal),
+      parentCount: adults.length,
+      childCount: kids.length
+    });
   }
 
   function issueSessionTicket_() {

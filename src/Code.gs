@@ -107,6 +107,25 @@ function startupErrorPage_(stage, missing, err) {
   };
   // Do not echo arbitrary exception content or user data.
   var issue = issues[stage] || issues.render;
+  var subCode = '';
+  if (stage === 'authorization' && err) {
+    var errMsg = String(err && err.message || '');
+    var authMatch = /\[(GT-AUTH-0[1-6])\]/.exec(errMsg);
+    var authCode = (err && err.authCode) || (authMatch && authMatch[1]) || (/cannot open this world/i.test(errMsg) ? 'GT-AUTH-07' : '');
+    var authHints = {
+      'GT-AUTH-01': ['ALLOWED_USERS in Script Properties is invalid or unreadable.', 'Check that ALLOWED_USERS contains valid comma-separated Google emails with no stray symbols or spaces.'],
+      'GT-AUTH-02': ['Family lists are set while ALLOWED_USERS is blank.', 'Add every parent and child Google email to ALLOWED_USERS in Script Properties.'],
+      'GT-AUTH-03': ['Google did not return your signed-in account email.', 'Check the Web App deployment access setting and confirm you are signed in to a Google account in this browser profile.'],
+      'GT-AUTH-04': ['Your signed-in Google account is not listed in ALLOWED_USERS.', 'Add your exact Google email to ALLOWED_USERS in Script Properties (or switch browser accounts).'],
+      'GT-AUTH-05': ['FAMILY_PARENT_USERS is empty or overlaps with FAMILY_CHILD_USERS.', 'Ensure at least one adult email is in FAMILY_PARENT_USERS and no email appears in both lists.'],
+      'GT-AUTH-06': ['This account is in ALLOWED_USERS but missing from the family role lists.', 'Add your email to FAMILY_PARENT_USERS (or FAMILY_CHILD_USERS for journal-only access).'],
+      'GT-AUTH-07': ['This account is blocked by WORLD_ALLOWED_USERS.', 'Check WORLD_ALLOWED_USERS in Script Properties to confirm this account is included.']
+    };
+    if (authCode && authHints[authCode]) {
+      issue = ['GT-START-03', authHints[authCode][0], authHints[authCode][1]];
+      subCode = ' (' + authCode + ')';
+    }
+  }
   var allowed = ['SpreadsheetRepository.gs','AppConfig.gs','Utilities.gs','Security.gs','DataService.gs'];
   var files = (missing || []).filter(function(name) { return allowed.indexOf(name) !== -1; });
   // A known missing dependency during startup is safe to name, even if a module
@@ -127,7 +146,7 @@ function startupErrorPage_(stage, missing, err) {
     '<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:24px;display:grid;place-items:center;background:radial-gradient(ellipse at top,#24345c,#080d1c 70%);color:#edf1fa;font:16px/1.6 system-ui,sans-serif}.panel{max-width:36rem;width:100%;padding:clamp(20px,5vw,36px);border:1px solid #354469;border-radius:20px;background:#111c34}h1{font-size:1.6rem;margin:4px 0;color:#ffe1a4}p{margin:12px 0}.muted{color:#bdcbe5}.files{overflow-wrap:anywhere;color:#ffe1a4}.code{font:13px ui-monospace,monospace;color:#bdcbe5}button{border:1px solid #8a9fc7;background:#253759;color:#fff;border-radius:10px;padding:12px 18px;font:inherit;cursor:pointer}button:focus-visible{outline:2px solid #ffe1a4;outline-offset:3px}</style></head>' +
     '<body><main class="panel"><span aria-hidden="true" style="color:#ffe1a4">✦</span><h1>Growing Together</h1><h2 style="font-size:1.15rem">Unable to open the family app</h2>' +
     '<p>' + issue[1] + '</p>' + fileList + '<p class="muted">' + issue[2] + '</p>' +
-    '<p class="code">Reference: ' + issue[0] + '</p><button type="button" onclick="location.reload()">Try again</button>' +
+    '<p class="code">Reference: ' + issue[0] + subCode + '</p><button type="button" onclick="location.reload()">Try again</button>' +
     '<p class="muted" style="font-size:.82rem">No family records were changed. The owner can review Apps Script Executions for technical details.</p></main></body></html>'
   ).addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
