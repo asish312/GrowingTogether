@@ -694,14 +694,22 @@
       function resize() {
         if (!skyCanvas || !ctx) return;
         const view = fullscreen && window.visualViewport;
-        const w = Math.max(1, view?.width || window.innerWidth);
-        const h = Math.max(1, view?.height || window.innerHeight);
+        // visualViewport.width can exclude the scrollbar gutter on desktop browsers, leaving a right-edge strip.
+        const w = Math.max(1, window.innerWidth || 0, document.documentElement?.clientWidth || 0, view?.width || 0);
+        const h = Math.max(1, window.innerHeight || 0, document.documentElement?.clientHeight || 0, view?.height || 0);
         for (const node of [skyCanvas, overlay]) {
           if (!node) continue;
-          Object.assign(node.style, {
-            width: w + 'px', height: h + 'px',
-            left: (view?.offsetLeft || 0) + 'px', top: (view?.offsetTop || 0) + 'px'
-          });
+          if (fullscreen) {
+            Object.assign(node.style, {
+              left: '0px', top: '0px', right: '0px', bottom: '0px',
+              width: '100%', height: '100%'
+            });
+          } else {
+            Object.assign(node.style, {
+              width: w + 'px', height: h + 'px', right: '', bottom: '',
+              left: (view?.offsetLeft || 0) + 'px', top: (view?.offsetTop || 0) + 'px'
+            });
+          }
         }
         const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
         skyPaint = null;
@@ -794,9 +802,11 @@
             .rows{display:grid;gap:6px;margin:8px 0}
             .row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.04);font-size:12.5px}
             .row small{color:#9eb6d4}
-            .add{display:grid;grid-template-columns:1.2fr 1fr 1fr .8fr .8fr 40px auto;gap:8px;margin-top:8px;align-items:center}
+            .add{display:grid;grid-template-columns:1.2fr .95fr .95fr .85fr auto auto 40px auto;gap:8px;margin-top:8px;align-items:center}
+            .rem-toggle{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#c2d4ec;white-space:nowrap;cursor:pointer}
+            .rem-toggle input{width:15px;height:15px;accent-color:#f2cb82;cursor:pointer}
             .add input[type=color]{padding:2px;height:36px;width:40px;cursor:pointer;border-radius:10px}
-            @media(max-width:780px){.add{grid-template-columns:1fr 1fr;gap:6px}.add #in-label{grid-column:1 / -1}}
+            @media(max-width:900px){.add{grid-template-columns:1fr 1fr;gap:6px}.add #in-label{grid-column:1 / -1}}
             .add input,.add select{font:inherit;font-size:12.5px;padding:7px 9px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:#0c1529;color:#eef4ff;min-width:0}
             .tip{position:absolute;pointer-events:none;padding:7px 12px;border-radius:12px;background:rgba(7,12,26,.9);border:1px solid rgba(242,203,130,.36);font-size:11.5px;color:#eef4ff;box-shadow:0 8px 26px rgba(0,0,0,.55);transform:translate(-50%,-120%);max-width:min(310px,90%);overflow-wrap:anywhere;width:max-content}
             .mem-pop{position:absolute;right:6%;top:22%;width:min(320px,88%);max-height:46vh;overflow:auto;padding:14px 16px;border-radius:16px;background:rgba(7,12,26,.92);border:1px solid rgba(122,232,255,.38);backdrop-filter:blur(18px);pointer-events:auto;box-shadow:0 16px 46px rgba(0,0,0,.6)}
@@ -883,16 +893,24 @@
               <span id="error" role="status"></span>
               <div class="rows" id="rows"></div>
               <form class="add" id="add">
-                <input id="in-label" placeholder="Name or role" maxlength="28" required />
+                <input id="in-id" type="hidden" value="" />
+                <input id="in-label" placeholder="Name (e.g. Father, Ishu)" aria-label="Name" maxlength="28" required />
                 <select id="in-role" aria-label="Relationship">
-                  <option value="relative">Family</option><option>Parent</option><option>Grandparent</option>
-                  <option>Child</option><option>Partner</option><option>Friend</option>
+                  <option value="relative">Family</option>
+                  <option value="parent">Parent</option>
+                  <option value="grandparent">Grandparent</option>
+                  <option value="child">Child</option>
+                  <option value="partner">Partner</option>
+                  <option value="friend">Friend</option>
                 </select>
-                <select id="in-mood" aria-label="Thread temperament"></select>
-                <input id="in-start" type="number" placeholder="Joined yr" aria-label="Start year" required />
-                <input id="in-mem" type="number" placeholder="Memory yr" aria-label="Optional memory year" />
+                <select id="in-mood" aria-label="Thread personality"></select>
+                <input id="in-start" type="number" placeholder="Birth / joined yr" aria-label="Birth or joined year" required />
+                <label class="rem-toggle" title="Check ONLY for someone who has passed away (shows as a Guiding Star)">
+                  <input id="in-rem-flag" type="checkbox" /> <span>In remembrance</span>
+                </label>
+                <input id="in-mem" type="number" placeholder="Passed yr" aria-label="Year passed away (optional remembrance)" hidden />
                 <input id="in-color" type="color" value="#9fd2ff" aria-label="Thread color" title="Thread color" />
-                <button type="submit">Add</button>
+                <button type="submit" id="in-submit" class="primary">Add</button>
               </form>
               <div style="margin-top:10px"><button id="reset" type="button">Restore sample circle</button></div>
             </details>
@@ -970,7 +988,7 @@
           const current = ++revision;
           $('#error').textContent = '';
           try {
-            if (!demo && (sheetSynced || action === 'add')) {
+            if (!demo && (sheetSynced || action === 'add' || action === 'update')) {
               const res = action === 'remove' ? await call('archiveFamilyMember', member.id)
                 : action === 'edit' ? await call('setFamilyTemperament', member.id, member.temperament)
                 : await call('saveFamilyMember', member);
@@ -984,8 +1002,12 @@
               else people = people.map(p => p.id === member.id ? member : p);
               safeSave(people);
             }
-            if (action === 'add') {
+            if (action === 'add' || action === 'update') {
               $('#add').reset();
+              $('#in-id').value = '';
+              $('#in-submit').textContent = 'Add';
+              $('#in-rem-flag').checked = false;
+              $('#in-mem').hidden = true;
               cfg.hidden = true;
               cursorYear = nowYear;
               playing = false;
@@ -1046,13 +1068,30 @@
             const name = document.createElement('strong');
             name.textContent = p.label;
             const dates = document.createElement('small');
-            dates.textContent = ' · ' + p.role + ' · ' + p.startYear + ' – ' + (p.memoryYear || 'present');
+            dates.textContent = ' · ' + p.role + ' · ' + p.startYear + (p.memoryYear ? (' – ' + p.memoryYear + ' (in memory)') : ' – present');
             left.append(name, dates);
             const select = document.createElement('select');
             select.setAttribute('aria-label', p.label + ' temperament');
             options(select, p.temperament);
             select.onchange = () => change('edit', { ...p, temperament: select.value });
-            row.append(left, select);
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.textContent = 'Edit';
+            editBtn.onclick = () => {
+              $('#in-id').value = p.id;
+              $('#in-label').value = p.label;
+              $('#in-role').value = p.role || 'relative';
+              $('#in-mood').value = p.temperament || '';
+              $('#in-start').value = p.startYear;
+              const isRem = Boolean(p.memoryYear);
+              $('#in-rem-flag').checked = isRem;
+              $('#in-mem').hidden = !isRem;
+              $('#in-mem').value = isRem ? p.memoryYear : '';
+              $('#in-color').value = /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : '#9fd2ff';
+              $('#in-submit').textContent = 'Save';
+              $('#in-label').focus();
+            };
+            row.append(left, select, editBtn);
             if (!p.self) {
               const del = document.createElement('button');
               del.textContent = sheetSynced ? 'Archive' : 'Remove';
@@ -1109,19 +1148,26 @@
           if (emptySky) emptySky.hidden = Boolean(people.length);
           $('#toggle-cfg').focus();
         };
+        $('#in-rem-flag').onchange = () => {
+          const checked = $('#in-rem-flag').checked;
+          $('#in-mem').hidden = !checked;
+          if (!checked) $('#in-mem').value = '';
+        };
         $('#add').onsubmit = e => {
           e.preventDefault();
+          const editingId = $('#in-id').value.trim();
           const label = $('#in-label').value.trim();
           const startYear = Number($('#in-start').value);
-          const memoryYear = $('#in-mem').value ? Number($('#in-mem').value) : null;
+          const inRem = $('#in-rem-flag').checked;
+          const memoryYear = (inRem && $('#in-mem').value) ? Number($('#in-mem').value) : null;
           if (!label || /^[=+@-]/.test(label) || (memoryYear && memoryYear < startYear)) {
             $('#error').textContent = 'Check the name and years.';
             return;
           }
-          change('add', {
-            id: 'm_' + Date.now().toString(36), label, startYear, memoryYear,
+          change(editingId ? 'update' : 'add', {
+            id: editingId || ('m_' + Date.now().toString(36)), label, startYear, memoryYear,
             role: $('#in-role').value.toLowerCase(), color: $('#in-color').value,
-            temperament: $('#in-mood').value, self: false
+            temperament: $('#in-mood').value, self: Boolean(editingId && people.find(p => p.id === editingId)?.self)
           });
         };
         $('#reset').onclick = () => {
