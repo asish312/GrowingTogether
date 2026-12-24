@@ -206,23 +206,25 @@ var GTGalaxy = (function () {
     function paintAtmosphere(clock, power) {
       // Keep each sky's silhouette even on devices that render WebGL haze.
       if(mode==='fluid'||mode==='aurora'){
-        var curtain=mode==='aurora', light=settings.theme==='light';
-        var colors=light?['#128680','#8044a1','#165ebb']:['#50ffc3','#ad83ff','#66dfff'];
-        var bands=curtain?3:2;
-        for(var b=0;b<bands;b++){
-          var color=colors[curtain?b:b*2];
-          for(var layer=0;layer<12;layer++){
-            ctx.beginPath();
-            for(var step=0;step<=64;step++){
-              var t=step/64, wave=t*7+clock*.65+b*1.9;
-              var y=curtain ? .14+b*.075+.13*Math.sin(wave*.68)+.055*Math.sin(wave*1.9+t*3)+layer*(.009+.007*Math.cos(wave))
-                : .32+.32*b+.18*Math.sin(wave*.78+layer*.055)+.045*Math.cos(t*13-clock*.44)+layer*.005;
-              if(!step)ctx.moveTo(0,y*h);else ctx.lineTo(t*w,y*h+pointer.y*14);
-            }
-            ctx.globalAlpha=power*(curtain?.07:layer%5===0?.32:.10);
-            ctx.strokeStyle=color;ctx.lineWidth=curtain?h*.026:1;ctx.stroke();
-          }
+        // Cinematic diffused atmospheric washes (no ribbed moving lines cutting behind UI copy).
+        var light=settings.theme==='light';
+        var glows=mode==='aurora'
+          ? (light?['rgba(18,134,128,.09)','rgba(128,68,161,.07)','rgba(232,168,88,.08)']:['rgba(72,180,162,.11)','rgba(126,96,204,.09)','rgba(240,178,94,.08)'])
+          : (light?['rgba(46,118,184,.08)','rgba(64,158,154,.07)','rgba(232,168,88,.06)']:['rgba(58,118,204,.11)','rgba(64,162,168,.09)','rgba(232,168,88,.07)']);
+        var driftX=Math.sin(clock*.11)*w*.045, driftY=Math.cos(clock*.08)*h*.03;
+        var specs=[
+          {x:w*.22+driftX+pointer.x*18, y:h*.26+driftY+pointer.y*12, r:Math.max(w,h)*.44, c:glows[0]},
+          {x:w*.78-driftX*.8+pointer.x*14, y:h*.34-driftY+pointer.y*10, r:Math.max(w,h)*.42, c:glows[1]},
+          {x:w*.50+driftX*.5+pointer.x*10, y:h*.76+driftY*.6, r:Math.max(w,h)*.46, c:glows[2]}
+        ];
+        ctx.save();
+        ctx.globalAlpha=clamp(power,0,1);
+        for(var si=0;si<specs.length;si++){
+          var sp=specs[si], grad=ctx.createRadialGradient(sp.x,sp.y,0,sp.x,sp.y,sp.r);
+          grad.addColorStop(0,sp.c); grad.addColorStop(1,'rgba(0,0,0,0)');
+          ctx.fillStyle=grad; ctx.fillRect(0,0,w,h);
         }
+        ctx.restore();
       } else if(mode==='planetary'){
         var progressRatio = typeof settings.progressRatio === 'number' ? clamp(settings.progressRatio, 0, 1) : 0.35;
         for(var o=0;o<3;o++){

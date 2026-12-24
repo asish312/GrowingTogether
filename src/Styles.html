@@ -1383,11 +1383,14 @@
   .roadmap-track {
     display: flex;
     align-items: stretch;
-    gap: 8px;
+    gap: 10px;
     overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
     padding: 6px 2px 10px;
     margin-bottom: 12px;
   }
+  .roadmap-track::-webkit-scrollbar { display: none; }
   .roadmap-node {
     flex: 1 0 130px;
     padding: 10px 11px;
