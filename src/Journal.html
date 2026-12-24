@@ -843,10 +843,20 @@
               .bar button{padding:3px 7px;min-height:32px}
               h2{font-size:18px}
             }
+            .empty-sky{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);width:min(440px,90%);text-align:center;padding:24px 26px;border-radius:22px;border:1px solid rgba(242,203,130,.32);background:linear-gradient(155deg,rgba(14,22,42,.82),rgba(7,12,24,.76));backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 20px 54px -20px rgba(0,0,0,.78);pointer-events:auto;z-index:2}
+            .empty-sky h3{margin:6px 0 8px;font:normal clamp(20px,2.4vw,26px)/1.2 Georgia,serif;color:#fff8ea}
+            .empty-sky p{margin:0 0 16px;font-size:13px;line-height:1.55;color:#c2d4ec}
+            .empty-sky .empty-orb{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;color:#ffe09b;font-size:20px;background:radial-gradient(circle,rgba(255,214,122,.28),rgba(255,214,122,.05) 70%);border:1px solid rgba(242,203,130,.38);box-shadow:0 0 28px rgba(242,203,130,.24)}
           </style>
           <div role="status" class="tip" id="tip" hidden></div>
           <div role="status" aria-live="polite" class="cheer" id="cheer" hidden></div>
           <div class="mem-pop" id="mem-pop" hidden></div>
+          <div class="empty-sky" id="empty-sky" hidden>
+            <span class="empty-orb" aria-hidden="true">✦</span>
+            <h3>Your family sky is ready</h3>
+            <p id="empty-sky-msg">No family members are in your circle yet. Add yourself, partner, child, or guiding stars to light up living ribbons.</p>
+            <button type="button" class="primary" id="empty-sky-add">+ Add your first family member</button>
+          </div>
           <div class="top">
             <div>
               <h2>Life Threads</h2>
@@ -984,8 +994,9 @@
             setPerspective();
             document.dispatchEvent(new Event('gt-circle-change'));
             emitSnapshot();
-          } catch (_) {
-            $('#error').textContent = 'Could not confirm this change. Refresh Our moments to check.';
+          } catch (err) {
+            const msg = String(err && err.message || '').trim();
+            $('#error').textContent = (msg && msg.length <= 120) ? msg : 'Could not confirm this change. Refresh Our moments to check.';
           } finally {
             saving = false;
             sync();
@@ -1001,7 +1012,21 @@
           $('#reset').hidden = !demo || sheetSynced || child;
           $('#sub').textContent = child ? 'Our family sky · shared moments'
             : demo ? 'Fictional sample · configure your circle'
-            : sheetSynced ? 'Your family circle' : 'Configure your circle to get started';
+            : sheetSynced ? (people.length ? 'Your family circle' : 'Your family circle · 0 members yet')
+            : 'Configure your circle to get started';
+          const emptySky = $('#empty-sky');
+          if (emptySky) {
+            const showEmpty = !people.length;
+            emptySky.hidden = !showEmpty || (!cfg.hidden && !child);
+            const emptyMsg = $('#empty-sky-msg');
+            const emptyBtn = $('#empty-sky-add');
+            if (emptyMsg) {
+              emptyMsg.textContent = child
+                ? 'Your parents have not added family ribbons yet. Come back once your family circle is ready.'
+                : 'No family members are in your circle yet. Add yourself, partner, child, or guiding stars to light up living ribbons.';
+            }
+            if (emptyBtn) emptyBtn.hidden = child;
+          }
           explore.replaceChildren(new Option('Explore…', ''), new Option('Sky', 'sky'));
           refreshLight();
           for (const year of [...byYear.keys()].sort((a,b) => b - a))
@@ -1063,10 +1088,25 @@
           syncYear();
           cfg.hidden = !cfg.hidden;
           cfg.open = !cfg.hidden;
+          const emptySky = $('#empty-sky');
+          if (emptySky) emptySky.hidden = Boolean(people.length) || !cfg.hidden;
           if (!cfg.hidden) $('#done').focus();
         };
+        const emptyAddBtn = $('#empty-sky-add');
+        if (emptyAddBtn) {
+          emptyAddBtn.onclick = () => {
+            if (role === 'child') return;
+            cfg.hidden = false;
+            cfg.open = true;
+            const emptySky = $('#empty-sky');
+            if (emptySky) emptySky.hidden = true;
+            $('#in-label')?.focus();
+          };
+        }
         $('#done').onclick = () => {
           cfg.hidden = true;
+          const emptySky = $('#empty-sky');
+          if (emptySky) emptySky.hidden = Boolean(people.length);
           $('#toggle-cfg').focus();
         };
         $('#add').onsubmit = e => {
