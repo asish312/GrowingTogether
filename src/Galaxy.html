@@ -206,23 +206,59 @@ var GTGalaxy = (function () {
     function paintAtmosphere(clock, power) {
       // Keep each sky's silhouette even on devices that render WebGL haze.
       if(mode==='fluid'||mode==='aurora'){
-        // Cinematic diffused atmospheric washes (no ribbed moving lines cutting behind UI copy).
+        // Magical Moonlit Dusk & Floating Firefly Meadow (zero ribbed stripes or harsh lines behind copy).
         var light=settings.theme==='light';
-        var glows=mode==='aurora'
-          ? (light?['rgba(18,134,128,.09)','rgba(128,68,161,.07)','rgba(232,168,88,.08)']:['rgba(72,180,162,.11)','rgba(126,96,204,.09)','rgba(240,178,94,.08)'])
-          : (light?['rgba(46,118,184,.08)','rgba(64,158,154,.07)','rgba(232,168,88,.06)']:['rgba(58,118,204,.11)','rgba(64,162,168,.09)','rgba(232,168,88,.07)']);
-        var driftX=Math.sin(clock*.11)*w*.045, driftY=Math.cos(clock*.08)*h*.03;
-        var specs=[
-          {x:w*.22+driftX+pointer.x*18, y:h*.26+driftY+pointer.y*12, r:Math.max(w,h)*.44, c:glows[0]},
-          {x:w*.78-driftX*.8+pointer.x*14, y:h*.34-driftY+pointer.y*10, r:Math.max(w,h)*.42, c:glows[1]},
-          {x:w*.50+driftX*.5+pointer.x*10, y:h*.76+driftY*.6, r:Math.max(w,h)*.46, c:glows[2]}
-        ];
         ctx.save();
+        var driftX=Math.sin(clock*.11)*w*.035, driftY=Math.cos(clock*.09)*h*.024;
+        // 1. Soft atmospheric celestial moon glow in the upper-right sky
+        if(!light){
+          var mx=w*.80+pointer.x*18, my=h*.19+pointer.y*12, mr=Math.min(w,h)*.32;
+          var mg=ctx.createRadialGradient(mx,my,2,mx,my,mr);
+          mg.addColorStop(0,'rgba(255,238,196,.24)');
+          mg.addColorStop(.22,'rgba(238,200,148,.11)');
+          mg.addColorStop(.55,'rgba(136,104,204,.07)');
+          mg.addColorStop(1,'rgba(0,0,0,0)');
+          ctx.globalAlpha=clamp(power,0,1);
+          ctx.fillStyle=mg; ctx.fillRect(mx-mr,my-mr,mr*2,mr*2);
+          // Delicate glowing crescent moon disc
+          ctx.save();
+          ctx.globalAlpha=clamp(power*.55,0,.6);
+          ctx.beginPath(); ctx.arc(mx,my,Math.max(12,Math.min(26,Math.min(w,h)*.028)),0,TAU);
+          ctx.fillStyle='#fff3d4'; ctx.shadowBlur=28; ctx.shadowColor='rgba(255,224,158,.65)'; ctx.fill();
+          ctx.shadowBlur=0;
+          ctx.beginPath(); ctx.arc(mx+Math.max(5,Math.min(11,Math.min(w,h)*.012)),my-3,Math.max(11,Math.min(24,Math.min(w,h)*.026)),0,TAU);
+          ctx.fillStyle='#0d132b'; ctx.fill();
+          ctx.restore();
+        }
+        // 2. Painterly soft violet-blue nebula cloud diagonally balancing the sky
+        var nx=w*.22+driftX+pointer.x*14, ny=h*.30+driftY+pointer.y*10, nr=Math.max(w,h)*.44;
+        var ng=ctx.createRadialGradient(nx,ny,0,nx,ny,nr);
+        ng.addColorStop(0,light?'rgba(146,188,222,.14)':'rgba(98,136,232,.14)');
+        ng.addColorStop(.52,light?'rgba(220,192,148,.07)':'rgba(138,88,214,.08)');
+        ng.addColorStop(1,'rgba(0,0,0,0)');
         ctx.globalAlpha=clamp(power,0,1);
-        for(var si=0;si<specs.length;si++){
-          var sp=specs[si], grad=ctx.createRadialGradient(sp.x,sp.y,0,sp.x,sp.y,sp.r);
-          grad.addColorStop(0,sp.c); grad.addColorStop(1,'rgba(0,0,0,0)');
-          ctx.fillStyle=grad; ctx.fillRect(0,0,w,h);
+        ctx.fillStyle=ng; ctx.fillRect(0,0,w,h);
+        // 3. Magical drifting warm firefly lanterns rising gently across the night
+        var ffCount=w<768?16:30;
+        for(var f=0;f<ffCount;f++){
+          var seed=(f+1)*137.508;
+          var fx=((Math.sin(seed)*43758.5453)%1+1)%1;
+          var fyBase=((Math.sin(seed*1.91)*21431.73)%1+1)%1;
+          var speed=.014+(f%5)*.004;
+          var py=(1-((fyBase+clock*speed)%1))*h*0.92+h*0.04;
+          var px=fx*w+Math.sin(clock*(.32+(f%4)*.11)+seed)*28+pointer.x*(10+(f%3)*6);
+          var twinkle=.32+.68*Math.pow(.5+.5*Math.sin(clock*(1.1+(f%5)*.28)+seed),2);
+          var rad=(f%4===0?16:8+(f%3)*3)*(w<768?.8:1);
+          var col=f%5===0?'255,212,138':(f%3===0?'148,236,214':'255,232,178');
+          var fg=ctx.createRadialGradient(px,py,0,px,py,rad);
+          fg.addColorStop(0,'rgba('+col+','+(twinkle*.58*(light?.35:1)).toFixed(3)+')');
+          fg.addColorStop(.3,'rgba('+col+','+(twinkle*.20*(light?.3:1)).toFixed(3)+')');
+          fg.addColorStop(1,'rgba('+col+',0)');
+          ctx.globalAlpha=clamp(power,0,1);
+          ctx.fillStyle=fg; ctx.beginPath(); ctx.arc(px,py,rad,0,TAU); ctx.fill();
+          ctx.globalAlpha=clamp(power*twinkle*.92*(light?.4:1),0,1);
+          ctx.fillStyle='rgb('+col+')';
+          ctx.beginPath(); ctx.arc(px,py,f%4===0?1.8:1.1,0,TAU); ctx.fill();
         }
         ctx.restore();
       } else if(mode==='planetary'){

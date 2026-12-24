@@ -1682,8 +1682,9 @@
         small,summary{color:#a8d9d4}p{margin:4px 0 10px;overflow-wrap:anywhere;font-size:13.5px;color:rgba(232,240,255,.88)}
         button,input,select{font:inherit;border-radius:999px;min-height:38px;padding:7px 16px;background:rgba(255,255,255,.05);color:#f6f3ef;border:1px solid rgba(200,220,248,.18);max-width:100%;font-size:12.5px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);transition:border-color .22s,background-color .22s,transform .2s,box-shadow .25s}
         button:hover{border-color:rgba(242,203,130,.62);background:rgba(255,255,255,.10);transform:translateY(-1px);box-shadow:0 6px 20px rgba(242,203,130,.14)}
-        button,summary{cursor:pointer}button:first-child,form button{background:#f2cb82;color:#161411;border:0;font-weight:700;box-shadow:0 6px 20px rgba(242,203,130,.22)}
+        button,summary{cursor:pointer}form button{background:#f2cb82;color:#161411;border:0;font-weight:700;box-shadow:0 6px 20px rgba(242,203,130,.22)}
         form button{justify-self:start;min-width:196px;padding:10px 22px}
+        nav button#add:not(.is-cancel){background:#f2cb82;color:#161411;border:0;font-weight:700}
         input,select{border-radius:12px}
         summary{padding:7px 0;font-size:12.5px}form{display:grid;gap:12px;margin-top:12px}input,select{width:100%}
         nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}article{padding:10px 0;border-top:1px solid rgba(130,151,174,.20)}
@@ -1798,6 +1799,7 @@
           form.hidden = !open;
           form.style.display = open ? 'grid' : 'none';
           add.textContent = open ? 'Cancel' : 'Add a moment';
+          add.classList.toggle('is-cancel', open);
           if (open) el('select').focus();
         };
         const chapter = el('#chapter');

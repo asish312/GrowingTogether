@@ -129,20 +129,23 @@
     transition: background-color 0.3s ease, color 0.3s ease;
   }
 
-  /* Quiet warm-obsidian architectural canvas (zero competing motion behind copy) */
+  /* Deep twilight sapphire-indigo-plum night sky so magical fireflies & starlight bloom */
   [data-theme="dark"] body {
-    background-color: #0a0d14;
+    background-color: #060916;
     background-image:
-      radial-gradient(ellipse 68% 36% at 50% 0%, rgba(232, 186, 114, 0.09), transparent 72%),
-      radial-gradient(ellipse 80% 42% at 50% 100%, rgba(72, 102, 148, 0.07), transparent 72%);
+      radial-gradient(ellipse 52% 42% at 78% 16%, rgba(255, 224, 158, 0.14), rgba(146, 114, 210, 0.08) 42%, transparent 72%),
+      radial-gradient(ellipse 64% 48% at 18% 22%, rgba(62, 118, 198, 0.20), transparent 70%),
+      radial-gradient(ellipse 72% 44% at 50% 98%, rgba(232, 162, 86, 0.14), rgba(44, 96, 134, 0.12) 45%, transparent 76%),
+      linear-gradient(180deg, #050816 0%, #0a1026 48%, #13132b 82%, #0c0e1d 100%);
     background-attachment: fixed;
   }
 
-  /* Quiet warm parchment canvas */
+  /* Soft sunlit cream morning sky */
   [data-theme="light"] body {
     background-color: #f6f4ef;
     background-image:
-      radial-gradient(ellipse 68% 38% at 50% 0%, rgba(214, 164, 86, 0.08), transparent 72%);
+      radial-gradient(ellipse 58% 36% at 78% 12%, rgba(246, 198, 112, 0.22), transparent 68%),
+      radial-gradient(ellipse 64% 44% at 18% 18%, rgba(146, 188, 222, 0.18), transparent 70%);
     background-attachment: fixed;
   }
 
@@ -153,10 +156,10 @@
     height: 100vh;
     pointer-events: none;
     z-index: 0;
-    opacity: 0.14;
+    opacity: 0.94;
     transition: opacity 0.35s ease;
   }
-  [data-theme="light"] #livingSkyCanvas { opacity: 0.10; }
+  [data-theme="light"] #livingSkyCanvas { opacity: 0.42; }
   [data-gt-background="silent"] #livingSkyCanvas { opacity: 0 !important; display: none !important; }
 
   h1, h2, h3, .display-serif {
@@ -3238,10 +3241,10 @@
   .family-book{max-width:min(1240px,92vw);padding:clamp(12px,3vh,36px) 0 88px}
   .family-overline{color:var(--gold-text);text-transform:uppercase;font-weight:700;font-size:11px;letter-spacing:.21em}
   #screen-container :is(.family-book,.family-home) h2{font:600 clamp(30px,3.6vw,52px)/1.12 var(--font-display);letter-spacing:-.028em;margin:8px 0 12px;color:var(--text-primary);overflow-wrap:anywhere;text-shadow:0 8px 34px rgba(10,16,34,.55)}
-  .family-home{width:100%;max-width:none;margin:0;text-align:center;padding:clamp(18px,4vh,48px) 0 22px;position:relative;isolation:isolate}
-  .family-home:before{content:"";position:fixed;inset:0;z-index:-2;background:radial-gradient(ellipse 64% 34% at 50% 38%,rgba(232,186,114,.09),transparent 72%);pointer-events:none}
+  .family-home{width:100%;max-width:none;margin:0;text-align:center;padding:clamp(14px,2.8vh,32px) 0 14px;position:relative;isolation:isolate}
+  .family-home:before{content:"";position:fixed;inset:0;z-index:-2;background:radial-gradient(ellipse 56% 36% at 50% 34%,rgba(244,196,118,.12),transparent 70%);pointer-events:none}
   [data-theme="light"] .family-home:before{opacity:.32}
-  .family-home .gt-living-light-canvas{display:block;width:100vw;max-width:100vw;margin:6px 0 10px calc(50% - 50vw);height:clamp(195px,30vh,330px);background:transparent!important;mask-image:linear-gradient(180deg,transparent 0%,#000 18% 92%,transparent 100%);-webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 18% 92%,transparent 100%)}
+  .family-home .gt-living-light-canvas{display:block;width:100vw;max-width:100vw;margin:2px 0 8px calc(50% - 50vw);height:clamp(155px,23vh,245px);background:transparent!important;mask-image:linear-gradient(180deg,transparent 0%,#000 18% 92%,transparent 100%);-webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 18% 92%,transparent 100%)}
   :is(.family-today,.family-home,.family-book,.win-scene,.family-editor) button:not(.btn-primary){font:inherit;line-height:1.4;background:transparent;color:inherit;border:0;cursor:pointer}
   .family-home .family-age{color:var(--text-muted)!important;font-size:14px!important;display:inline-flex;align-items:center;gap:6px;padding:5px 14px;border-radius:999px;border:1px solid color-mix(in srgb,var(--gold-border) 55%,transparent)!important;background:rgba(15,23,42,.38)!important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
   .family-today{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:clamp(16px,2.2vw,28px);padding:10px 0 clamp(112px,14vh,148px);margin-top:8px}
