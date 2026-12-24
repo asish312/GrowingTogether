@@ -73,8 +73,8 @@ try{
   for(const palette of ['starlight','rose','nebula']){
    await page.evaluate(p=>App.setExperience('palette',p),palette);
    const styles=await page.evaluate(()=>{const h=document.querySelector('.app-header'),s=getComputedStyle(h);return {blur:s.backdropFilter,bg:s.backgroundColor,top:h.getBoundingClientRect().top,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};});
-   assert.equal(styles.blur,'none');
-   assert.match(styles.bg,/^rgb\(/,'Opaque sticky header for '+palette);
+   assert.notEqual(styles.blur,'none','Frosted glass header for '+palette);
+   assert.match(styles.bg,/^rgba?\(/,'Frosted sticky header for '+palette);
    assert.ok(Math.abs(styles.top)<2,'Header stays sticky');
    assert.ok(styles.overflow<=1,'No horizontal overflow at '+width);
   }

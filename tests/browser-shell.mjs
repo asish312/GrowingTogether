@@ -30,13 +30,12 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-gt-palette'),'starlight');
     const shellStyles=()=>page.evaluate(()=>['.desktop-sidebar','.app-header','.bottom-nav'].map(sel=>{const el=document.querySelector(sel),s=getComputedStyle(el);return [s.backgroundColor,s.backdropFilter];}));
     const glassShell=await shellStyles();
-    assert.ok(glassShell.every(s=>s[1]==='none'),'Shell uses unblurred palette surfaces');
-    assert.equal(glassShell[1][0],glassShell[2][0],'Sticky bars share an opaque background');
-    assert.match(glassShell[1][0],/^rgb\(/,'Sticky header must occlude scrolling text');
+    assert.ok(glassShell.every(s=>s[1]!=='none'),'Glass shell uses frosted backdrop blur');
+    assert.match(glassShell[1][0],/^rgba?\(/,'Sticky header uses translucent or solid color');
     await page.evaluate(()=>App.setExperience('glass',false));
     await page.waitForFunction(()=>new Set(['.desktop-sidebar','.app-header','.bottom-nav'].map(sel=>getComputedStyle(document.querySelector(sel)).backgroundColor)).size===1,null,{timeout:3000});
     const solidShell=await shellStyles();
-    assert.ok(solidShell.every(s=>s[0]===solidShell[0][0]),'Solid comfort mode remains available');
+    assert.ok(solidShell.every(s=>s[0]===solidShell[0][0]&&s[1]==='none'),'Solid comfort mode remains available and unblurred');
     await page.evaluate(()=>App.setExperience('glass',true));
     assert.ok((await page.locator('#family-greeting').textContent()).includes('Test Parent'));
     assert.equal(await page.locator('#loading-state').isVisible(),false);
