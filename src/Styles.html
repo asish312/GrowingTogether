@@ -3307,9 +3307,14 @@
   .family-book{max-width:min(1240px,92vw);padding:clamp(12px,3vh,36px) 0 88px}
   .family-overline{color:var(--gold-text);text-transform:uppercase;font-weight:700;font-size:11px;letter-spacing:.21em}
   #screen-container :is(.family-book,.family-home) h2{font:600 clamp(30px,3.6vw,52px)/1.12 var(--font-display);letter-spacing:-.028em;margin:8px 0 12px;color:var(--text-primary);overflow-wrap:anywhere;text-shadow:0 8px 34px rgba(10,16,34,.55)}
-  /* 4-Zone Architecture: calm header chrome, open quiet lead, 2 matte signal cards, quiet secondary links */
-  #last-refresh,#viewer-chip{display:none!important}
-  .family-home{width:100%;max-width:min(1180px,94vw);margin:0 auto;text-align:center;padding:clamp(28px,5.5vh,56px) 0 18px;position:relative;isolation:isolate}
+  /* 4-Zone Architecture: calm header chrome, open cinematic lead, 2 frosted glass cards, quiet secondary links */
+  #last-refresh,#viewer-chip,#btn-refresh{display:none!important}
+  .family-home{width:100%;max-width:min(1180px,94vw);margin:0 auto;text-align:center;padding:clamp(40px,8.5vh,86px) 0 22px;position:relative;isolation:isolate}
+  .gt-settings-quick-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid rgba(255,255,255,.08)}
+  [data-theme="light"] .gt-settings-quick-actions{border-top-color:rgba(28,27,25,.10)}
+  .gt-settings-util{border:1px solid rgba(255,255,255,.10);border-radius:999px;background:rgba(255,255,255,.05);color:var(--text-primary);font:600 12.5px var(--font-ui);padding:8px 14px;cursor:pointer;transition:background .18s ease,border-color .18s ease}
+  .gt-settings-util:hover{background:rgba(255,255,255,.11);border-color:rgba(255,255,255,.20)}
+  [data-theme="light"] .gt-settings-util{background:rgba(28,27,25,.05);border-color:rgba(28,27,25,.10)}
   .family-lead{display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:20px}
   #screen-container .family-home h2.family-lead-title{font:600 clamp(28px,3.2vw,42px)/1.14 var(--font-display);letter-spacing:-.025em;margin:0;color:#f7f8fc;text-shadow:0 6px 26px rgba(4,8,20,.55)}
   [data-theme="light"] #screen-container .family-home h2.family-lead-title{color:#1c1b19;text-shadow:none}

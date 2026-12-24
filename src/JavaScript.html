@@ -1365,10 +1365,7 @@
         ROADMAP:['05 · Journey','Every chapter has its own time','Seasons unfold — never a race or checklist.']
       };
       var c=chapters[key];if(!c)return '';
-      var lumiBtn = (!state.privacyMode && companionAllowed())
-        ? '<button type="button" class="gt-chapter-lumi-btn" onclick="App.askLumiForChapter(\'' + escapeHtml(key) + '\')" title="Ask Lumi to spot blind spots &amp; hidden patterns in this chapter">✦ Ask Lumi</button>'
-        : '';
-      return '<section class="gt-chapter-intro"><div class="gt-chapter-symbol" aria-hidden="true">✦</div><div class="gt-chapter-copy"><div class="gt-chapter-kicker">'+escapeHtml(c[0].split(' · ')[0]+' · '+currentExperienceName(key))+'</div><h2>'+escapeHtml(c[1])+'</h2><p class="gt-chapter-goal">'+escapeHtml(c[2])+'</p></div>'+lumiBtn+'</section>';
+      return '<section class="gt-chapter-intro"><div class="gt-chapter-symbol" aria-hidden="true">✦</div><div class="gt-chapter-copy"><div class="gt-chapter-kicker">'+escapeHtml(c[0].split(' · ')[0]+' · '+currentExperienceName(key))+'</div><h2>'+escapeHtml(c[1])+'</h2><p class="gt-chapter-goal">'+escapeHtml(c[2])+'</p></div></section>';
     }
 
     function askLumiForChapter(key) {
@@ -3428,7 +3425,6 @@
         '<div class="family-explore-links">' +
         '<button class="gt-growth-launch" onclick="App.openGrowth()">Story of growth ›</button>' +
         (!hidden && companionAllowed() ? '<button onclick="App.openCompanion(\'jar\')">Thumbs-Up Jar ›</button>' : '') +
-        (journal ? '<button onclick="App.openLifeThreadsFromMenu()">Edit family sky ›</button>' : '') +
         '</div>';
       const home = '<section class="family-home">' +
         '<div class="family-lead">' +
@@ -3449,8 +3445,7 @@
         (!steps.length?'<p>'+(hidden?'Personal details are hidden.':'No reminders waiting.')+'</p>':'')+
         (steps.length>2?'<details><summary>'+(steps.length-2)+' more reminders</summary>'+steps.slice(2).map((a,i)=>renderStepRow(a,i+2)).join('')+'</details>':'')+
         '<div id="care-progress">'+progressLink(ov)+'</div></section><section class="family-stage-card family-moment-card"><div class="family-overline">Today’s invitation</div><p>'+
-        escapeHtml(invitation)+'</p>'+(companionAllowed()&&!hidden?'<button class="family-link" onclick="App.openContextualLumi()">Ask Lumi for an idea ›</button>':'')+
-        '</section></div>'+(journal?'<details class="family-journal-wrap"'+(state.openThreads?' open':'')+'><summary>Our shared journal</summary><family-journal'+
+        escapeHtml(invitation)+'</p></section></div>'+(journal?'<details class="family-journal-wrap"'+(state.openThreads?' open':'')+'><summary>Our shared journal</summary><family-journal'+
           (state.openThreads?' data-open-threads':'')+'></family-journal></details>':'');
     }
     function progressLink(ov) {
@@ -3789,7 +3784,11 @@
         state.settingsTab='overview';
         tabEl.innerHTML='';
         body.innerHTML='<div class="gt-settings-menu">'+
-          tabs.map(function(t){return '<button type="button" class="gt-settings-destination" data-settings-key="'+t.key+'" onclick="App.renderSettingsTab(this.dataset.settingsKey)"><span class="gt-discover-icon" aria-hidden="true">'+t.icon+'</span><span class="gt-discover-copy"><strong>'+t.label+'</strong><small>'+t.description+'</small></span><span aria-hidden="true">›</span></button>';}).join('')+'</div>';
+          tabs.map(function(t){return '<button type="button" class="gt-settings-destination" data-settings-key="'+t.key+'" onclick="App.renderSettingsTab(this.dataset.settingsKey)"><span class="gt-discover-icon" aria-hidden="true">'+t.icon+'</span><span class="gt-discover-copy"><strong>'+t.label+'</strong><small>'+t.description+'</small></span><span aria-hidden="true">›</span></button>';}).join('')+'</div>'+
+          '<div class="gt-settings-quick-actions">'+
+          '<button type="button" class="gt-settings-util" onclick="App.closeSettings();App.refresh()">↻ Refresh data</button>'+
+          (canOpenThreads()?'<button type="button" class="gt-settings-util" onclick="App.closeSettings();App.openLifeThreadsFromMenu()">✦ Configure family sky</button>':'')+
+          '</div>';
         body.querySelector('.gt-settings-menu').insertAdjacentHTML('afterbegin','<button type="button" class="gt-settings-destination" data-world-settings><span class="gt-discover-icon" aria-hidden="true">◎</span><span class="gt-discover-copy"><strong>World links</strong><small>YUTORI, GrowingTogether and FINORA</small></span><span aria-hidden="true">›</span></button>');
         body.scrollTop=0;
         return;
