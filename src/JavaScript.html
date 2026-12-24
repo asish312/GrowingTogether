@@ -3416,18 +3416,28 @@
       const ov=care && !hidden ? buildClientImmunisationOverview(care) : null;
       const greetShort = getPersonalGreeting();
       const childMeta = [name, age].filter(Boolean).join(' · ');
-      const topRightMeta = '<div class="family-top-meta">' +
-        '<div class="family-top-greet" id="family-greeting" aria-label="'+escapeHtml(greetShort)+'">'+narrativeMarkup(greetShort)+'</div>' +
-        (childMeta ? '<button class="family-age" onclick="App.openSettings(\'profile\')">'+escapeHtml(childMeta)+'</button>' : '') +
+      const primaryActions = journal
+        ? '<button class="warm" onclick="App.journalAction(\'thank\')">✦ Say thank you</button>' +
+          '<button onclick="App.journalAction(\'add\')">+ Keep a moment</button>' +
+          '<button onclick="App.openLifeThreadsFromMenu()">Open sky</button>'
+        : (!hidden
+          ? '<button class="warm" onclick="App.openQuickAdd()">+ Add a record</button>' +
+            '<button onclick="App.skySetup()">Set up Family Sky</button>'
+          : '');
+      const secondaryLinks =
+        '<div class="family-explore-links">' +
+        '<button class="gt-growth-launch" onclick="App.openGrowth()">Story of growth ›</button>' +
+        (!hidden && companionAllowed() ? '<button onclick="App.openCompanion(\'jar\')">Thumbs-Up Jar ›</button>' : '') +
+        (journal ? '<button onclick="App.journalAction(\'add\')">Shared journal ›</button>' : '') +
         '</div>';
-      const home='<section class="family-home">'+topRightMeta+
-        '<canvas class="gt-living-light-canvas" id="gt-living-light-canvas" role="button" tabindex="0" aria-label="'+(journal?'Open Family Sky':'Light up the sky')+'"></canvas>'+
-        '<div class="family-tools">'+
-        (journal?'<button class="warm" onclick="App.journalAction(\'thank\')">✦ Say thank you</button>'+
-         '<button onclick="App.journalAction(\'add\')">+ Keep a moment</button><button onclick="App.openLifeThreadsFromMenu()">Family Sky</button>':
-         !hidden?'<button class="warm" onclick="App.openQuickAdd()">+ Add a record</button><button onclick="App.skySetup()">Set up Family Sky</button>':'')+
-        '<button class="gt-growth-launch" onclick="App.openGrowth()">Story of growth</button>'+
-        (!hidden && companionAllowed()?'<button onclick="App.openCompanion(\'jar\')">Thumbs-Up Jar</button>':'')+'</div></section>';
+      const home = '<section class="family-home">' +
+        '<div class="family-lead">' +
+        '<h2 id="family-greeting" class="family-lead-title" aria-label="'+escapeHtml(greetShort)+'">'+narrativeMarkup(greetShort)+'</h2>' +
+        (childMeta ? '<button class="family-age" onclick="App.openSettings(\'profile\')">'+escapeHtml(childMeta)+'</button>' : '') +
+        '</div>' +
+        (primaryActions ? '<div class="family-tools">'+primaryActions+'</div>' : '') +
+        secondaryLinks +
+        '</section>';
       const renderStepRow=(a,i)=>{
         const dueLabel=a.dueText||a.dueDate||a.status||currentExperienceName(a.screenKey||'CARE');
         const cleanTitle=cleanReminderTitle(a.title,dueLabel);
@@ -3438,7 +3448,7 @@
         steps.slice(0,2).map(renderStepRow).join('')+
         (!steps.length?'<p>'+(hidden?'Personal details are hidden.':'No reminders waiting.')+'</p>':'')+
         (steps.length>2?'<details><summary>'+(steps.length-2)+' more reminders</summary>'+steps.slice(2).map((a,i)=>renderStepRow(a,i+2)).join('')+'</details>':'')+
-        '<div id="care-progress">'+progressLink(ov)+'</div></section><section class="family-stage-card family-moment-card"><div class="family-overline">Try this together</div><p>'+
+        '<div id="care-progress">'+progressLink(ov)+'</div></section><section class="family-stage-card family-moment-card"><div class="family-overline">Today’s invitation</div><p>'+
         escapeHtml(invitation)+'</p>'+(companionAllowed()&&!hidden?'<button class="family-link" onclick="App.openContextualLumi()">Ask Lumi for an idea ›</button>':'')+
         '</section></div>'+(journal?'<details class="family-journal-wrap"'+(state.openThreads?' open':'')+'><summary>Our shared journal</summary><family-journal'+
           (state.openThreads?' data-open-threads':'')+'></family-journal></details>':'');
