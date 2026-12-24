@@ -3414,9 +3414,13 @@
       const invitation=(!hidden && story.livingMomentText)||'Let your child choose something to show you. Give them five minutes of your full attention.';
       const care=state.screenCache.CARE?.sections?.find(s=>s.sourceKey===scheduleKey);
       const ov=care && !hidden ? buildClientImmunisationOverview(care) : null;
-      const home='<section class="family-home"><div class="family-overline">Today, together</div>'+
-        '<h2 id="family-greeting" aria-label="'+escapeHtml(getPersonalGreeting())+'">'+narrativeMarkup(getPersonalGreeting())+'</h2>'+
-        (age||name?'<button class="family-age" onclick="App.openSettings(\'profile\')">'+escapeHtml([name,age].filter(Boolean).join(' · '))+'</button>':'')+
+      const greetShort = getPersonalGreeting();
+      const childMeta = [name, age].filter(Boolean).join(' · ');
+      const topRightMeta = '<div class="family-top-meta">' +
+        '<div class="family-top-greet" id="family-greeting" aria-label="'+escapeHtml(greetShort)+'">'+narrativeMarkup(greetShort)+'</div>' +
+        (childMeta ? '<button class="family-age" onclick="App.openSettings(\'profile\')">'+escapeHtml(childMeta)+'</button>' : '') +
+        '</div>';
+      const home='<section class="family-home">'+topRightMeta+
         '<canvas class="gt-living-light-canvas" id="gt-living-light-canvas" role="button" tabindex="0" aria-label="'+(journal?'Open Family Sky':'Light up the sky')+'"></canvas>'+
         '<div class="family-tools">'+
         (journal?'<button class="warm" onclick="App.journalAction(\'thank\')">✦ Say thank you</button>'+
