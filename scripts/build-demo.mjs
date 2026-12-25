@@ -13,6 +13,19 @@ replace('<?= worldLinks ?>','');
 replace('<?= sessionTicket ?>','public-demo-no-auth');
 replace('<?!= bootConfigJson ?>','{"defaultTheme":"dark","ambientSkyEnabled":true}');
 html=html.replace(/\bwindow\.localStorage\b/g,'window.GT_DEMO_STORAGE');
+html=html.replace(
+  "const previewRoutes = publicDemo",
+  "const demoDefaults = { yutori: 'https://asish312.github.io/YUTORI/?view=today', family: 'https://asish312.github.io/GrowingTogether/', finora: 'https://finora.hello-ishavipanda.workers.dev/' }; const previewRoutes = publicDemo"
+).replace(
+  ": { yutori: '/yutori/?view=today', family: '/family/', finora: '/finora/' };",
+  ": preview ? { yutori: '/yutori/?view=today', family: '/family/', finora: '/finora/' } : demoDefaults;"
+).replace(
+  "(preview || publicDemo) && options[key] === defaults[key]",
+  "(preview || demo) && options[key] === defaults[key]"
+).replace(
+  "const dest = new URL(item.href);",
+  "const dest = new URL(item.href, location.href);"
+);
 replace('<head>','<head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'unsafe-inline\'; style-src \'self\' \'unsafe-inline\' https://fonts.googleapis.com; font-src \'self\' https://fonts.gstatic.com; img-src \'self\' data: blob:; connect-src \'none\'; object-src \'none\'; base-uri \'self\'; form-action \'none\'"><script src="./demo-adapter.js"></script>');
 replace('<header class="app-header">','<div style="font-size:11px;padding:4px 16px;text-align:center;border-bottom:1px solid rgba(255,255,255,.07);background:rgba(6,10,20,.82);color:rgba(214,226,248,.8)">PUBLIC PREVIEW · Fictional records · Changes reset on reload · <a style="color:#9fd8ff;text-decoration:underline;text-underline-offset:2px" href="https://github.com/asish312/GrowingTogether">Source</a></div><header class="app-header">');
 assert.ok(!/<\?[\s\S]*?\?>/.test(html),'Unresolved template');

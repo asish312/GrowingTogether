@@ -126,9 +126,9 @@ function startupErrorPage_(stage, missing, err) {
         appName: 'Growing Together',
         hint: (authCode && authHints[authCode] && authHints[authCode][0]) || 'This account does not have access to this family app.',
         code: authCode || 'GT-START-03',
-        fallbackUrl: 'https://growingtogether.hello-ishavipanda.workers.dev/',
+        fallbackUrl: 'https://asish312.github.io/GrowingTogether/',
         accent: '#FFE1A4',
-        buttonLabel: 'Continue to Growing Together'
+        buttonLabel: 'Open public Growing Together demo'
       });
     }
     if (authCode && authHints[authCode]) {
