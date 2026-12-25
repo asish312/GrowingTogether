@@ -561,7 +561,7 @@ var AppConfig = (function() {
       ['AI_TITLE', 'Growing Together Guide', 'AI card title', ''],
       ['AI_DESCRIPTION', 'A thoughtful companion for reflection, play and discovery', 'AI card description', ''],
       ['AI_QUICK_PROMPTS', 'REFLECTION:Reflect on the meaningful moments in our recent entries.|PLAY_IDEAS:Suggest a few playful, low-cost ways to explore something new.|WEEKLY_SUMMARY:Help me notice themes in the records without turning them into targets.', 'Pipe-separated quick prompts shown in the app', ''],
-      ['AMBIENT_SKY_ENABLED', 'true', 'Enable the adaptive Living Universe canvas', '']
+      ['AMBIENT_SKY_ENABLED', 'true', 'Enable the adaptive Living Universe canvas', ''],
       [''],
       ['B. SCREEN REGISTRY'],
       ['Screen Key', 'Display Name', 'Icon Key', 'Enabled', 'Display Order', 'Description'],
