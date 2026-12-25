@@ -599,3 +599,67 @@ function syncMissingAppSettings_() {
   console.log('syncMissingAppSettings complete: ' + JSON.stringify(result));
   return result;
 }
+
+/**
+ * Editor helper (no trailing underscore so it appears in the Run dropdown).
+ * Validates ALLOWED_USERS, family role lists, owner access, and redirect URL.
+ * Never logs secrets, API keys, or spreadsheet IDs.
+ */
+function checkAccessConfig() {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var active = '';
+    var effective = '';
+    try { active = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase(); } catch (_) {}
+    try { effective = String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase(); } catch (_) {}
+    if (!effective || !active || active !== effective) {
+      throw new Error('Run checkAccessConfig from the Apps Script editor as the project owner.');
+    }
+    var split = function(raw) {
+      return String(raw || '').split(',').map(function(e) { return e.trim().toLowerCase(); }).filter(Boolean);
+    };
+    var allowed = split(props.getProperty('ALLOWED_USERS'));
+    var parents = split(props.getProperty('FAMILY_PARENT_USERS'));
+    var children = split(props.getProperty('FAMILY_CHILD_USERS'));
+    var world = split(props.getProperty('WORLD_ALLOWED_USERS'));
+    var policy = Security.getAuthorizationPolicy_(null);
+    var issues = [];
+    if (!policy.valid) issues.push('ALLOWED_USERS is invalid.');
+    if (!policy.restricted && (parents.length || children.length)) {
+      issues.push('FAMILY_PARENT_USERS or FAMILY_CHILD_USERS is set while ALLOWED_USERS is blank.');
+    }
+    if (parents.length || children.length) {
+      if (!parents.length) issues.push('FAMILY_PARENT_USERS is empty.');
+      parents.forEach(function(e) {
+        if (children.indexOf(e) !== -1) issues.push('Overlap in parent and child lists: ' + e);
+        if (allowed.indexOf(e) === -1) issues.push('Parent missing from ALLOWED_USERS: ' + e);
+      });
+      children.forEach(function(e) {
+        if (allowed.indexOf(e) === -1) issues.push('Child missing from ALLOWED_USERS: ' + e);
+      });
+    }
+    if (world.length && allowed.length) {
+      allowed.forEach(function(e) {
+        if (world.indexOf(e) === -1) issues.push('Allowed user missing from WORLD_ALLOWED_USERS: ' + e);
+      });
+    }
+    var report = {
+      owner: active,
+      allowedCount: allowed.length,
+      parentCount: parents.length,
+      childCount: children.length,
+      worldAllowedCount: world.length,
+      ownerInAllowed: !policy.restricted || allowed.indexOf(active) !== -1,
+      ownerInParents: !parents.length || parents.indexOf(active) !== -1,
+      redirectUrl: typeof worldUnauthRedirectUrl_ === 'function'
+        ? worldUnauthRedirectUrl_('https://asish312.github.io/GrowingTogether/')
+        : 'https://asish312.github.io/GrowingTogether/',
+      issues: issues,
+      status: issues.length ? 'FIX_ISSUES' : 'OK'
+    };
+    console.log('checkAccessConfig: ' + JSON.stringify(report, null, 2));
+    return AppUtils.buildSuccessPayload_(report);
+  } catch (err) {
+    return AppUtils.buildErrorPayload_(err.message || 'Access check failed.');
+  }
+}
