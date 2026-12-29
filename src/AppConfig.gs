@@ -418,7 +418,7 @@ var AppConfig = (function() {
     var recommendedSettings = [
       ['APP_NAME', 'Growing Together', 'Application title', ''],
       ['APP_SUBTITLE', 'Growing together through every stage of life.', 'App subtitle', ''],
-      ['APP_VERSION', '2.0.0', 'Configuration schema version', ''],
+      ['APP_VERSION', '1.0.0', 'Configuration schema version', ''],
       ['DOB_SHEET', 'SETUP & MASTER DATA', 'Sheet containing central Date of Birth', ''],
       ['DOB_CELL', 'B6', 'Cell address for central Date of Birth', ''],
       ['TIME_ZONE', 'Asia/Kolkata', 'Primary family timezone', ''],
@@ -532,7 +532,7 @@ var AppConfig = (function() {
       ['Setting Key', 'Value', 'Description', 'Last Updated'],
       ['APP_NAME', 'Growing Together', 'Application title', ''],
       ['APP_SUBTITLE', 'Growing together through every stage of life.', 'App subtitle', ''],
-      ['APP_VERSION', '2.0.0', 'Configuration schema version', ''],
+      ['APP_VERSION', '1.0.0', 'Configuration schema version', ''],
       ['TIME_ZONE', 'Asia/Kolkata', 'Primary family timezone', ''],
       ['DATE_FORMAT', 'DD-MMM-YYYY', 'Standard display date format', ''],
       ['CURRENCY_SYMBOL', '₹', 'Currency symbol', ''],

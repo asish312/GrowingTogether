@@ -753,7 +753,7 @@ testConsentBoundary();
 testGalaxyLifecycle();
 testBackendContracts();
 testFrontendContracts();
-console.log('\nAll Growing Together v2.0 verification checks passed.');
+console.log('\nAll Growing Together v1.0 verification checks passed.');
 
 function testConnectedUniverse(){
   const source=read('src/JavaScript.html').match(/<script[^>]*>([\s\S]*?)<\/script>/i)[1];
