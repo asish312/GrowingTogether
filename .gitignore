@@ -1,0 +1,24 @@
+# Local environment & secrets
+.env
+.env.*
+*.secret
+*.token
+
+# Local OS / tooling
+.DS_Store
+Thumbs.db
+node_modules/
+dist/
+coverage/
+
+# Personal workbook exports (keep only synthetic sample workbook in repo)
+/exports/
+*.csv
+*.ods
+
+# Local Apps Script binding and generated browser reports
+.clasp.json
+playwright-report/
+test-results/
+*.xlsx
+!Growing Together — A Journey of Care, Discovery & Possibilities.xlsx
