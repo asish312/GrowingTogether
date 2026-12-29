@@ -12,7 +12,8 @@ for(const partial of ['Styles','Galaxy','Journal','JavaScript'])replace("<?!= in
 replace('<?= worldLinks ?>','');
 replace('<?= sessionTicket ?>','public-demo-no-auth');
 replace('<?!= bootConfigJson ?>','{"defaultTheme":"dark","ambientSkyEnabled":true}');
-html=html.replace(/\bwindow\.localStorage\b/g,'window.GT_DEMO_STORAGE');
+html=html.replace(/\b(?:window\.)?localStorage\b/g,'window.GT_DEMO_STORAGE');
+assert.ok(!/\blocalStorage\b/.test(html), 'Public preview must use in-memory settings');
 // The shared map handles public routes directly when GT_DEMO_STORAGE is present.
 assert.ok(html.includes('window.GT_DEMO_STORAGE') && html.includes('const previewRoutes = publicDemo'));
 replace('<head>','<head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'unsafe-inline\'; style-src \'self\' \'unsafe-inline\' https://fonts.googleapis.com; font-src \'self\' https://fonts.gstatic.com; img-src \'self\' data: blob:; connect-src \'none\'; object-src \'none\'; base-uri \'self\'; form-action \'none\'"><script src="./demo-adapter.js"></script>');
