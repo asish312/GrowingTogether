@@ -10,6 +10,17 @@ It begins with a little light entering your lives. A quiet morning. A tiny hand 
 
 [**Explore the interactive preview**](https://asish312.github.io/GrowingTogether/) · *Zero sign-in · fictional family · runs in your browser*
 
+## A day in the family album
+
+[![Together home screen with the family greeting, today’s invitation and upcoming care](docs/screenshots/together.jpg)](https://asish312.github.io/GrowingTogether/)
+
+There’s a checkup to plan and a picture book waiting on the sofa. **Together** puts the next family activity and upcoming care in one place.
+
+| **Vitality** | **Memories** |
+| --- | --- |
+| [![Vitality shows completed and pending doses in the fictional immunisation schedule](docs/screenshots/care.jpg)](https://asish312.github.io/GrowingTogether/) | [![Memories includes the shared reading story A quiet morning and the gratitude note Little kindness](docs/screenshots/journal.jpg)](https://asish312.github.io/GrowingTogether/) |
+| Open **Immunisation** and switch between completed and pending doses to see what’s coming up. | Find **A quiet morning**, a memory of reading together, then open **Little kindness** to revisit a thank-you. |
+
 ---
 
 ## Six experiences, one connected story
@@ -35,7 +46,7 @@ Open the preview to a starry horizon with a crescent moon, warm greeting, and on
 ## Privacy by design
 
 - **Separate family roles:** Adults share the family overview; child accounts see only restricted, child-safe journal records. Adult-only memories and financial links stay hidden.
-- **Works offline-first & locally in preview:** Fictional data resets on reload; no Google Sheet, sign-in, or API key is required to explore.
+- **Local preview data:** Fictional data resets on reload; no Google Sheet, sign-in, or API key is required to explore.
 - **Connected worlds:** Switch between **[YUTORI](https://github.com/asish312/YUTORI)** (daily habits & reflection), **Growing Together** (family care & memories), and **[FINORA](https://github.com/asish312/FINORA-Living-World)** (money clarity) from the orbit button.
 
 ---
@@ -54,11 +65,17 @@ npm run validate
 npm test
 ```
 
-For your private family copy (Google Sheets + Apps Script): start with the [sample workbook](Growing%20Together%20%E2%80%94%20A%20Journey%20of%20Care%2C%20Discovery%20%26%20Possibilities.xlsx) and follow [Deployment](docs/DEPLOYMENT.md) · [Family journal](docs/FAMILY_JOURNAL.md) · [Philosophy](docs/FAMILY_PHILOSOPHY.md) · [AI privacy](docs/AI_INTEGRATION.md) · [Backlog](TODO.md).
+For your private family copy (Google Sheets + Apps Script), follow [Deployment](docs/DEPLOYMENT.md) · [Family journal](docs/FAMILY_JOURNAL.md) · [Philosophy](docs/FAMILY_PHILOSOPHY.md) · [AI privacy](docs/AI_INTEGRATION.md) · [Backlog](TODO.md).
 
 ---
 
 **A peaceful mind. A strong body. A compassionate heart. A grateful life.**
+
+## Publishing the demo
+
+Set [Pages → Source](https://github.com/asish312/GrowingTogether/settings/pages) to **GitHub Actions**. Run [Public demo](https://github.com/asish312/GrowingTogether/actions/workflows/check-demo.yml) on `main` for the first release. Changes to the demo source trigger future builds.
+
+The workflow checks the build at desktop and phone widths before publishing. It then tests the public URL and saves three screenshots in the `demo-screenshots` artifact. To update this gallery, review the images and copy them into [docs/screenshots](docs/screenshots/).
 
 ## License
 
